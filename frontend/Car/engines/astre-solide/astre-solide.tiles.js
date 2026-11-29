@@ -45,3 +45,19 @@ export function profileCacheOptions({ bodyId = 'earth', touch = false, tier = 'h
   return { tileCacheSize: tileProfile(bodyId).cache[deviceKey(touch, tier)], preloadSiblings: !touch, preloadAncestors: true };
 // Fin de profileCacheOptions.
 }
+
+/**
+ * Échelle des tracés et des noms dessinés dans les tuiles des rues, pour qu'ils gardent à l'écran la taille prévue
+ * (pixels CSS) : CesiumJS affiche un texel de tuile sur environ 0,75 × sse pixels rendus, et rend
+ * devicePixelRatio × resolutionScale pixels par pixel CSS. Un texel agrandi (téléphone : sse 3, densité réduite)
+ * épaissit d'autant les routes et les noms : on les dessine plus fins dans la tuile. Bornée entre 0,35 et 1, par
+ * pas de 0,05 (les tuiles déjà dessinées restent valables).
+ */
+export function roadDisplayScale({ sse = 2, deviceRatio = 1, resolutionScale = 1 } = {}) {
+  // Pixels rendus par pixel CSS (au moins 0,25).
+  const rendered = Math.max(0.25, (deviceRatio > 0 ? deviceRatio : 1) * (resolutionScale > 0 ? resolutionScale : 1));
+  // Pixels CSS par texel de tuile.
+  const cssPerTexel = (0.75 * Math.max(1, sse)) / rendered;
+  // Inverse, borné et arrondi au pas de 0,05.
+  return Math.round(Math.max(0.35, Math.min(1, 1 / cssPerTexel)) * 20) / 20;
+}

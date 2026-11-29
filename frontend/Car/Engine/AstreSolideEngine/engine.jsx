@@ -214,6 +214,8 @@ export class SolarEngine {
       revealAltitude: 1.9,
       // Altitude du fondu.
       fadeAltitude: 0.45,
+      // Près du sol (sous 0,05 rayon, ~320 km, fondu dès 0,09) : les noms dessinés dans les tuiles des rues prennent le relais.
+      hideBelow: 0.05, hideFade: 0.04,
       // Infobulle : la fiche de ville.
       tooltip: this.cityCard,
     // Fin des noms de villes.
