@@ -13,7 +13,8 @@
 // Vénus   : seule la partie située au-dessus des nuages est visible de l'espace. Niveau de référence = sommet des
 //           nuages d'acide sulfurique (≈ 70 km), qui couvrent toute la planète et cachent le sol ; au-dessus, du CO₂
 //           raréfié et une brume fine jaunâtre. La couche de nuages elle-même est une sphère opaque, au motif
-//           simulé (atmosphereClouds.jsx).
+//           simulé (atmosphereClouds.jsx). `clearZoom` : au zoom, l'atmosphère et les nuages s'effacent tout seuls
+//           (entre `farKm` et `nearKm` d'altitude de la caméra) pour laisser voir les tuiles Venus Trek du sol.
 // Mars    : CO₂ très ténu (moins de 1 % de la pression terrestre) : presque pas de Rayleigh ; la poussière en
 //           suspension domine et diffuse davantage le rouge, d'où le voile ocre.
 // Mercure : pas d'atmosphère (simple exosphère, invisible) : rien n'est dessiné.
@@ -49,6 +50,9 @@ export const ATMOSPHERES = {
     rayleigh: [7.3e-7, 1.7e-6, 4.1e-6], rayleighScaleKm: 5,
     // Coefficients de Mie, extinction plus forte dans le bleu, hauteur d'échelle de 4 km et asymétrie de 0,7.
     mie: [3.2e-5, 3.1e-5, 2.9e-5], mieExt: [1.05, 1.1, 1.35], mieScaleKm: 4, mieG: 0.7,
+    // Effacement au zoom : atmosphère et nuages entiers au-dessus de 6000 km d'altitude, effacés sous 1500 km
+    // (fondu en S entre les deux) : de près, on voit les tuiles Venus Trek (radar Magellan) du sol.
+    clearZoom: { nearKm: 1500, farKm: 6000 },
   // Fin de Vénus.
   },
   // Mars (début).
@@ -129,6 +133,24 @@ export function underCloudFloorRadii(id) {
   // Avec un sommet de nuages : la moitié de cette altitude, divisée par le rayon ; sinon null.
   return a?.cloudTopKm ? a.cloudTopKm / 2 / a.radiusKm : null;
 // Fin de underCloudFloorRadii.
+}
+
+/**
+ * Opacité (0 à 1) de toute l'atmosphère (coquille et nuages) selon l'altitude de la caméra, pour un astre dont
+ * l'atmosphère s'efface au zoom (Vénus : `clearZoom`) : 1 de loin, 0 de près, fondu en S entre les deux. 1 pour les
+ * autres astres (atmosphère toujours entière).
+ */
+// Déclare et exporte atmosphereZoomFade : l'identifiant de l'astre et l'altitude de la caméra en kilomètres.
+export function atmosphereZoomFade(id, altitudeKm) {
+  // Réglage de l'astre.
+  const c = ATMOSPHERES[id]?.clearZoom;
+  // Aucun, ou altitude illisible : atmosphère entière.
+  if (!c || !Number.isFinite(altitudeKm)) return 1;
+  // Avancement entre l'altitude proche (0) et l'altitude lointaine (1), borné.
+  const t = Math.min(1, Math.max(0, (altitudeKm - c.nearKm) / (c.farKm - c.nearKm)));
+  // Adouci par une courbe en S.
+  return t * t * (3 - 2 * t);
+// Fin de atmosphereZoomFade.
 }
 
 /** Opacité (0 à 1) des nuages simulés selon l'altitude de la caméra : nulle près du sol, entière vue de loin. */

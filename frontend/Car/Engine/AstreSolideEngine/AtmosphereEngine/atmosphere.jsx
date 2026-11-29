@@ -1,7 +1,7 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
 // Importe la table des atmosphères, le rayon des nuages, les paramètres de diffusion et le fondu des nuages simulés, depuis atmosphereData.
-import { ATMOSPHERES, cloudRadiusFactor, scatterParams, simCloudFade } from './atmosphereData.jsx';
+import { ATMOSPHERES, atmosphereZoomFade, cloudRadiusFactor, scatterParams, simCloudFade } from './atmosphereData.jsx';
 // Importe les cinq shaders des nuages et de la coquille, depuis atmosphereShaders.
 import { cloudVertexShader, earthCloudFragmentShader, shellFragmentShader, shellVertexShader, venusCloudFragmentShader } from './atmosphereShaders.jsx';
 // Importe la somme des amplitudes du bruit et la qualité des shaders, depuis powerSaver.
@@ -91,8 +91,8 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
       new THREE.ShaderMaterial({
         // Ses constantes.
         defines: cloudDefines,
-        // Ses variables uniformes : la direction du Soleil et l'ombre, partagées.
-        uniforms: { sunV: uniforms.sunV, shade: uniforms.shade },
+        // Ses variables uniformes : la direction du Soleil et l'ombre, partagées ; l'effacement au zoom (1 : opaques).
+        uniforms: { sunV: uniforms.sunV, shade: uniforms.shade, fade: { value: 1 } },
         // Les shaders des nuages de Vénus, les deux faces dessinées.
         vertexShader: cloudVertexShader, fragmentShader: venusCloudFragmentShader, side: THREE.DoubleSide,
       // Fin du matériau.
@@ -177,6 +177,8 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
       aerial: { value: spec.aerial ? 1 : 0 },
       // Dessin sur la couche au-dessus du globe CesiumJS (voir group.userData.overlayMode) : non par défaut.
       overlay: { value: 0 },
+      // Effacement au zoom (Vénus, atmosphereZoomFade) : 1 = atmosphère entière.
+      fade: { value: 1 },
     // Fin des variables uniformes.
     },
     // Les shaders de la coquille.
@@ -206,8 +208,20 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
   group.userData.track = (cameraPosition) => {
     // Distance de la caméra au centre de l'astre.
     const dist = group.getWorldPosition(tmp).distanceTo(cameraPosition);
-    // La coquille n'est visible qu'en dessous de la distance maximale.
-    shell.visible = dist < radius * MAX_VIEW_RADII;
+    // Effacement au zoom (Vénus) : 1 de loin, 0 de près, d'après l'altitude de la caméra en kilomètres.
+    const zoomFade = atmosphereZoomFade(id, (dist / radius - 1) * spec.radiusKm);
+    // La coquille n'est visible qu'en dessous de la distance maximale, et tant qu'elle n'est pas effacée.
+    shell.visible = dist < radius * MAX_VIEW_RADII && zoomFade > 0.001;
+    // Son effacement transmis au shader.
+    material.uniforms.fade.value = zoomFade;
+    // Couche de nuages opaque (Vénus) : fondue puis cachée au zoom ; transparente seulement pendant le fondu.
+    if (cloudLayers[0] && cloudFactor) {
+      const clouds = cloudLayers[0];
+      clouds.material.uniforms.fade.value = zoomFade;
+      clouds.visible = zoomFade > 0.001;
+      const see = zoomFade < 0.999;
+      if (clouds.material.transparent !== see) { clouds.material.transparent = see; clouds.material.depthWrite = !see; clouds.material.needsUpdate = true; }
+    }
     // Temps en secondes.
     const seconds = performance.now() / 1000;
     // Vénus : la haute atmosphère fait le tour de la planète en quelques jours, dans le sens de sa rotation

@@ -1,7 +1,7 @@
 // Tests des paramètres de l'astre redessinés sur le globe CesiumJS (node --test via tsx).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OVERLAYS, fadeRadii, moonPlaces, splitLines } from './astre-solide.overlays.js';
+import { MOON_LABEL_FADES, OVERLAYS, deferred, fadeRadii, moonPlaces, splitLines } from './astre-solide.overlays.js';
 
 test('lignes : coupées au saut de l’antiméridien, morceaux d’au moins deux points', () => {
   // Une ligne qui passe de 179° à −179° : deux morceaux.
@@ -37,4 +37,21 @@ test('table : chaque paramètre lit l’état de l’app et ses données', () =>
   // Rues : seulement quand le calque des rues est posé sur la Terre.
   assert.equal(byId.roads.want({ tiledById: { earth: { tiles: { overlay: { id: 'earth-roads' } } } } }), true);
   assert.equal(byId.roads.want({}), false);
+});
+
+test('Lune : continents et pays suivent l’interrupteur, noms en fondu enchaîné (continents de loin, pays de près)', () => {
+  const byId = Object.fromEntries(OVERLAYS.map((d) => [d.id, d]));
+  for (const id of ['moon-continent-borders', 'moon-borders', 'moon-continents', 'moon-countries']) {
+    assert.equal(byId[id].body, 'moon'); assert.equal(byId[id].want({ moonCountriesOn: true }), true); assert.equal(byId[id].want({}), false);
+  }
+  // Continents : invisibles de près, entiers de loin ; pays : l'inverse.
+  assert.equal(MOON_LABEL_FADES.continent[1], 0); assert.equal(MOON_LABEL_FADES.continent[3], 1);
+  assert.equal(MOON_LABEL_FADES.country[1], 1); assert.equal(MOON_LABEL_FADES.country[3], 0);
+});
+
+test('calcul différé : null à la première demande, le résultat ensuite', async () => {
+  let n = 0; const get = deferred(() => { n++; return [1]; });
+  assert.equal(get(), null);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(get(), [1]); assert.deepEqual(get(), [1]); assert.equal(n, 1);
 });

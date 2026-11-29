@@ -1,9 +1,10 @@
-// Box « Pays de la Lune » des caractéristiques de la Lune : les pays imaginaires découpés d'après les alunissages
+// Box « Pays et continents de la Lune » des caractéristiques de la Lune : les neuf continents (grandes régions réelles)
+// et les pays imaginaires découpés d'après les alunissages
 // (voir Engine/AstreSolideEngine/MoonEngine/moonCountries.jsx). Pour chacun : sa nation et ses fusées terrestres, sa
 // capitale (un site réel), ses sites, et la descendance sémantique de son nom, du mot le plus ancien jusqu'au pays.
 
 // Importe les pays de la Lune et le rattachement des sites d'alunissage.
-import { MOON_COUNTRIES, landingSites } from '../../../../../Engine/AstreSolideEngine/MoonEngine/moonCountries.jsx';
+import { MOON_CONTINENTS, MOON_COUNTRIES, landingSites } from '../../../../../Engine/AstreSolideEngine/MoonEngine/moonCountries.jsx';
 // Importe Group, le groupe de lignes, et Hint, la note d'aide.
 import { Group } from '../../../ui/Group.jsx';
 import { Hint } from '../../../ui/Hint.jsx';
@@ -17,12 +18,25 @@ export function MoonCountries() {
   // Début du rendu.
   return (
     // Groupe titré.
-    <Group title="Pays de la Lune">
-      {/* Ce que sont ces pays. */}
+    <Group title="Pays et continents de la Lune">
+      {/* Ce que sont ces pays et ces continents. */}
       <Hint>
-        Découpage imaginaire : chaque point de la Lune revient au site d’alunissage le plus proche, et chaque site au pays
-        dont la fusée l’a posé. Noms inventés ; sites, missions et fusées réels.
+        Découpage imaginaire : neuf continents calqués sur les grandes régions de la Lune, et des pays où chaque point
+        revient au site d’alunissage le plus proche, puis à la nation dont la fusée l’a posé. Frontières naturelles,
+        lissées. Noms inventés ; régions, sites, missions et fusées réels.
       </Hint>
+      {/* Les continents : nom et région réelle. */}
+      <div className="px-3 py-2.5">
+        <span className="t-subtitle2">Continents</span>
+        <ul className="t-caption mt-1.5 flex flex-col gap-0.5" aria-label="Continents de la Lune">
+          {MOON_CONTINENTS.map((c) => (
+            <li key={c.id}>
+              <span className="font-medium">{c.name}</span>
+              <span className="text-soft"> — {c.region}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
       {/* Un bloc par pays (début). */}
       {MOON_COUNTRIES.map((c) => {
         // Ses sites.

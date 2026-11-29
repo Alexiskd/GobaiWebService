@@ -240,22 +240,24 @@ test('ciel visible : vue vers le sol de près, non ; vers l\'horizon ou de loin,
 import { globeScreenError } from './astre-solide.camera-math.js';
 
 test('finesse des tuiles : plus grossière en mouvement et sur écran tactile', () => {
-  assert.equal(globeScreenError(), 2);
-  assert.equal(globeScreenError({ touch: true }), 3);
-  assert.equal(globeScreenError({ moving: true }), 4);
-  assert.equal(globeScreenError({ moving: true, touch: true }), 5);
+  assert.equal(globeScreenError(), 1.5);
+  assert.equal(globeScreenError({ touch: true }), 2.5);
+  assert.equal(globeScreenError({ moving: true }), 3);
+  assert.equal(globeScreenError({ moving: true, touch: true }), 4);
   // Gammes de téléphone : plus grossier en gamme moyenne et basse.
-  assert.equal(globeScreenError({ touch: true, tier: 'mid' }), 4);
-  assert.equal(globeScreenError({ touch: true, tier: 'low', moving: true }), 8);
+  assert.equal(globeScreenError({ touch: true, tier: 'mid' }), 3.5);
+  assert.equal(globeScreenError({ touch: true, tier: 'low', moving: true }), 6.5);
   // Ordinateur : la gamme n'y change rien.
-  assert.equal(globeScreenError({ tier: 'low' }), 2);
+  assert.equal(globeScreenError({ tier: 'low' }), 1.5);
+  // Astres solides autres que la Terre : plus fins encore.
+  assert.equal(globeScreenError({ bodyId: 'moon' }), 1.25);
 });
 
 test('globe : mémoire des tuiles et voisines préchargées sur ordinateur, allégées sur téléphone', () => {
-  assert.deepEqual(globeCacheOptions(), { tileCacheSize: 400, preloadSiblings: true, preloadAncestors: true });
-  assert.deepEqual(globeCacheOptions({ touch: true }), { tileCacheSize: 150, preloadSiblings: false, preloadAncestors: true });
-  assert.equal(globeCacheOptions({ touch: true, tier: 'mid' }).tileCacheSize, 90);
-  assert.equal(globeCacheOptions({ touch: true, tier: 'low' }).tileCacheSize, 50);
+  assert.deepEqual(globeCacheOptions(), { tileCacheSize: 600, preloadSiblings: true, preloadAncestors: true });
+  assert.deepEqual(globeCacheOptions({ touch: true }), { tileCacheSize: 220, preloadSiblings: false, preloadAncestors: true });
+  assert.equal(globeCacheOptions({ touch: true, tier: 'mid' }).tileCacheSize, 130);
+  assert.equal(globeCacheOptions({ touch: true, tier: 'low' }).tileCacheSize, 70);
 });
 
 test('fondu d\'apparition du globe : 0 avant les tuiles, courbe en S, 1 de près', () => {
