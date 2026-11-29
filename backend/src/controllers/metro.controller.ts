@@ -1,5 +1,6 @@
 // Routes du métro de Paris : réseau (lignes, tunnels, stations) et prochains passages en temps réel.
-import { Controller, Get, Header, Param, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Header, Param, Query, ServiceUnavailableException } from '@nestjs/common';
+import { ROAD_PROFILES, RoadProfile, parseLatLon } from '../services/locations/metro/road';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MetroService } from '../services/locations/metro/metro.service';
 
@@ -17,7 +18,7 @@ export class MetroController {
       module: 'metro',
       description: 'Réseau du métro de Paris (lignes, tracés, tunnels, stations dans l’ordre) et prochains passages.',
       source: 'OpenStreetMap (ODbL) via Overpass, sans clé ; passages en direct : API RATP communautaire (api-ratp.pierre-grimaud.fr), sans clé ; sinon horaires calculés par l’app.',
-      endpoints: { reseau: '/api/v1/metro/reseau', passages: '/api/v1/metro/passages/:station' },
+      endpoints: { reseau: '/api/v1/metro/reseau', passages: '/api/v1/metro/passages/:station', trajet: '/api/v1/metro/trajet?mode=pied|velo|voiture&de=lat,lon&a=lat,lon' },
     };
   }
 
@@ -40,5 +41,21 @@ export class MetroController {
   async passages(@Param('station') station: string) {
     const r = await this.metro.passages(station).catch(() => null);
     return r ? { realtime: true, source: r.source, items: r.items } : { realtime: false, source: null, items: [] };
+  }
+
+  // Route GET /api/v1/metro/trajet : trajet par la route à pied, à vélo ou en voiture (OSRM, sans clé).
+  @Get('trajet')
+  @Header('Cache-Control', 'public, max-age=600')
+  @ApiOperation({ summary: 'Trajet le plus rapide par la route (à pied, vélo ou trottinette, voiture ou moto), OpenStreetMap via OSRM, sans clé' })
+  async trajet(@Query('mode') mode: string, @Query('de') de: string, @Query('a') a: string) {
+    if (!Object.prototype.hasOwnProperty.call(ROAD_PROFILES, mode)) throw new BadRequestException('mode : pied, velo ou voiture');
+    const from = parseLatLon(de), to = parseLatLon(a);
+    if (!from || !to) throw new BadRequestException('de et a : « lat,lon »');
+    try {
+      const r = await this.metro.road(mode as RoadProfile, from, to);
+      return r ? { found: true, mode, ...r } : { found: false, mode };
+    } catch {
+      throw new ServiceUnavailableException('Calcul du trajet par la route momentanément indisponible');
+    }
   }
 }
