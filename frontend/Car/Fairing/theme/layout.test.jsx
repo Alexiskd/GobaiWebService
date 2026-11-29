@@ -17,7 +17,7 @@ test('marge de sécurité : celle du système, ou la variable --safe-* si elle e
 // Test : zones mesurées.
 test('zones du téléphone : variables mesurées, avec une valeur de repli marge de sécurité comprise', () => {
   // Haut : --hud-top, sinon marge du haut + 64 px.
-  assert.equal(HUD_TOP, 'var(--hud-top, calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 64px))');
+  assert.equal(HUD_TOP, 'var(--hud-top, calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 116px))');
   // Bas : --hud-bottom, sinon marge du bas + 60 px.
   assert.equal(HUD_BOTTOM, 'var(--hud-bottom, calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 60px))');
   // Placement centré dans la zone libre, jamais au-dessus de la zone du titre.
