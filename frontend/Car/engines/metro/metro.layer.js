@@ -7,13 +7,14 @@
  *  - Stations : un point blanc cerclé, et leur nom en s'approchant (< 6 km d'altitude).
  *  - Rames : un point de la couleur de la ligne qui roule réellement entre les stations (profil d'accélération et de
  *    freinage, arrêts en station, fréquences selon l'heure de Paris : metro.motion.js), visibles à travers le sol.
- *  - Temps réel : toucher une station affiche ses prochains passages en direct (rafraîchis toutes les 30 s) et recale
- *    les rames des lignes qui y passent sur les heures annoncées (metro.live.js). Toucher ailleurs ferme le panneau.
+ *  - Horaires : toucher une station affiche ses prochains passages, calculés pour toutes les lignes, en direct (API RATP
+ *    sans clé, rafraîchie toutes les 30 s) quand elle répond ; les rames sont alors recalées sur les heures annoncées
+ *    (metro.live.js). Toucher ailleurs ferme le panneau.
  *
  * Le réseau est demandé au serveur (GET /api/v1/metro/reseau) la première fois que la caméra s'approche de Paris.
  */
 import { kmAt, pointAtKm, profileOf, timetable, trainsOnPattern } from './metro.motion.js';
-import { boardText, liveOffsets } from './metro.live.js';
+import { boardText, calcPassages, liveOffsets, mergePassages } from './metro.live.js';
 
 /** Rafraîchissement des passages de la station touchée (ms). */
 export const LIVE_REFRESH_MS = 30_000;
@@ -154,17 +155,17 @@ export class MetroLayer {
     const station = this.network.stations.find((s) => s.id === key);
     if (!station) return;
     this.unselect();
-    const sel = { station, items: null, source: null, at: 0, timer: null };
+    const sel = { station, live: [], at: 0, timer: null };
     this.selected = sel;
     const refresh = () => {
       Promise.resolve().then(() => this.passages(station.id)).then((r) => {
         if (this.selected !== sel) return;
-        sel.items = r?.items ?? []; sel.source = r?.source ?? null; sel.at = Date.now();
-        if (sel.items.length && this.built) {
-          for (const [id, o] of liveOffsets(this.built.patterns, station.id, sel.items, Date.now())) this.offsets.set(id, o);
+        sel.live = r?.items ?? []; sel.at = Date.now();
+        if (sel.live.length && this.built) {
+          for (const [id, o] of liveOffsets(this.built.patterns, station.id, sel.live, Date.now())) this.offsets.set(id, o);
         }
         this.drawBoard();
-      }, () => { if (this.selected === sel) { sel.items = []; this.drawBoard(); } });
+      }, () => { /* pas de direct : les horaires calculés restent */ });
     };
     refresh();
     sel.timer = setInterval(refresh, LIVE_REFRESH_MS);
@@ -183,7 +184,10 @@ export class MetroLayer {
     const { Cesium, ellipsoid } = this, b = this.built, sel = this.selected;
     if (!b || !sel) return;
     const s = sel.station;
-    const text = sel.items === null ? `${s.name}\nPassages en direct…` : boardText(s.name, sel.items, Date.now(), sel.source);
+    // Horaires calculés pour toutes les lignes (recalés si le direct a répondu), remplacés par le direct là où il existe.
+    const now = Date.now();
+    const calc = calcPassages(b.patterns, s.id, now, { offsets: this.offsets, max: 12 });
+    const text = boardText(s.name, mergePassages(sel.live, calc), now);
     b.board.removeAll();
     b.board.add({
       position: Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.h + this.groundM, ellipsoid), text,

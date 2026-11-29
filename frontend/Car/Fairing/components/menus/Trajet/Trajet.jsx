@@ -8,6 +8,7 @@ import { computeItinerary, computeTrip, fetchMetroNetwork, fetchMetroPassages, f
 // Itinéraire en métro calculé dans le navigateur (sans clé) : engines/metro.
 import { routeMetro } from '@/engines/metro/metro.routing.js';
 import { lineLabel } from '@/engines/metro/metro.motion.js';
+import { calcPassages, mergePassages, preparePatterns } from '@/engines/metro/metro.live.js';
 import { PROVIDERS } from '@/Engine/shared/lib/app/assistantSession';
 import { formatDuration, formatKm, isPoint, pointLabel, tripSignature } from '@/Engine/shared/lib/app/trajet';
 import { useAssistantSession } from '@/Fairing/hooks/useAssistantSession';
@@ -53,7 +54,7 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
   const [nonce, setNonce] = useState(0);
   // Itinéraire demandé par le bouton « Itinéraire » : 'idle' | 'loading' | 'done' | 'error'.
   const [itin, setItin] = useState({ status: 'idle', data: null, error: null });
-  // Prochains passages en temps réel à la station de départ de l'itinéraire en métro (PRIM ou RATP, sans clé).
+  // Prochains passages à la station de départ de l'itinéraire en métro : calculés, et en direct (RATP, sans clé) si possible.
   const [passages, setPassages] = useState(null);
   const provider = session?.provider ?? DEFAULT_PROVIDER;
   const signature = tripSignature(a, b, provider);
@@ -113,11 +114,16 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
       const data = routeMetro(net, a, b, Date.now());
       if (!data) { setItin({ status: 'error', data: null, error: { message: 'Départ ou arrivée trop loin d’une gare ou station (plus de 1,5 km).' } }); return; }
       setItin({ status: 'done', data, error: null });
-      // Temps réel (PRIM si la clé est réglée sur le serveur, sinon RATP sans clé) : prochains passages au départ.
+      // Prochains passages au départ, pour la ligne à prendre : calculés tout de suite, puis en direct si l'API RATP
+      // (sans clé) répond.
       const board = data.segments.find((sg) => sg.mode === 'metro');
       if (board?.boardStation) {
+        const sameLine = (it) => String(it.line).toLowerCase() === String(board.line).toLowerCase();
+        const calc = calcPassages(preparePatterns(net), board.boardStation, Date.now(), { max: 12 }).filter(sameLine);
+        if (calc.length) setPassages({ station: board.boardName, items: calc });
         fetchMetroPassages(board.boardStation, ctrl.signal).then((r) => {
-          if (r?.realtime && r.items?.length) setPassages({ station: board.boardName, items: r.items });
+          const live = (r?.items ?? []).filter(sameLine);
+          if (live.length) setPassages({ station: board.boardName, items: mergePassages(live, calc) });
         }, () => {});
       }
     }, (error) => { if (error?.name !== 'AbortError') setItin({ status: 'error', data: null, error: { message: 'Réseau du métro momentanément indisponible.' } }); });
@@ -220,10 +226,10 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
             )}
             {passages && (
               <div className="flex flex-row gap-1.5 flex-wrap items-center" aria-label="Prochains passages">
-                <span className="t-caption text-soft">Prochains passages à {passages.station} (temps réel) :</span>
+                <span className="t-caption text-soft">Prochains passages à {passages.station} ({passages.items.some((p) => !p.calc) ? 'en direct' : 'calculés'}) :</span>
                 {passages.items.slice(0, 4).map((p) => (
                   <Chip key={`${p.line}${p.at}${p.destination}`} size="small" variant="outlined"
-                    label={`${p.line && !/^C\d/i.test(p.line) ? `${lineLabel(p.line)} · ` : ''}${Math.max(0, Math.round((Date.parse(p.at) - Date.now()) / 60000))} min · ${p.destination}`} />
+                    label={`${p.line ? `${lineLabel(p.line)} · ` : ''}${p.calc ? '≈ ' : ''}${Math.max(0, Math.round((Date.parse(p.at) - Date.now()) / 60000))} min · ${p.destination}`} />
                 ))}
               </div>
             )}

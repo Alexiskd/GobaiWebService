@@ -1,5 +1,5 @@
-// Métro : lecture d'OpenStreetMap (tracés raccordés, tunnels, arrêts dans l'ordre), temps réel PRIM.
-import { joinWays, lineId, lineInfo, ratpLineType, matchRatpStation, normColor, normName, parseOverpass, parsePassages, parseRatpSchedules, ratpLineCode, ratpMinutes, simplifyPath, tunnelDepthM, wayHeight } from './metro';
+// Métro : lecture d'OpenStreetMap (tracés raccordés, tunnels, arrêts dans l'ordre), temps réel RATP sans clé.
+import { joinWays, lineId, lineInfo, ratpLineType, matchRatpStation, normColor, normName, parseOverpass, parseRatpSchedules, ratpLineCode, ratpMinutes, simplifyPath, tunnelDepthM, wayHeight } from './metro';
 
 // Petit réseau : la ligne 4 sur trois voies (la 2e à l'envers), trois arrêts, la ligne 6 en viaduc.
 const SAMPLE = {
@@ -64,15 +64,6 @@ describe('métro', () => {
   it('allège un tracé sans perdre les changements de hauteur', () => {
     const p = simplifyPath([[0, 48, -18], [0.00001, 48, -18], [0.00002, 48, 8], [0.001, 48, 8]]);
     expect(p.length).toBeGreaterThanOrEqual(3);
-  });
-
-  it('lit les prochains passages SIRI Lite', () => {
-    const items = parsePassages({ Siri: { ServiceDelivery: { StopMonitoringDelivery: [{ MonitoredStopVisit: [
-      { MonitoredVehicleJourney: { LineRef: { value: 'STIF:Line::C01374:' }, DestinationName: [{ value: 'Mairie de Montrouge' }], MonitoredCall: { ExpectedDepartureTime: '2026-11-29T19:05:00Z' } } },
-      { MonitoredVehicleJourney: { LineRef: { value: 'STIF:Line::C01374:' }, DestinationName: [{ value: 'Porte de Clignancourt' }], MonitoredCall: { ExpectedArrivalTime: '2026-11-29T19:02:00Z' } } },
-    ] }] } } });
-    expect(items.map((i) => i.destination)).toEqual(['Porte de Clignancourt', 'Mairie de Montrouge']);
-    expect(items[0].line).toBe('C01374');
   });
 
   it('lit le temps réel RATP sans clé (lignes, stations, messages)', () => {

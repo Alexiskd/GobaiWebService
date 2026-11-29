@@ -294,22 +294,6 @@ export function normName(n: string): string {
   return n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-/** Prochains passages en temps réel (PRIM, format SIRI Lite) : [{ line, destination, at (ISO) }], triés. */
-export function parsePassages(json: any, max = 8): { line: string; destination: string; at: string }[] {
-  const visits = json?.Siri?.ServiceDelivery?.StopMonitoringDelivery?.[0]?.MonitoredStopVisit ?? [];
-  const out: { line: string; destination: string; at: string }[] = [];
-  for (const v of visits) {
-    const j = v?.MonitoredVehicleJourney ?? {};
-    const call = j.MonitoredCall ?? {};
-    const at = call.ExpectedDepartureTime || call.ExpectedArrivalTime || call.AimedDepartureTime;
-    if (!at) continue;
-    const line = String(j.LineRef?.value ?? j.LineRef ?? '').replace(/^STIF:Line::|:$/g, '');
-    const destination = j.DestinationName?.[0]?.value ?? j.DirectionName?.[0]?.value ?? '';
-    out.push({ line, destination, at });
-  }
-  return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, max);
-}
-
 /* ---------------------------------------------------------------------------------------------------------------
  * Temps réel sans clé : API REST RATP communautaire (api-ratp.pierre-grimaud.fr, v4), qui relaie les horaires en
  * direct de la RATP. Pas de compte ni de clé ; service bénévole, donc sans garantie : en cas de panne, l'app retombe

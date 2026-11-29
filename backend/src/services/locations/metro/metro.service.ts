@@ -1,13 +1,13 @@
 /**
  * Service du métro, du RER et du Transilien : réseau lu dans OpenStreetMap (Overpass, sans clé), gardé 24 heures en mémoire et sur le disque ;
- * prochains passages en temps réel : API PRIM d'Île-de-France Mobilités si la clé PRIM_API_KEY est réglée, sinon (ou
- * si PRIM ne répond pas) l'API RATP communautaire, sans clé.
+ * prochains passages en direct par l'API RATP communautaire, sans clé (métro et RER). Aucune clé d'API nulle part : sans
+ * réponse en direct, l'app calcule elle-même les horaires de passage (metro.live.js).
  */
 import { Injectable } from '@nestjs/common';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MetroNetwork, OVERPASS_QUERY, OVERPASS_TRAIN_QUERY, matchRatpStation, parseOverpass, parsePassages, parseRatpSchedules, ratpLineCode, ratpLineType } from './metro';
+import { MetroNetwork, OVERPASS_QUERY, OVERPASS_TRAIN_QUERY, matchRatpStation, parseOverpass, parseRatpSchedules, ratpLineCode, ratpLineType } from './metro';
 
 export type Passage = { line: string; destination: string; at: string };
 
@@ -17,8 +17,6 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.k
 const TTL_MS = 24 * 3600 * 1000;
 /** Fichier de garde sur le disque (survit aux redémarrages de l'instance tant que le disque reste). */
 const CACHE_FILE = join(tmpdir(), 'gobai-metro', 'reseau-v2.json');
-/** API PRIM : prochains passages (SIRI Lite). */
-const PRIM = 'https://prim.iledefrance-mobilites.fr/marketplace/stop-monitoring';
 /** API RATP communautaire (sans clé). */
 const RATP = 'https://api-ratp.pierre-grimaud.fr/v4';
 /** Garde des passages d'une station : 30 s (ménage l'API bénévole). */
@@ -86,28 +84,18 @@ export class MetroService {
     throw lastError instanceof Error ? lastError : new Error('Overpass injoignable');
   }
 
-  /** Temps réel avec la clé PRIM (sinon : API RATP sans clé, au mieux). */
-  get realtime(): boolean {
-    return Boolean(process.env.PRIM_API_KEY);
-  }
-
   /**
-   * Prochains passages d'une station : `key` = identifiant de station du réseau (« chatelet ») ou identifiant IDFM.
-   * PRIM d'abord si la clé est réglée, sinon l'API RATP sans clé, ligne par ligne. Null si rien n'a répondu.
+   * Prochains passages en direct d'une station (`key` = identifiant de station du réseau, « chatelet ») par l'API RATP
+   * sans clé, ligne par ligne (métro et RER). Null si rien n'a répondu.
    */
   async passages(key: string): Promise<{ source: string; items: Passage[] } | null> {
     if (!/^[a-z0-9-]{1,80}$/.test(key)) return null;
     const hit = this.passagesCache.get(key);
     if (hit && Date.now() - hit.at < PASSAGES_TTL_MS) return hit.data;
     const net = await this.network().catch(() => null);
-    const st = net?.stations.find((s) => s.id === key || s.ref === key) ?? null;
+    const st = net?.stations.find((s) => s.id === key) ?? null;
     let data: { source: string; items: Passage[] } | null = null;
-    const ref = st?.ref ?? (/^\d{1,8}$/.test(key) ? key : null);
-    if (process.env.PRIM_API_KEY && ref) {
-      const items = await this.prim(ref).catch(() => null);
-      if (items?.length) data = { source: 'prim', items };
-    }
-    if (!data && st) {
+    if (st) {
       const lists = await Promise.all(st.lines.map((l) => this.ratp(l, st.name).catch(() => [] as Passage[])));
       const items = lists.flat().sort((a, b) => a.at.localeCompare(b.at)).slice(0, 16);
       if (items.length) data = { source: 'ratp', items };
@@ -117,14 +105,7 @@ export class MetroService {
     return data;
   }
 
-  private async prim(ref: string): Promise<Passage[] | null> {
-    const url = `${PRIM}?MonitoringRef=${encodeURIComponent(`STIF:StopArea:SP:${ref}:`)}`;
-    const res = await fetch(url, { headers: { apikey: process.env.PRIM_API_KEY!, Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return null;
-    return parsePassages(await res.json());
-  }
-
-  /** Passages d'une ligne (métro ou RER) à une station par l'API RATP (les deux sens). Transilien : rien sans PRIM. */
+  /** Passages d'une ligne (métro ou RER) à une station par l'API RATP (les deux sens). Transilien : pas couvert (horaires calculés par l'app). */
   private async ratp(line: string, name: string): Promise<Passage[]> {
     const type = ratpLineType(line);
     const code = ratpLineCode(line);

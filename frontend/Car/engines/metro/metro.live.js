@@ -1,13 +1,16 @@
 /**
- * Temps réel du métro (sans clé) : prochains passages d'une station (GET /api/v1/metro/passages/:station, PRIM si la
- * clé est réglée sur le serveur, sinon API RATP communautaire) et recalage des rames du globe sur ces passages.
+ * Horaires de passage, sans aucune clé d'API :
+ *  - calculés ici pour toutes les lignes (métro, RER, Transilien) : grille de départs de chaque mission (fréquence de
+ *    l'heure) + temps de parcours théorique jusqu'à la station (profil de marche, arrêts) → heures de passage ;
+ *  - en direct quand l'API RATP communautaire répond (métro et RER, GET /api/v1/metro/passages/:station) : ces lignes
+ *    prennent alors les heures annoncées, et les rames du globe sont recalées dessus.
  *
  * Recalage : la RATP ne publie pas la position GPS des rames. Pour une mission dont on connaît la prochaine arrivée
  * réelle à une station, on en déduit l'heure de départ de la rame au terminus (arrivée réelle − temps de parcours
  * théorique jusqu'à cette station), puis on décale toute la grille des départs de la mission d'autant : les rames
  * de cette mission passent alors à la station aux heures annoncées. Le recalage expire au bout de 15 minutes.
  */
-import { headwayS, lineLabel, serviceDay } from './metro.motion.js';
+import { headwayS, lineLabel, profileOf, serviceDay, timetable } from './metro.motion.js';
 
 /** Durée de validité d'un recalage (ms). */
 export const LIVE_TTL_MS = 15 * 60_000;
@@ -39,8 +42,8 @@ export function liveOffsets(patterns, key, items, nowMs) {
     const i = pat.stops.findIndex((s) => stationKey(s.name) === key);
     // Station absente de la mission, ou terminus d'arrivée (aucune rame n'en repart dans ce sens).
     if (i < 0 || i === pat.stops.length - 1) continue;
-    // Ligne du passage : la même, ou inconnue (code PRIM « C01374 » : la destination suffit).
-    const item = sorted.find((it) => (!it.line || /^C\d/i.test(it.line) || String(it.line).toLowerCase() === String(line).toLowerCase()) && sameTerminus(it.destination, pat.to));
+    // Ligne du passage : la même (ou inconnue : la destination suffit).
+    const item = sorted.find((it) => (!it.line || String(it.line).toLowerCase() === String(line).toLowerCase()) && sameTerminus(it.destination, pat.to));
     if (!item) continue;
     const at = Date.parse(item.at);
     if (!Number.isFinite(at)) continue;
@@ -51,14 +54,75 @@ export function liveOffsets(patterns, key, items, nowMs) {
   return out;
 }
 
-/** Texte du panneau d'une station : nom, puis une ligne par passage (« M1 → La Défense · 2 min »). */
-export function boardText(name, items, nowMs, source) {
-  const head = `${name} — ${source === 'prim' ? 'temps réel IDFM' : 'temps réel RATP'}`;
-  if (!items?.length) return `${name}\nPas de passage en direct (horaires théoriques)`;
+/** Missions d'un réseau prêtes au calcul ({ line, pat, tt }), gardées par réseau. */
+const PREPARED = new WeakMap();
+export function preparePatterns(network) {
+  let list = PREPARED.get(network);
+  if (!list) {
+    list = [];
+    for (const line of network?.lines ?? []) {
+      const p = profileOf(line.id);
+      for (const pat of line.patterns) list.push({ line: line.id, pat, tt: timetable(pat.stops, p) });
+    }
+    PREPARED.set(network, list);
+  }
+  return list;
+}
+
+/**
+ * Prochains passages calculés à une station, pour toutes les missions qui y passent : départs du terminus toutes les
+ * `headwayS` secondes (décalés du recalage en direct s'il existe), plus le temps de parcours jusqu'à la station.
+ * @param patterns [{ line, pat, tt }] ; key clé de la station ; ms l'heure ; offsets Map id → { offsetS, until }
+ * @returns [{ line, destination, at (ISO), calc: true }], triés, `max` au plus (deux par mission).
+ */
+export function calcPassages(patterns, key, ms, { offsets = null, perPattern = 2, max = 8 } = {}) {
+  const svc = serviceDay(ms);
+  const out = [];
+  if (svc.serviceS < 0) return out;
+  for (const { line, pat, tt } of patterns) {
+    const i = pat.stops.findIndex((s) => stationKey(s.name) === key);
+    if (i < 0 || i === pat.stops.length - 1) continue;
+    const h = headwayS(line, ms);
+    const live = offsets?.get(pat.id);
+    const off = live && live.until > ms ? live.offsetS : 0;
+    // Premier départ dont la rame n'est pas encore passée à la station.
+    let k = Math.max(0, Math.ceil((svc.serviceS - tt.arr[i] - off) / h));
+    for (let n = 0; n < perPattern; n++, k++) {
+      const dep = off + k * h;
+      if (dep > svc.endS) break;
+      const t = dep + tt.arr[i];
+      out.push({ line, destination: pat.to, at: new Date(ms + (t - svc.serviceS) * 1000).toISOString(), calc: true });
+    }
+  }
+  return dedupe(out).slice(0, max);
+}
+
+/** Même ligne, même destination, même minute : un seul passage (missions en double dans OpenStreetMap). */
+function dedupe(items) {
+  const seen = new Set();
+  return items.sort((a, b) => a.at.localeCompare(b.at)).filter((it) => {
+    const k = `${it.line}|${stationKey(it.destination)}|${it.at.slice(0, 16)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** Passages en direct pour les lignes qui en ont, calculés pour les autres. */
+export function mergePassages(live, calc, max = 8) {
+  const liveLines = new Set((live ?? []).map((it) => String(it.line).toLowerCase()));
+  return dedupe([...(live ?? []), ...(calc ?? []).filter((it) => !liveLines.has(String(it.line).toLowerCase()))]).slice(0, max);
+}
+
+/** Texte du panneau d'une station : nom, puis une ligne par passage (« M1 → La Défense · 2 min », « ≈ » si calculé). */
+export function boardText(name, items, nowMs) {
+  if (!items?.length) return `${name}\nPlus de passage (service terminé)`;
+  const live = items.some((it) => !it.calc), calc = items.some((it) => it.calc);
+  const head = `${name} — ${live && calc ? 'en direct et calculés (≈)' : live ? 'en direct' : 'horaires calculés'}`;
   const rows = items.slice(0, 6).map((it) => {
     const m = minutesUntil(it.at, nowMs);
-    const line = it.line && !/^C\d/i.test(it.line) ? `${lineLabel(it.line)} ` : '';
-    return `${line}→ ${it.destination} · ${m === 0 ? 'à quai' : `${m} min`}`;
+    const line = it.line ? `${lineLabel(it.line)} ` : '';
+    return `${line}→ ${it.destination} · ${it.calc ? '≈ ' : ''}${m === 0 ? (it.calc ? '0 min' : 'à quai') : `${m} min`}`;
   });
   return [head, ...rows].join('\n');
 }

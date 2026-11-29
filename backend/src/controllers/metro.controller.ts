@@ -16,8 +16,7 @@ export class MetroController {
     return {
       module: 'metro',
       description: 'Réseau du métro de Paris (lignes, tracés, tunnels, stations dans l’ordre) et prochains passages.',
-      source: 'OpenStreetMap (ODbL) via Overpass, sans clé ; temps réel : API PRIM d’Île-de-France Mobilités (clé PRIM_API_KEY) ou, sans clé, API RATP communautaire (api-ratp.pierre-grimaud.fr).',
-      prim: this.metro.realtime,
+      source: 'OpenStreetMap (ODbL) via Overpass, sans clé ; passages en direct : API RATP communautaire (api-ratp.pierre-grimaud.fr), sans clé ; sinon horaires calculés par l’app.',
       endpoints: { reseau: '/api/v1/metro/reseau', passages: '/api/v1/metro/passages/:station' },
     };
   }
@@ -37,7 +36,7 @@ export class MetroController {
   // Route GET /api/v1/metro/passages/:station : prochains passages en direct d'une station (identifiant du réseau ou IDFM).
   @Get('passages/:station')
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Prochains passages en temps réel d’une station (PRIM si la clé est réglée, sinon API RATP sans clé)' })
+  @ApiOperation({ summary: 'Prochains passages en direct d’une station (API RATP, sans clé ; métro et RER)' })
   async passages(@Param('station') station: string) {
     const r = await this.metro.passages(station).catch(() => null);
     return r ? { realtime: true, source: r.source, items: r.items } : { realtime: false, source: null, items: [] };
