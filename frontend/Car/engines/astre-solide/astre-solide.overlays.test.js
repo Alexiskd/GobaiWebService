@@ -1,7 +1,7 @@
 // Tests des paramètres de l'astre redessinés sur le globe CesiumJS (node --test via tsx).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OVERLAYS, fadeRadii, moonPlaces, splitLines, topCities } from './astre-solide.overlays.js';
+import { OVERLAYS, fadeRadii, moonPlaces, splitLines } from './astre-solide.overlays.js';
 
 test('lignes : coupées au saut de l’antiméridien, morceaux d’au moins deux points', () => {
   // Une ligne qui passe de 179° à −179° : deux morceaux.
@@ -9,18 +9,6 @@ test('lignes : coupées au saut de l’antiméridien, morceaux d’au moins deux
   // Un point seul : ignoré ; liste absente : rien.
   assert.deepEqual(splitLines([[10, 10]]), []);
   assert.deepEqual(splitLines(null), []);
-});
-
-test('villes : les plus peuplées d’abord, bornées, capitales visibles plus loin', () => {
-  const cities = [{ name: 'B', lon: 1, lat: 1, pop: 10 }, { name: 'A', native: 'Á', lon: 2, lat: 2, pop: 50 }, { name: 'X', lon: NaN, lat: 0, pop: 99 }];
-  const top = topCities(cities);
-  // Ville sans coordonnées écartée ; nom local gardé ; ordre par population.
-  assert.deepEqual(top.map((c) => c.text), ['Á', 'B']);
-  // Borne.
-  assert.equal(topCities(Array.from({ length: 10 }, (_, i) => ({ name: `${i}`, lon: 0, lat: 0, pop: i })), 3).length, 3);
-  // Capitale au 300e rang : rang ramené à 100 (visible à moyenne distance).
-  const many = Array.from({ length: 300 }, (_, i) => ({ name: `${i}`, lon: 0, lat: 0, pop: 1000 - i, capital: i === 299 }));
-  assert.equal(topCities(many).at(-1).rank, 100);
 });
 
 test('distance d’effacement des noms selon leur rang', () => {
@@ -42,8 +30,8 @@ test('table : chaque paramètre lit l’état de l’app et ses données', () =>
   assert.equal(byId.coasts.want({ coastsOn: true, coastsFromTiles: true }), true);
   assert.equal(byId.coasts.want({ coastsOn: false }), false);
   assert.ok(byId.coasts.nearKm > 0);
-  // Villes et lieux de la Lune : repères HTML (pas en double en superposition).
-  assert.equal(byId.cities.html, true); assert.equal(byId['moon-places'].html, true);
+  // Villes : plus de calque CesiumJS (étiquettes HTML placées par le globe) ; lieux de la Lune : repères HTML.
+  assert.equal(byId.cities, undefined); assert.equal(byId['moon-places'].html, true);
   // Volcans en éruption retirés.
   assert.equal(byId.volcanoes, undefined);
   // Rues : seulement quand le calque des rues est posé sur la Terre.

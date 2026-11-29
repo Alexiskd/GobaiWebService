@@ -27,9 +27,6 @@ import { ROADS_LAYER_ID } from '../../Engine/AstreSolideEngine/MapEngine/earth/r
 
 // Importe le style unique des calques (palette Orbite) : lignes, noms, couleurs.
 import { LABEL_INK, LINES, labelFont, labelText, moonCountryColor } from './astre-solide.style.js';
-/** Villes nommées au plus (les plus peuplées d'abord) : au-delà, le globe serait illisible et lent. */
-// Déclare et exporte le nombre maximal de villes.
-export const MAX_CITIES = 400;
 
 /**
  * Polylignes plates [lon, lat, lon, lat, …] (format de GET /borders) coupées au saut de l'antiméridien (plus de 180°
@@ -77,19 +74,6 @@ export function fadeRadii(rank) {
 // Fin de fadeRadii.
 }
 
-/** Villes à nommer : les MAX_CITIES plus peuplées (capitales d'abord à population égale, visibles au moins à moyenne
- * distance). Fonction pure. */
-// Déclare et exporte topCities : la liste des villes (début).
-export function topCities(cities, max = MAX_CITIES) {
-  // Liste copiée, triée par population décroissante (capitale d'abord en cas d'égalité), coupée.
-  return (Array.isArray(cities) ? cities : [])
-    .filter((c) => Number.isFinite(c?.lon) && Number.isFinite(c?.lat) && (c.native || c.name))
-    .slice().sort((a, b) => (b.pop || 0) - (a.pop || 0) || (b.capital ? 1 : 0) - (a.capital ? 1 : 0))
-    .slice(0, max)
-    .map((c, rank) => ({ text: c.native || c.name, lon: c.lon, lat: c.lat, rank: c.capital ? Math.min(rank, 100) : rank, kind: c.capital || rank < 30 ? 'major' : 'minor' }));
-// Fin de topCities.
-}
-
 /** Lieux de la Lune des types choisis, rangés par niveau (0 : sites Apollo et grandes mers). Fonction pure. */
 // Déclare et exporte moonPlaces : les types choisis et la liste des lieux (début).
 export function moonPlaces(types, features = MOON_FEATURES) {
@@ -135,9 +119,8 @@ export const OVERLAYS = [
   { id: 'countries', body: 'earth', kind: 'labels',
     want: (e) => Boolean(e.countryLabels?.enabled),
     data: (e) => (e.countryLabels?.items || []).map((c, i) => ({ text: c.text, lon: c.lon, lat: c.lat, rank: i < 40 ? 0 : 30, kind: 'country' })) },
-  // Noms des villes (repères HTML de three.js).
-  { id: 'cities', body: 'earth', kind: 'labels', html: true,
-    want: (e) => Boolean(e.worldLabels?.visible), data: (e) => topCities(e.worldCities) },
+  // Noms des villes : pas de calque CesiumJS ; les étiquettes HTML (LabelEngine/worldLabels.jsx) sont placées par
+  // le globe lui-même quand il a la main (astre-solide.module.js, updateCityLabels) : une seule façon de les écrire.
   // Lieux de la Lune (repères HTML de three.js).
   { id: 'moon-places', body: 'moon', kind: 'labels', html: true,
     want: (e) => (e.moonFeatureTypes?.size ?? 0) > 0, data: (e) => moonPlaces(e.moonFeatureTypes) },
