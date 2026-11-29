@@ -11,11 +11,11 @@ import {
   // Le type de voie, le nom d'une voie, le passage aux pixels et la largeur d'un tracé.
   roadClass, roadLabel, roadTileTransform, roadWidth,
   // Les noms des lieux habités.
-  PLACE_CLASSES, placeName, placeKey, planPlaces,
+  PLACE_CLASSES, placeBoost, placeName, planPlaces,
 // Fin de la liste : le module roadStyle.
 } from './roadStyle.jsx';
 // Importe l'identifiant du calque des rues et la classe de la source, depuis roadSource.
-import { ROADS_LAYER_ID, RoadSource, setKnownPlaces } from './roadSource.jsx';
+import { ROADS_LAYER_ID, RoadSource } from './roadSource.jsx';
 
 // ---- Petit encodeur de tuile vectorielle (protobuf), pour fabriquer des tuiles d'essai.
 // varint : écrit un entier en octets à longueur variable.
@@ -536,8 +536,17 @@ test('noms des lieux : niveau d’apparition par type, plus importants d’abord
   assert.deepEqual(planPlaces([{ props: { class: 'village', name: 'Proche' }, x: 100, y: 100 }, { props: { class: 'city', name: 'Grande' }, x: 104, y: 102 }], { z: 12, size: 256, measure }).map((l) => l.text), ['Grande']);
   // Nom qui dépasserait du bord : refusé (il serait coupé).
   assert.equal(planPlaces([{ props: { class: 'city', name: 'Bordure' }, x: 3, y: 100 }], { z: 8, size: 256, measure }).length, 0);
-  // Nom déjà donné par l'app (accents ignorés) ou en double dans la tuile : écrit une seule fois, ou pas du tout.
-  assert.equal(planPlaces([{ props: { class: 'city', name: 'Pekin' }, x: 128, y: 128 }], { z: 8, size: 256, measure, known: new Set([placeKey('Pékin')]) }).length, 0);
+  // Nom en double dans la tuile (accents ignorés) : écrit une seule fois.
+  assert.equal(planPlaces([{ props: { class: 'town', name: 'Pékin' }, x: 60, y: 60 }, { props: { class: 'town', name: 'Pekin' }, x: 180, y: 180 }], { z: 10, size: 256, measure }).length, 1);
+  // Hiérarchie : la capitale (Paris) plus grande et posée avant sa banlieue, même si elle la chevauche.
+  assert.equal(placeBoost({ class: 'city', capital: 2 }), 1.45);
+  assert.equal(placeBoost({ class: 'city', rank: 3 }), 1.2);
+  assert.equal(placeBoost({ class: 'city', rank: 9 }), 1);
+  const agglo = planPlaces([{ props: { class: 'city', name: 'Montreuil', rank: 7 }, x: 128, y: 120 }, { props: { class: 'city', name: 'Paris', capital: 2, rank: 1 }, x: 120, y: 124 }], { z: 10, size: 256, measure });
+  assert.deepEqual(agglo.map((l) => l.text), ['Paris']);
+  assert.equal(agglo[0].font, 13 * 1.45);
+  // Échelle d'affichage : polices réduites d'autant (tuile agrandie à l'écran).
+  assert.equal(planPlaces([{ props: { class: 'town', name: 'Poissy' }, x: 128, y: 128 }], { z: 10, size: 256, measure, scale: 0.5 })[0].font, 11.5 * 0.5);
   assert.equal(planPlaces([{ props: { class: 'town', name: 'Duo' }, x: 60, y: 60 }, { props: { class: 'town', name: 'Duo' }, x: 180, y: 180 }], { z: 10, size: 256, measure }).length, 1);
   // Nom français d'abord, sinon le nom local.
   assert.equal(placeName({ name: 'München', 'name:fr': 'Munich' }), 'Munich');
@@ -546,25 +555,27 @@ test('noms des lieux : niveau d’apparition par type, plus importants d’abord
 });
 
 // Test, asynchrone : les noms des lieux écrits dans la tuile.
-test('source des rues : noms des lieux écrits dans la tuile, sauf ceux que l’app nomme déjà', async () => {
-  // Tuile : une ville connue de l'app et une petite ville, aucune route.
+test('source des rues : noms des lieux écrits dans la tuile, routes et noms affinés par l’échelle d’affichage', async () => {
+  // Tuile : la capitale, une petite ville et une route principale.
   const tile = encodeTile([{ name: 'place', features: [
-    { type: 1, props: { class: 'city', name: 'Paris' }, points: [1000, 1000] },
+    { type: 1, props: { class: 'city', name: 'Paris', capital: 2 }, points: [1000, 1000] },
     { type: 1, props: { class: 'town', name: 'Conflans' }, points: [3000, 3000] },
-  ] }]);
+  ] }, { name: 'transportation', features: [{ props: { class: 'primary' }, lines: [[0, 2048, 4096, 2048]] }] }]);
   // Faux accès.
   const io = { fetchJson: async () => ({ tiles: ['https://tiles.exemple/planet/v1/{z}/{x}/{y}.pbf'], maxzoom: 14 }), fetchBytes: async () => tile, makeCanvas: fakeCanvas, storage: () => null };
-  // Paris est déjà nommé par les repères de l'app.
-  setKnownPlaces(['Paris']);
-  // Tuile de niveau 12.
+  // Tuile de niveau 12, à l'échelle 1 puis 0,5.
   const source = await new RoadSource({ io }).start();
   const c = await source.loadImage({ z: 12, x: 10, y: 20 });
-  // Une vraie tuile : les lieux suffisent à dessiner.
-  assert.equal(c.width, 256);
-  // Seule la petite ville est écrite.
-  assert.deepEqual(c.ctx.calls.filter((k) => k[0] === 'fillText').map((k) => k[1]), ['Conflans']);
-  // Remise à zéro pour les autres tests.
-  setKnownPlaces([]);
+  // La capitale d'abord, puis la petite ville.
+  assert.deepEqual(c.ctx.calls.filter((k) => k[0] === 'fillText').map((k) => k[1]), ['Paris', 'Conflans']);
+  // Largeur du tracé de la route principale à l'échelle 1.
+  const wide = c.ctx.lineWidth;
+  // Échelle 0,5 (tuile agrandie ×2 à l'écran) : tracé deux fois plus fin ; valeurs hors bornes ramenées entre 0,35 et 1.
+  source.setDisplayScale(0.5);
+  const thin = await source.loadImage({ z: 12, x: 11, y: 20 });
+  assert.equal(thin.ctx.lineWidth, wide / 2);
+  source.setDisplayScale(0.1); assert.equal(source.displayScale, 0.35);
+  source.setDisplayScale(Number.NaN); assert.equal(source.displayScale, 0.35);
   source.dispose();
 // Fin du test.
 });

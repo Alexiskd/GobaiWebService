@@ -68,6 +68,8 @@ export class WorldLabels {
     parent, onPick, className = 'l map-label', maxAltitude = MAX_LABEL_ALTITUDE, budget = budgetFor,
     // L'altitude d'apparition, la longueur du fondu, la décoration, la hiérarchie et la fiche au survol.
     revealAltitude = Infinity, fadeAltitude = 0, decorate = null, tiered = false, tooltip = null,
+    // L'altitude sous laquelle les noms s'effacent (relais des noms dessinés dans les tuiles) et son fondu.
+    hideBelow = 0, hideFade = 0,
   // Fin des options.
   }) {
     // Garde l'élément parent.
@@ -84,6 +86,9 @@ export class WorldLabels {
     this.revealAltitude = revealAltitude;
     // Garde la longueur du fondu.
     this.fadeAltitude = fadeAltitude;
+    // Sous hideBelow (rayons), les noms laissent la place à ceux dessinés dans les tuiles, en fondu sur hideFade.
+    this.hideBelow = hideBelow;
+    this.hideFade = hideFade;
     // Garde la décoration.
     this.decorate = decorate;
     // Garde la hiérarchie.
@@ -142,6 +147,16 @@ export class WorldLabels {
     // Fin de la boucle.
     });
   // Fin de setCities.
+  }
+
+  /** Opacité près du sol : 0 sous hideBelow, 1 au-dessus de hideBelow + hideFade (1 partout sans hideBelow). */
+  // lowAlpha : l'altitude de la caméra, en rayons.
+  lowAlpha(altitude) {
+    // Sans seuil : opaque.
+    if (!(this.hideBelow > 0)) return 1;
+    // Fondu linéaire au-dessus du seuil.
+    return Math.max(0, Math.min(1, (altitude - this.hideBelow) / Math.max(1e-6, this.hideFade)));
+  // Fin de lowAlpha.
   }
 
   // setVisible : affiche ou masque les étiquettes (début).
@@ -231,11 +246,11 @@ export class WorldLabels {
     // Au-dessus de l'altitude d'apparition : tout est caché.
     if (altitude > this.revealAltitude) { this.hideFrom(0); this.tooltip?.hide(); return; }
     // Opacité : avec un fondu,
-    const alpha = this.fadeAltitude > 0
+    const alpha = (this.fadeAltitude > 0
       // l'avancement sous l'altitude d'apparition, entre 0 et 1 ;
       ? Math.max(0, Math.min(1, (this.revealAltitude - altitude) / this.fadeAltitude))
-      // sinon 1.
-      : 1;
+      // sinon 1 ;
+      : 1) * this.lowAlpha(altitude);
     // Opacité négligeable : tout est caché.
     if (alpha <= 0.01) { this.hideFrom(0); this.tooltip?.hide(); return; }
 

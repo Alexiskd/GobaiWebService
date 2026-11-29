@@ -102,8 +102,8 @@ export function roadClass(props) {
 export function roadWidth(cls, z) {
   // Largeur de base du type, ou 0.
   const base = ROAD_CLASSES[cls]?.width ?? 0;
-  // Facteur de finesse : de 0,45 au niveau 5 à 1,125 au niveau 14.
-  const far = Math.min(1.125, Math.max(0.45, 0.45 + 0.075 * (Math.min(z, ROAD_DATA_MAX_ZOOM) - 5)));
+  // Facteur de finesse : de 0,3 au niveau 5 à 1 au niveau 14 (de loin, un réseau en fils fins).
+  const far = Math.min(1, Math.max(0.3, 0.3 + 0.078 * (Math.min(z, ROAD_DATA_MAX_ZOOM) - 5)));
   // Au-delà des données : la route s'élargit moins vite que la carte (× 1,45 par niveau au lieu de × 2).
   // Renvoie la largeur, multipliée par 1,45 pour chaque niveau au-delà des données.
   return base * far * 1.45 ** Math.max(0, z - ROAD_DATA_MAX_ZOOM);
@@ -429,16 +429,29 @@ export function placeName(props) {
 // Déclare et exporte placeKey : le nom.
 export const placeKey = (name) => String(name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
+/** Agrandissement d'un lieu : capitale de pays (capital = 2) ×1,45 ; autre capitale ou ville de rang 1 à 4 ×1,2. */
+// Déclare et exporte placeBoost : les propriétés du lieu.
+export function placeBoost(props) {
+  // Capitale de pays.
+  if (Number(props?.capital) === 2) return 1.45;
+  // Autre capitale, ou grande ville.
+  if (props?.capital || (props?.class === 'city' && Number.isFinite(props?.rank) && props.rank <= 4)) return 1.2;
+  // Sinon : taille du type.
+  return 1;
+// Fin de placeBoost.
+}
+
 /**
  * Choix des noms de lieux d'une tuile. `candidates` : { props, x, y } en pixels de la tuile. Les plus importants
  * d'abord (type, capitale, rang du fournisseur) ; un nom est refusé s'il dépasse de la tuile (il serait coupé au
- * bord), s'il en chevauche un déjà posé, s'il est déjà écrit dans la tuile ou s'il est dans `known` (villes déjà
- * nommées par les repères cliquables de l'app). Renvoie { text, x, y, font, weight } (x, y : centre du nom).
+ * bord), s'il en chevauche un déjà posé ou s'il est déjà écrit dans la tuile. Taille : celle du type, agrandie pour
+ * une capitale et pour les grandes villes (rang 1 à 4 du fournisseur) : une agglomération ressort de sa banlieue.
+ * `scale` : échelle d'affichage (tuile agrandie à l'écran). Renvoie { text, x, y, font, weight } (x, y : centre).
  */
 // Déclare et exporte planPlaces : les candidats et les options (début).
-export function planPlaces(candidates, { z, size, measure, known = null, max = MAX_PLACE_LABELS }) {
-  // Rapport de taille par rapport à 256 pixels.
-  const s = size / 256;
+export function planPlaces(candidates, { z, size, measure, scale = 1, max = MAX_PLACE_LABELS }) {
+  // Rapport de taille par rapport à 256 pixels, et échelle d'affichage.
+  const s = (size / 256) * scale;
   // Candidats gardés : type connu, déjà à ce niveau, avec un nom.
   const list = [];
   // Pour chaque candidat (début).
@@ -449,16 +462,18 @@ export function planPlaces(candidates, { z, size, measure, known = null, max = M
     if (!cls || z < cls.minZoom) continue;
     // Son nom.
     const text = placeName(c.props);
-    // Sans nom, ou déjà nommé par l'app : ignoré.
-    if (!text || known?.has(placeKey(text))) continue;
+    // Sans nom : ignoré.
+    if (!text) continue;
     // Rang du fournisseur (petit = important), capitale d'abord.
     const rank = Number.isFinite(c.props.rank) ? c.props.rank : 99, capital = c.props.capital ? 0 : 1;
+    // Agrandissement : capitale de pays ×1,45, autre capitale ou grande ville ×1,2.
+    const boost = placeBoost(c.props);
     // Gardé.
-    list.push({ text, x: c.x, y: c.y, cls, rank, capital });
+    list.push({ text, x: c.x, y: c.y, cls, rank, capital, boost });
   // Fin de la boucle.
   }
   // Ordre de pose : type, capitale, rang.
-  list.sort((a, b) => a.cls.rank - b.cls.rank || a.capital - b.capital || a.rank - b.rank);
+  list.sort((a, b) => b.boost - a.boost || a.cls.rank - b.cls.rank || a.capital - b.capital || a.rank - b.rank);
   // Noms posés, leurs boîtes et les noms déjà écrits.
   const out = [], boxes = [], seen = new Set();
   // Pour chaque candidat, dans l'ordre (début).
@@ -466,7 +481,7 @@ export function planPlaces(candidates, { z, size, measure, known = null, max = M
     // Assez de noms : fin.
     if (out.length >= max) break;
     // Taille de police à cette échelle.
-    const font = c.cls.size * s;
+    const font = c.cls.size * c.boost * s;
     // Demi-largeur et demi-hauteur de la boîte, avec une petite marge.
     const hw = measure(c.text, font, c.cls.weight) / 2 + 2 * s, hh = font * 0.65;
     // Boîte du nom.
@@ -480,7 +495,7 @@ export function planPlaces(candidates, { z, size, measure, known = null, max = M
     if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
     // Posé.
     boxes.push(box); seen.add(key);
-    out.push({ text: c.text, x: c.x, y: c.y, font, weight: c.cls.weight });
+    out.push({ text: c.text, x: c.x, y: c.y, font, weight: c.boost > 1 ? 700 : c.cls.weight });
   // Fin de la boucle.
   }
   // Renvoie les noms posés.

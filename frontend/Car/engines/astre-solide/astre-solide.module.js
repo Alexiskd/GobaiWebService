@@ -31,7 +31,7 @@ import { createBodyTerrainProvider, createTerrainProvider } from './astre-solide
 // Importe les paramètres de l'astre redessinés sur le globe (rues, frontières, noms, lieux et pays de la Lune).
 import { GlobeOverlays } from './astre-solide.overlays.js';
 // Importe les profils de tuiles par astre (fond des océans en relief).
-import { tileProfile } from './astre-solide.tiles.js';
+import { roadDisplayScale, tileProfile } from './astre-solide.tiles.js';
 import { cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
 
 // Règle CSS : globe de près, les repères HTML de la scène three.js (noms, carte de ville, position) sont masqués.
@@ -522,6 +522,9 @@ export class AstreSolideGlobe {
     if (!this.viewer) return;
     // Échelle voulue.
     const scale = cesiumResolutionScale(this.engine.dpr, globalThis.devicePixelRatio);
+    // Tracés et noms des rues dessinés à la taille prévue à l'écran, d'après la finesse au repos et la densité.
+    const rest = globeScreenError({ moving: false, touch: this.touch, tier: this.tier, bodyId: this.body?.id });
+    this.engine.tiledById?.earth?.tiles?.overlay?.source?.setDisplayScale?.(roadDisplayScale({ sse: rest, deviceRatio: globalThis.devicePixelRatio, resolutionScale: scale }));
     // Inchangée : rien.
     if (this.viewer.resolutionScale === scale) return;
     // Appliquée (le canevas du globe est redimensionné), puis une image.

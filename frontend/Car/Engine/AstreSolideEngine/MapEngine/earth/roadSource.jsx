@@ -14,8 +14,8 @@ import {
   COAST_ALPHA, COAST_COLOR,
   // Les fonctions de dessin : visibilité, choix des noms, type, nom et peinture d'une voie, passage aux pixels et largeur.
   boxVisible, planLabels, roadClass, roadLabel, roadPaint, roadTileTransform, roadWidth,
-  // Les noms des lieux habités : leur choix et la clé de comparaison des noms.
-  planPlaces, placeKey,
+  // Les noms des lieux habités : leur choix.
+  planPlaces,
   // Le test des segments qui longent un bord de la tuile.
   isEdgeRun,
 // Fin de la liste : le module roadStyle.
@@ -39,10 +39,6 @@ const LAYERS = { transportation: ['class', 'brunnel'], transportation_name: ['cl
 // Couches dont les points sont lus.
 const POINT_LAYERS = { points: ['place'] };
 
-/** Villes déjà nommées par les repères cliquables de l'app (clés de placeKey) : pas écrites une seconde fois. */
-let KNOWN_PLACES = new Set();
-// Déclare et exporte setKnownPlaces : les noms des villes de l'app.
-export function setKnownPlaces(names) { KNOWN_PLACES = new Set((names || []).map(placeKey).filter(Boolean)); }
 /** Tuiles de données décodées gardées en mémoire (une tuile de niveau 14 sert jusqu'à 64 tuiles affichées). */
 // Nombre de tuiles de données gardées en mémoire : 24.
 const DATA_CACHE = 24;
@@ -128,6 +124,8 @@ export class RoadSource {
    */
   // Constructeur : la fonction de changement et les accès de remplacement (début).
   constructor({ onChange = () => {}, io = {} } = {}) {
+    // Échelle d'affichage des tracés et des noms (voir setDisplayScale).
+    this.displayScale = 1;
     // Identifiant du calque.
     this.layerId = ROADS_LAYER_ID;
     // Garde la fonction de changement.
@@ -285,6 +283,13 @@ export class RoadSource {
   }
 
   /** Côté du canevas : 512 px là où les noms s'écrivent (à partir du niveau 13), 256 px sinon, sur tous les appareils. */
+  /**
+   * Échelle d'affichage (voir roadDisplayScale) : tracés et noms dessinés plus fins quand la tuile est agrandie à
+   * l'écran. 1 par défaut (three.js).
+   */
+  // setDisplayScale : la nouvelle échelle, entre 0,35 et 1.
+  setDisplayScale(k) { if (Number.isFinite(k) && k > 0) this.displayScale = Math.min(1, Math.max(0.35, k)); }
+
   // sizeFor : 512 pixels à partir du niveau 13, sinon 256.
   sizeFor(z) { return z >= 13 ? 512 : 256; }
 
@@ -312,8 +317,8 @@ export class RoadSource {
     const { z } = coord;
     // Passage aux pixels pour l'étendue des données (la même pour toutes les couches d'une tuile).
     const t = roadTileTransform(coord, (roads ?? water ?? places).extent, size);
-    // Rapport de taille par rapport à 256 pixels.
-    const s = size / 256;
+    // Rapport de taille par rapport à 256 pixels, réduit par l'échelle d'affichage (tuile agrandie à l'écran).
+    const s = (size / 256) * this.displayScale;
     // Tracés regroupés par type de voie (et tunnel ou non) : un seul tracé de canevas par groupe.
     // Groupes de tracés.
     const groups = new Map();
@@ -459,7 +464,7 @@ export class RoadSource {
     // Passage aux pixels pour l'étendue de cette couche.
     const t = roadTileTransform(coord, names.extent, size);
     // Taille de la police : 10 pixels pour un canevas de 256.
-    const font = 10 * (size / 256);
+    const font = 10 * (size / 256) * this.displayScale;
     // Lignes candidates.
     const candidates = [];
     // Pour chaque objet (début).
@@ -544,7 +549,7 @@ export class RoadSource {
     // Mesure d'un nom dans sa police.
     const measure = (text, font, weight) => { m.font = `${weight} ${font}px ${FONT}`; return m.measureText(text).width; };
     // Choix des noms.
-    return planPlaces(candidates, { z: coord.z, size, measure, known: KNOWN_PLACES });
+    return planPlaces(candidates, { z: coord.z, size, measure, scale: this.displayScale });
   // Fin de planPlaceLabels.
   }
 
