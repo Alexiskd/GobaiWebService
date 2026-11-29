@@ -3,7 +3,7 @@ import test from 'node:test';
 // Importe assert en mode strict, pour les vérifications.
 import assert from 'node:assert/strict';
 // Ce qui est testé.
-import { CONTINENTS, LABEL_MIN_ZOOM, LEVELS, LabelTileSource, boxInRing, cityLevel, labelEntries, planGlobal, planLabelTile, ringPx, spaced, worldPx } from './labelTiles.jsx';
+import { CONTINENTS, LABEL_MIN_ZOOM, LEVELS, LabelTileSource, boxInRing, cityLevel, labelEntries, nativeLine, planGlobal, planLabelTile, ringPx, spaced, worldPx } from './labelTiles.jsx';
 import { localCountryName } from '../../LabelEngine/countryNativeNames.jsx';
 
 // Mesure : 6 pixels par caractère à la taille 10.
@@ -22,11 +22,12 @@ const cities = [
 ];
 
 test('noms à plat : niveaux distincts, du continent au lieu-dit, deux niveaux entre chaque catégorie', () => {
-  // Ordre des catégories et niveaux d'apparition : continents 1, pays 3, capitales 5, agglomérations 7, villes 9,
-  // petites villes 11, villages 13, hameaux 15, lieux-dits 17.
+  // Ordre des catégories et niveaux d'apparition : continents 1, pays 3, capitales et grandes agglomérations 5
+  // (même niveau, même taille), villes 7, petites villes 9, villages 11, hameaux 13, lieux-dits 15.
   const order = ['continent', 'country', 'capital', 'metro', 'city', 'town', 'village', 'hamlet', 'locality'];
-  assert.deepEqual(order.map((k) => LEVELS[k].minZoom), [1, 3, 5, 7, 9, 11, 13, 15, 17]);
-  assert.deepEqual(order.map((k) => LEVELS[k].order), order.map((_, i) => i));
+  assert.deepEqual(order.map((k) => LEVELS[k].minZoom), [1, 3, 5, 5, 7, 9, 11, 13, 15]);
+  assert.deepEqual(order.map((k) => LEVELS[k].order), [0, 1, 2, 2, 3, 4, 5, 6, 7]);
+  assert.equal(LEVELS.metro.size, LEVELS.capital.size);
   // Continents seuls aux niveaux 1-2 ; pays jusqu'au niveau 8.
   assert.equal(LEVELS.continent.maxZoom, 2); assert.equal(LEVELS.country.maxZoom, 8);
   // Catégories des villes de l'app.
@@ -39,9 +40,15 @@ test('noms à plat : niveaux distincts, du continent au lieu-dit, deux niveaux e
   assert.equal(labelEntries({ countries: [{ text: 'Sans contour', lon: 0, lat: 0 }] }).filter((x) => x.level === 'country').length, 0);
 });
 
-test('noms à plat : continents dans la langue la plus parlée, pays dans leur langue et leur écriture', () => {
-  // Continents : mandarin, arabe, anglais, espagnol, russe.
-  assert.deepEqual(CONTINENTS.map((c) => c.text), ['亚洲', 'أفريقيا', 'North America', 'América del Sur', 'Европа', 'Oceania', 'Antarctica']);
+test('noms à plat : nom traduit, et nom local en petit au-dessus (langue et écriture de la région)', () => {
+  // Continents : nom français, et au-dessus mandarin, arabe, anglais, espagnol, russe.
+  assert.deepEqual(CONTINENTS.map((c) => c.native), ['亚洲', 'أفريقيا', 'North America', 'América del Sur', 'Европа', 'Oceania', 'Antarctica']);
+  assert.equal(CONTINENTS[4].text, 'Europe');
+  // Nom local seulement s'il diffère (France / France : rien ; Allemagne / Deutschland : écrit).
+  assert.equal(nativeLine('France', 'France'), null); assert.equal(nativeLine('Allemagne', 'Deutschland'), 'Deutschland');
+  const e = labelEntries({ countries: [{ text: 'Allemagne', native: 'Deutschland', lon: 10, lat: 51, ring: [5, 47, 15, 47, 15, 55, 5, 55, 5, 47] }], cities: [{ name: 'München', nameFr: 'Munich', lon: 11.6, lat: 48.1, pop: 1.5e6 }] });
+  assert.ok(e.some((x) => x.level === 'country' && x.text === spaced('Allemagne') && x.native === 'Deutschland'));
+  assert.ok(e.some((x) => x.level === 'metro' && x.text === 'Munich' && x.native === 'München'));
   // Écritures sans capitales (chinois, arabe) : telles quelles ; latin et cyrillique : capitales espacées.
   assert.equal(spaced('亚洲'), '亚洲'); assert.equal(spaced('أفريقيا'), 'أفريقيا');
   assert.equal(spaced('Европа'), 'Е\u2009В\u2009Р\u2009О\u2009П\u2009А');
@@ -114,11 +121,12 @@ test('source des noms à plat : version, tuile vide sans nom, texte écrit sinon
   assert.ok(src.ready); assert.ok(src.version > v0);
   // Tuile du milieu du Pacifique au niveau 3 : rien à écrire, canevas vide de 4 pixels.
   assert.equal((await src.loadImage({ z: 3, x: 0, y: 3 })).width, 4);
-  // Tuile de l'Europe au niveau 1 : le continent est écrit (en russe, capitales espacées).
+  // Tuile de l'Europe au niveau 1 : le continent est écrit traduit, et en russe en petit au-dessus.
   const [ex, ey] = worldPx(16, 53, 1);
   const c = await src.loadImage({ z: 1, x: Math.floor(ex / 256), y: Math.floor(ey / 256) });
   assert.equal(c.width, 512);
-  assert.ok(calls.some((k) => k[0] === 'fillText' && k[1] === spaced('Европа')));
+  const europe = calls.find((k) => k[0] === 'fillText' && k[1] === spaced('Europe')), native = calls.find((k) => k[0] === 'fillText' && k[1] === 'Европа');
+  assert.ok(europe && native); assert.ok(native[3] < europe[3]);
   // Tuile de la France au niveau 5 : le pays est écrit.
   const [px, py] = worldPx(2.55, 46.7, 5);
   await src.loadImage({ z: 5, x: Math.floor(px / 256), y: Math.floor(py / 256) });
