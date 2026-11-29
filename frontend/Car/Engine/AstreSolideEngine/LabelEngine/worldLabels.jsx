@@ -236,22 +236,46 @@ export class WorldLabels {
   // Fin de hideFrom.
   }
 
-  /** @param {{ cam, W, H, earthMesh }} s  appelé à chaque image, après le placement de la caméra */
-  // update : à chaque image ; reçoit la caméra, la taille de l'écran et la Terre (début).
-  update({ cam, W, H, earthMesh }) {
-    // Inactif : ferme la fiche et termine.
-    if (!this.active) { this.tooltip?.hide(); return; }
-    // Caméra dans le repère du maillage de la Terre (sphère unité, longitudes de lonLatToXYZ).
-    // Met à jour la matrice de la Terre.
-    earthMesh.updateWorldMatrix(true, false); // sans recalculer tout le sous-arbre (tuiles)
+  /**
+   * Vue de la scène three.js : altitude de la caméra (rayons), lieu devant l'horizon, position à l'écran (pixels) ou
+   * null hors de l'écran. Le globe CesiumJS fournit la même vue quand il a la main (astre-solide.module.js) : une
+   * seule façon d'écrire les noms, quel que soit le moteur qui dessine la Terre.
+   */
+  // threeView : la caméra, la taille de l'écran et la Terre (début).
+  threeView({ cam, W, H, earthMesh }) {
+    // Met à jour la matrice de la Terre (sans recalculer tout le sous-arbre des tuiles).
+    earthMesh.updateWorldMatrix(true, false);
     // Cette matrice.
     const world = earthMesh.matrixWorld;
-    // Position de la caméra dans le repère de la Terre.
+    // Position de la caméra dans le repère de la Terre (sphère unité, longitudes de lonLatToXYZ).
     v3.copy(cam.position).applyMatrix4(inv.copy(world).invert());
     // Ses trois coordonnées.
     const cx = v3.x, cy = v3.y, cz = v3.z;
+    // La vue.
+    return {
+      // Altitude de la caméra, en rayons.
+      altitude: Math.hypot(cx, cy, cz) - 1,
+      // Devant l'horizon : p · cam > 1 sur la sphère unité, avec une petite marge.
+      front: (c) => c.x * cx + c.y * cy + c.z * cz > 1.0001,
+      // Position à l'écran : projection, null derrière le plan lointain ou hors de l'écran (5 % de marge).
+      screen: (c) => {
+        v3.set(c.x, c.y, c.z).applyMatrix4(world).project(cam);
+        if (v3.z > 1 || v3.x < -1.05 || v3.x > 1.05 || v3.y < -1.05 || v3.y > 1.05) return null;
+        return [((v3.x + 1) / 2) * W, ((1 - v3.y) / 2) * H];
+      },
+    };
+  // Fin de threeView.
+  }
+
+  /** @param {{ cam, W, H, earthMesh } | { view }} s  appelé à chaque image, après le placement de la caméra */
+  // update : à chaque image ; reçoit la caméra three.js, ou directement une vue (globe CesiumJS) (début).
+  update(args) {
+    // Inactif : ferme la fiche et termine.
+    if (!this.active) { this.tooltip?.hide(); return; }
+    // La vue : celle donnée, sinon celle de la scène three.js.
+    const view = args.view ?? this.threeView(args);
     // Altitude de la caméra, en rayons.
-    const altitude = Math.hypot(cx, cy, cz) - 1;
+    const altitude = view.altitude;
     // Sous la surface ou trop loin : tout est caché.
     if (!(altitude > 0) || altitude > this.maxAltitude) { this.hideFrom(0); this.tooltip?.hide(); return; }
     // De loin, seuls les pays sont nommés : les villes n'apparaissent qu'en zoomant, en fondu.
@@ -315,18 +339,14 @@ export class WorldLabels {
       if (n >= budget) break;
       // Lieu des tuiles pas encore à son altitude d'apparition : ignoré.
       if (c.maxAlt !== undefined && altitude > c.maxAlt) continue;
-      // Face visible : le point doit être devant l'horizon (p · cam > 1 sur la sphère unité), avec une petite marge.
       // Lieu derrière l'horizon : ignoré.
-      if (c.x * cx + c.y * cy + c.z * cz <= 1.0001) continue;
-      // Projection du lieu à l'écran.
-      v3.set(c.x, c.y, c.z).applyMatrix4(world).project(cam);
-      // Derrière le plan lointain ou hors de l'écran, avec 5 % de marge : ignoré.
-      if (v3.z > 1 || v3.x < -1.05 || v3.x > 1.05 || v3.y < -1.05 || v3.y > 1.05) continue;
+      if (!view.front(c)) continue;
+      // Position à l'écran ; hors de l'écran : ignoré.
+      const at = view.screen(c);
+      if (!at) continue;
       // Le point d'ancrage est sur la ville : boîte centrée dessus pour les villes hiérarchisées.
-      // Abscisse en pixels.
-      const x = ((v3.x + 1) / 2) * W;
-      // Ordonnée du point d'ancrage.
-      const anchorY = ((1 - v3.y) / 2) * H;
+      // Abscisse et ordonnée du point d'ancrage, en pixels.
+      const x = at[0], anchorY = at[1];
       // Vrai pour un lieu hiérarchisé.
       const tiered = c.tier !== undefined;
       // Ordonnée de l'étiquette : centrée sur le point, ou 7 pixels au-dessus.
