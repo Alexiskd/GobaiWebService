@@ -402,3 +402,24 @@ export function zoomAlongView(P, T, ratio) {
 
 /** Vue inclinée (3/4) : tangage au-dessus de −80° ; en dessous, la vue est presque verticale et le zoom descend droit. */
 export const isTiltedView = (pitchRad) => Number.isFinite(pitchRad) && pitchRad > (-80 * Math.PI) / 180;
+
+/**
+ * Position de la caméra pour qu'un lieu soit au centre de l'écran en vue inclinée : la caméra recule, dans la
+ * direction opposée au cap, de altitude / tan(|tangage|) au sol (lieu visé au bout de son axe de visée). Tangage
+ * proche de −90° (vue de dessus) : au-dessus du lieu. Sphère de rayon radiusM ; angles en degrés pour lon, lat,
+ * en radians pour le cap et le tangage. Renvoie { lon, lat } en degrés.
+ */
+export function centeredCameraLonLat({ lon, lat, altitudeM, headingRad = 0, pitchRad = -Math.PI / 2, radiusM = EARTH_RADIUS_M }) {
+  // Vue de dessus (ou presque) : à la verticale du lieu.
+  const tilt = Math.abs(pitchRad);
+  if (!(tilt < (89 * Math.PI) / 180) || !(altitudeM > 0)) return { lon, lat };
+  // Recul au sol et angle au centre de la sphère.
+  const back = altitudeM / Math.tan(tilt), delta = back / radiusM;
+  // Direction du recul : le cap + 180°.
+  const brg = headingRad + Math.PI, phi1 = (lat * Math.PI) / 180, lam1 = (lon * Math.PI) / 180;
+  // Point de destination sur la sphère (formule du grand cercle).
+  const phi2 = Math.asin(Math.sin(phi1) * Math.cos(delta) + Math.cos(phi1) * Math.sin(delta) * Math.cos(brg));
+  const lam2 = lam1 + Math.atan2(Math.sin(brg) * Math.sin(delta) * Math.cos(phi1), Math.cos(delta) - Math.sin(phi1) * Math.sin(phi2));
+  // En degrés, longitude ramenée entre −180 et 180.
+  return { lon: ((((lam2 * 180) / Math.PI) + 540) % 360) - 180, lat: (phi2 * 180) / Math.PI };
+}

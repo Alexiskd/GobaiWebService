@@ -284,3 +284,19 @@ test('zoom en vue 3/4 : la caméra avance vers le point visé, qui reste au cent
   assert.equal(isTiltedView(-Math.PI / 2), false);
   assert.equal(isTiltedView((-85 * Math.PI) / 180), false);
 });
+
+import { centeredCameraLonLat } from './astre-solide.camera-math.js';
+
+// Test : lieu cherché au centre de l'écran en vue 3/4.
+test('vue 3/4 centrée : la caméra recule au sud de altitude / tan(tangage), le lieu au bout de son regard', () => {
+  // Quai de l'Île du Bac (Conflans), 1 000 m d'altitude, tangage −45°, cap au nord : 1 000 m au sud.
+  const at = centeredCameraLonLat({ lon: 2.0967, lat: 48.9905, altitudeM: 1000, headingRad: 0, pitchRad: -Math.PI / 4 });
+  // Même longitude, latitude plus basse de 1 000 m (~0,009°).
+  assert.ok(Math.abs(at.lon - 2.0967) < 1e-9);
+  assert.ok(Math.abs((48.9905 - at.lat) * 111195 - 1000) < 1);
+  // Vue de dessus (−90°) : à la verticale du lieu.
+  assert.deepEqual(centeredCameraLonLat({ lon: 2, lat: 48, altitudeM: 1000, pitchRad: -Math.PI / 2 }), { lon: 2, lat: 48 });
+  // Cap à l'est : la caméra recule vers l'ouest.
+  const east = centeredCameraLonLat({ lon: 0, lat: 0, altitudeM: 1000, headingRad: Math.PI / 2, pitchRad: -Math.PI / 4 });
+  assert.ok(east.lon < 0 && Math.abs(east.lat) < 1e-6);
+});

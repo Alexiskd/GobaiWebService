@@ -5,7 +5,7 @@
  */
 
 // Importe les calculs de la caméra.
-import { MIN_ALTITUDE_M, approachPitch, autoRotateAngle, clampPitch, dragMove, easeAltitude, isTiltedView, keyMove, moveAngles, panGoal, panStep, pitchForTilt, surfaceRotation, wrapHeading, zoomAlongView, zoomGoal } from './astre-solide.camera-math.js';
+import { MIN_ALTITUDE_M, approachPitch, autoRotateAngle, centeredCameraLonLat, clampPitch, dragMove, easeAltitude, isTiltedView, keyMove, moveAngles, panGoal, panStep, pitchForTilt, surfaceRotation, wrapHeading, zoomAlongView, zoomGoal } from './astre-solide.camera-math.js';
 // Importe la mise en forme d'une distance (comme le HUD de three.js).
 import { formatDistanceKm } from '../../Engine/AstreSolideEngine/OrbitEngine/gravityMath.jsx';
 // Importe le lien de la vue (ancre de l'adresse).
@@ -337,14 +337,17 @@ export class CesiumCamera {
   flyTo({ lon, lat, altitudeM = 2500 }) {
     // Coordonnées illisibles : rien.
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
-    // Raccourci.
-    const { Cesium } = this;
+    // Raccourci, altitude et tangage de la vue en cours (vue 3/4 ou de dessus).
+    const { Cesium } = this, alt = Math.max(MIN_ALTITUDE_M, altitudeM);
+    const pitch = Cesium.Math.toRadians(pitchForTilt(this.engine.tiltOn && !this.pilotTilt, alt, this.radiusM));
+    // Caméra reculée sur son axe de visée : le lieu cherché au centre de l'écran, même en vue 3/4 (cap au nord).
+    const at = centeredCameraLonLat({ lon, lat, altitudeM: alt, headingRad: 0, pitchRad: pitch, radiusM: this.radiusM });
     // Vol (début) :
     this.cam.flyTo({
-      // au-dessus du lieu, jamais sous l'altitude minimale ;
-      destination: Cesium.Cartesian3.fromDegrees(lon, lat, Math.max(MIN_ALTITUDE_M, altitudeM)),
+      // à l'altitude voulue, jamais sous l'altitude minimale, le lieu au centre ;
+      destination: Cesium.Cartesian3.fromDegrees(at.lon, at.lat, alt, this.viewer.scene.globe.ellipsoid),
       // cap au nord, tangage de la vue en cours ;
-      orientation: { heading: 0, pitch: Cesium.Math.toRadians(pitchForTilt(this.engine.tiltOn && !this.pilotTilt, altitudeM, this.radiusM)), roll: 0 },
+      orientation: { heading: 0, pitch, roll: 0 },
       // en 2 secondes (aucune animation si le système en demande moins).
       duration: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 2,
     // Fin du vol.

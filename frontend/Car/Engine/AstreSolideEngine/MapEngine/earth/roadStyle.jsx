@@ -465,3 +465,43 @@ export function placesFromTile(layer, { z, x, y }) {
   return out;
 // Fin de placesFromTile.
 }
+
+// ------------------------------------------------------------------------- numéros des rues
+
+/** Niveau à partir duquel les numéros des rues sont écrits (rues lisibles une par une). */
+export const HOUSENUMBER_MIN_ZOOM = 17;
+/** Numéros écrits au plus par tuile. */
+export const MAX_HOUSENUMBERS = 160;
+
+/**
+ * Choix des numéros d'une tuile (couche `housenumber` d'OpenMapTiles, points le long des rues) : dans l'ordre reçu,
+ * chaque numéro est gardé s'il tient entier dans la tuile et ne chevauche pas un numéro déjà posé (petite marge).
+ * `points` : { text, x, y } en pixels de la tuile. Renvoie { text, x, y } (x, y : centre du numéro).
+ */
+export function planHouseNumbers(points, { size, font, measure, max = MAX_HOUSENUMBERS }) {
+  // Numéros posés et leurs boîtes.
+  const out = [], boxes = [];
+  // Demi-hauteur d'un numéro.
+  const hh = font * 0.6;
+  // Pour chaque numéro (début).
+  for (const p of points) {
+    // Assez de numéros : fin.
+    if (out.length >= max) break;
+    // Sans texte : ignoré.
+    const text = String(p.text ?? '').trim();
+    if (!text) continue;
+    // Boîte du numéro, avec 1 pixel de marge.
+    const hw = measure(text) / 2 + 1;
+    const box = [p.x - hw, p.y - hh, p.x + hw, p.y + hh];
+    // Dépasse de la tuile (coupé au bord) : refusé.
+    if (box[0] < 0 || box[1] < 0 || box[2] > size || box[3] > size) continue;
+    // Chevauche un numéro posé : refusé.
+    if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+    // Posé.
+    boxes.push(box); out.push({ text, x: p.x, y: p.y });
+  // Fin de la boucle.
+  }
+  // Renvoie les numéros posés.
+  return out;
+// Fin de planHouseNumbers.
+}

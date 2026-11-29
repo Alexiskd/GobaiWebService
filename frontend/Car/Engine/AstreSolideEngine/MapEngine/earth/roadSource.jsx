@@ -16,6 +16,8 @@ import {
   boxVisible, planLabels, roadClass, roadLabel, roadPaint, roadTileTransform, roadWidth,
   // Les lieux habités d'une tuile de données, et la clé de comparaison des noms.
   placesFromTile, placeKey,
+  // Les numéros des rues : niveau d'apparition et choix.
+  HOUSENUMBER_MIN_ZOOM, planHouseNumbers,
   // Le test des segments qui longent un bord de la tuile.
   isEdgeRun,
 // Fin de la liste : le module roadStyle.
@@ -35,9 +37,10 @@ const TEMPLATE_KEY = 'gobai:rues-modele';
 // Couches à lire et propriétés à garder.
 // La couche « eau » (mers, lacs) fournit les littoraux : seuls ses contours sont lus, sans propriété.
 // La couche « lieux » (villes, villages, hameaux…) : leurs points, type, noms, rang et capitale.
-const LAYERS = { transportation: ['class', 'brunnel'], transportation_name: ['class', 'name', 'ref'], water: [], place: ['class', 'name', 'name:fr', 'name_int', 'rank', 'capital'] };
+const LAYERS = { transportation: ['class', 'brunnel'], transportation_name: ['class', 'name', 'ref'], water: [], place: ['class', 'name', 'name:fr', 'name_int', 'rank', 'capital'], housenumber: ['housenumber'] };
 // Couches dont les points sont lus.
-const POINT_LAYERS = { points: ['place'] };
+// Couches dont les points sont lus : lieux habités et numéros des rues.
+const POINT_LAYERS = { points: ['place', 'housenumber'] };
 
 /**
  * Lieux habités lus dans les tuiles téléchargées (tout l'appareil, une seule Terre) : remis aux noms des villes de
@@ -473,6 +476,8 @@ export class RoadSource {
     ctx.setLineDash([]);
     // Dessine les noms.
     this.drawNames(ctx, coord, data.transportation_name, size);
+    // Puis les numéros des rues, de très près.
+    this.drawHouseNumbers(ctx, coord, data.housenumber, size);
     // Renvoie le canevas.
     return canvas;
   // Fin de draw.
@@ -556,6 +561,29 @@ export class RoadSource {
     // Fin de la boucle.
     }
   // Fin de drawNames.
+  }
+
+  /** Numéros des rues (de très près) : petits, gris clair translucide, halo léger, sans chevauchement. */
+  // drawHouseNumbers : le contexte, la tuile, la couche des numéros et la taille (début).
+  drawHouseNumbers(ctx, coord, layer, size) {
+    // Pas encore à ce niveau, ou aucun numéro : rien.
+    if (coord.z < HOUSENUMBER_MIN_ZOOM || !layer?.features?.length) return;
+    // Passage aux pixels pour l'étendue de cette couche.
+    const t = roadTileTransform(coord, layer.extent, size);
+    // Police : 8 pixels d'une tuile de 256, à l'échelle d'affichage.
+    const font = 8 * (size / 256) * this.displayScale;
+    ctx.font = `500 ${font}px ${FONT}`;
+    // Numéros candidats, en pixels.
+    const points = [];
+    for (const f of layer.features) for (let i = 0; i < (f.points?.length ?? 0); i += 2) points.push({ text: f.props?.housenumber, x: f.points[i] * t.scale + t.offsetX, y: f.points[i + 1] * t.scale + t.offsetY });
+    // Choix sans chevauchement.
+    const chosen = planHouseNumbers(points, { size, font, measure: (text) => ctx.measureText(text).width });
+    if (!chosen.length) return;
+    // Texte centré, blanc à 75 % sur halo noir à 50 %.
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = font * 0.25; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (const n of chosen) { ctx.strokeText(n.text, n.x, n.y); ctx.fillText(n.text, n.x, n.y); }
+  // Fin de drawHouseNumbers.
   }
 
   // dispose : libère la source (début).
