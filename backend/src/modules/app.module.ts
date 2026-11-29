@@ -52,6 +52,8 @@ import { PointCloudsModule } from './pointclouds.module';
 import { EngineModule } from './engine.module';
 // Module du balisage SEO des pages (titre, description, Open Graph, X/Twitter), stocké dans PostgreSQL.
 import { SeoModule } from './seo.module';
+// Module du certificat d'authenticité (Data Matrix anti-contrefaçon de la fenêtre Node).
+import { AuthenticiteModule } from './authenticite.module';
 
 // Ouvre la déclaration du module racine.
 @Module({
@@ -113,6 +115,8 @@ import { SeoModule } from './seo.module';
     EngineModule,
     // Balisage SEO des pages (titre, description, Open Graph, X/Twitter), table seo_tags : /api/v1/seo
     SeoModule,
+    // Certificat d'authenticité de l'app (Data Matrix de la fenêtre Node) : /api/v1/authenticite
+    AuthenticiteModule,
   // Fin de la liste des modules importés.
   ],
   // Seul contrôleur déclaré directement par le module racine : la supervision.

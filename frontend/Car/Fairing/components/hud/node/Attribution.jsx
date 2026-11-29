@@ -20,6 +20,8 @@ import { PanelHeader } from '../../ui/PanelHeader.jsx';
 import { SITE_TREE, countPages } from './siteTree.js';
 // Importe l'arbre 3D des pages du site.
 import { SiteTree3D } from './SiteTree3D.jsx';
+// Importe l'onglet Authenticité : Data Matrix anti-contrefaçon signé par le serveur.
+import { Authenticite } from './Authenticite.jsx';
 // Importe les crédits affichés et les organisations des services.
 import { SERVICE_ORGS, visibleCredits } from './openSourceCredits.js';
 // Importe la liste des API et son compteur.
@@ -66,6 +68,7 @@ const ONGLETS = [
   { id: 'apis', label: 'Services (API)', aide: 'Services externes appelés' },
   { id: 'credits', label: 'Logiciels libres', aide: 'Dépôts et dépendances' },
   { id: 'tree', label: 'Pages du site', aide: 'Arborescence du site' },
+  { id: 'authenticite', label: 'Authenticité', aide: 'Data Matrix anti-contrefaçon' },
 ];
 
 /** Les services déclarés, découpés en familles : véritables API, serveurs de tuiles, puis stockage et diffusion de fichiers. */
@@ -402,7 +405,7 @@ export function Attribution({ hud, moonReal = false, extra = '', open = false, o
   ].filter(Boolean);
 
   // Le contenu de l'onglet affiché.
-  const contenu = tab === 'settings' ? settings : tab === 'credits' ? <Credits /> : tab === 'tree' ? <SiteTree /> : tab === 'apis' ? <ApiList /> : <SourcesAndCompanies rows={rows} />;
+  const contenu = tab === 'settings' ? settings : tab === 'credits' ? <Credits /> : tab === 'tree' ? <SiteTree /> : tab === 'apis' ? <ApiList /> : tab === 'authenticite' ? <Authenticite /> : <SourcesAndCompanies rows={rows} />;
 
   // Début du rendu.
   return (
