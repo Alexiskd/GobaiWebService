@@ -33,7 +33,9 @@ import { scheduleIndexNow } from './common/indexnow';
 // Branche la documentation Swagger sur /api/docs.
 import { setupOpenApi } from './modules/openapi';
 // Pages des astres pour le référencement : recherche d'une page d'après l'adresse, et rendus HTML, Markdown et llms-full.txt.
-import { bodyPageFor, markdownPageFor, renderBodyMarkdown, renderBodyPage, renderHomePage, renderLlmsFull } from './services/core/data/body-pages';
+import { SITE_URL, bodyPageFor, markdownPageFor, renderBodyMarkdown, renderBodyPage, renderHomePage, renderLlms, renderLlmsFull } from './services/core/data/body-pages';
+// Robots des assistants IA (GEO) : robots.txt, journal des visites, préférence pour le Markdown.
+import { aiBotOf, prefersMarkdown, renderRobotsTxt } from './common/ai-bots';
 // Service du balisage SEO (table seo_tags) : titre et description de chaque page, lus en base s'ils y sont rangés.
 // Version anglaise du site : page d'une adresse /en/… et son rendu.
 import { englishPageFor, renderEnglishPage } from './services/core/data/body-pages-en';
@@ -64,24 +66,39 @@ function serveFrontend(app: NestExpressApplication, seoTags: SeoTagsService): st
   // Cache en mémoire des pages d'astres déjà rendues : identifiant de la page (slug) → HTML complet.
   const bodyPages = new Map<string, string>();
 
-  // Versions texte pour les assistants IA : /mars.md (une page) et /llms-full.txt (tout le site), voir body-pages.ts.
-  // Chemin de llms.txt, le résumé du site destiné aux assistants IA.
-  const llmsPath = join(dir, 'llms.txt');
-  // Prépare une fois le texte de /llms-full.txt : le contenu de llms.txt s'il existe (sinon une chaîne vide), suivi de chaque page en Markdown.
-  const llmsFull = renderLlmsFull(existsSync(llmsPath) ? readFileSync(llmsPath, 'utf8') : '');
-  // Premier middleware, placé avant les fichiers statiques : il répond aux versions texte (/mars.md, /llms-full.txt).
+  // GEO (référencement dans les assistants IA). La plupart des robots IA n'exécutent pas le JavaScript : ils lisent
+  // le HTML pré-rendu, /llms.txt et les versions Markdown. Tous ces textes sont générés depuis body-pages.ts et
+  // ai-bots.ts, donc jamais en retard sur le site.
+  const robotsTxt = renderRobotsTxt(SITE_URL);
+  const llmsTxt = renderLlms();
+  const llmsFull = renderLlmsFull(llmsTxt);
+  // Journal des visites des robots IA (lisible dans les journaux de Render : « [GEO] ClaudeBot … »).
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    const bot = aiBotOf(req.get('user-agent'));
+    if (bot) console.log(`[GEO] ${bot.token} (${bot.owner}, ${bot.role}) ${req.method} ${req.path}`);
+    next();
+  });
+  // Versions texte : /robots.txt, /llms.txt, /llms-full.txt, /index.md, /mars.md, et toute page d'astre ou
+  // l'accueil demandés avec « Accept: text/markdown » (même contenu que la page HTML, autre format).
   app.use((req: Request, res: Response, next: NextFunction) => {
-    // Seules les lectures (GET et HEAD) sont concernées : toute autre méthode passe au middleware suivant.
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-    // Cherche la page d'astre qui correspond à une adresse en « .md » ; undefined si l'adresse n'en est pas une.
+    const text = (type: string, body: string, vary = false) => {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      if (vary) res.setHeader('Vary', 'Accept');
+      return res.type(type).send(body);
+    };
+    if (req.path === '/robots.txt') return text('text/plain', robotsTxt);
+    if (req.path === '/llms.txt' || req.path === '/index.md') return text('text/markdown', llmsTxt);
+    if (req.path === '/llms-full.txt') return text('text/plain', llmsFull);
     const page = markdownPageFor(req.path);
-    // Ni page Markdown ni /llms-full.txt : cette requête n'est pas pour ce middleware, on passe au suivant.
-    if (!page && req.path !== '/llms-full.txt') return next();
-    // Autorise les navigateurs et les caches intermédiaires à garder la réponse une heure (3 600 secondes).
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    // Envoie la réponse : type text/markdown et page de l'astre en Markdown, ou type text/plain et texte complet du site.
-    res.type(page ? 'text/markdown' : 'text/plain').send(page ? renderBodyMarkdown(page) : llmsFull);
-  // Fin du middleware des versions texte.
+    if (page) return text('text/markdown', renderBodyMarkdown(page));
+    // Négociation de contenu : un assistant qui préfère le Markdown le reçoit à l'adresse de la page.
+    if (prefersMarkdown(req.get('accept'))) {
+      if (req.path === '/') return text('text/markdown', llmsTxt, true);
+      const body = bodyPageFor(req.path);
+      if (body) return text('text/markdown', renderBodyMarkdown(body), true);
+    }
+    return next();
   });
 
   // Les pages pré-générées sont servies AVANT express.static : sinon un dossier /jupiter peut déclencher
@@ -92,6 +109,9 @@ function serveFrontend(app: NestExpressApplication, seoTags: SeoTagsService): st
     const body = bodyPageFor(req.path);
     if (!body) return next();
     res.setHeader('Cache-Control', 'no-cache');
+    // Version Markdown de la page, annoncée aussi dans l'en-tête HTTP (lu par les robots sans analyser le HTML).
+    res.setHeader('Link', `<${SITE_URL}/${body.slug}.md>; rel="alternate"; type="text/markdown"`);
+    res.setHeader('Vary', 'Accept');
     const prerendered = join(dir, body.slug, 'index.html');
     if (existsSync(prerendered)) return res.type('html').sendFile(prerendered);
     let html = bodyPages.get(body.slug);
@@ -143,6 +163,8 @@ function serveFrontend(app: NestExpressApplication, seoTags: SeoTagsService): st
     if ((req.method !== 'GET' && req.method !== 'HEAD') || isApi || extname(req.path)) return next();
     // no-cache : le navigateur doit revalider la page à chaque visite, pour voir tout de suite un nouveau déploiement.
     res.setHeader('Cache-Control', 'no-cache');
+    // Résumé pour les assistants IA, annoncé dans l'en-tête HTTP.
+    res.setHeader('Link', `<${SITE_URL}/llms.txt>; rel="alternate"; type="text/markdown"`);
     // Toute autre adresse : envoie index.html tel quel, l'application React fait le reste dans le navigateur.
     res.type('html').send(homeHtml);
   // Fin du dernier middleware.

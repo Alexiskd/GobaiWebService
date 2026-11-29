@@ -1,5 +1,5 @@
 /**
- * Génère les pages SEO statiques, le sitemap et llms-full à partir de la source backend.
+ * Génère les pages SEO statiques, le sitemap, robots.txt, llms.txt et llms-full.txt à partir de la source backend.
  * Le backend doit être compilé avant le frontend (commande build à la racine).
  */
 import { createRequire } from 'node:module';
@@ -13,7 +13,8 @@ const frontendRoot = join(here, '..');
 const dist = join(frontendRoot, 'dist');
 const backendModule = join(frontendRoot, '..', 'backend', 'dist', 'services', 'core', 'data', 'body-pages.js');
 const require = createRequire(import.meta.url);
-const { BODY_PAGES, WINDOW_PAGES, SITE_URL, renderBodyPage, renderBodyMarkdown } = require(backendModule);
+const { BODY_PAGES, WINDOW_PAGES, SITE_URL, renderBodyPage, renderBodyMarkdown, renderLlms } = require(backendModule);
+const { renderRobotsTxt } = require(join(frontendRoot, '..', 'backend', 'dist', 'common', 'ai-bots.js'));
 const allPages = [...BODY_PAGES, ...WINDOW_PAGES];
 const template = await readFile(join(dist, 'index.html'), 'utf8');
 let lastmod = process.env.SEO_LASTMOD;
@@ -43,8 +44,12 @@ const urls = pairs.flatMap((p) => [{ loc: p.fr, priority: p.priority, alt: alter
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.map(({ loc, priority, alt }) => `  <url><loc>${loc}</loc>${alt}<lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>${priority}</priority></url>`).join('\n')}\n</urlset>\n`;
 await writeFile(join(dist, 'sitemap.xml'), sitemap, 'utf8');
 
-const llms = await readFile(join(frontendRoot, 'public', 'llms.txt'), 'utf8');
+// GEO : textes pour les assistants IA, générés depuis la même source que le serveur (body-pages.ts, ai-bots.ts).
+const llms = renderLlms();
 const full = [llms.trim(), ...allPages.map((page) => renderBodyMarkdown(page).trim())].join('\n\n---\n\n') + '\n';
+await writeFile(join(dist, 'llms.txt'), llms, 'utf8');
 await writeFile(join(dist, 'llms-full.txt'), full, 'utf8');
+await writeFile(join(dist, 'robots.txt'), renderRobotsTxt(SITE_URL), 'utf8');
+for (const page of allPages) await writeFile(join(dist, `${page.slug}.md`), renderBodyMarkdown(page), 'utf8');
 
-console.log(`[SEO] ${allPages.length} pages HTML pré-générées, sitemap (${urls.length} URL, français et anglais) et llms-full.txt créés.`);
+console.log(`[SEO] ${allPages.length} pages HTML et Markdown pré-générées, sitemap (${urls.length} URL, français et anglais), robots.txt, llms.txt et llms-full.txt créés.`);

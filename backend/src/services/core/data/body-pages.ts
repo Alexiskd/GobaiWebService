@@ -271,9 +271,86 @@ export function renderBodyMarkdown(body: BodyPage): string {
 // Fin de renderBodyMarkdown.
 }
 
-/** Tout le site en un seul texte (/llms-full.txt) : le résumé `llms` (public/llms.txt) puis chaque page en Markdown. */
+/** Ce que fait l'application (llms.txt) : phrases factuelles, une par fonction. */
+export const APP_FEATURES: readonly string[] = Object.freeze([
+  'Système solaire 3D en temps réel : Soleil, planètes, planètes naines et satellites naturels, positionnés par un calcul d’orbites képlériennes (éléments JPL).',
+  'Terre détaillée en imagerie satellite (orthophotos IGN pour la France, Sentinel-2 pour le reste du monde), avec villes, pays, frontières et météo.',
+  'Relief de la Terre en 3D, continents et fonds des océans, à partir de tuiles d’altitude ; nuages de points LiDAR de l’IGN sur Paris.',
+  'Métro de Paris en 3D : toutes les lignes, tunnels à leur profondeur et viaducs, stations, rames qui roulent entre les stations selon les fréquences de l’heure, prochains passages en direct en touchant une station.',
+  'Trajet : temps de trajet entre deux points de la Terre ou jusqu’à la Lune, itinéraire en métro (marche, lignes, correspondances), vols et trains avec liens de réservation.',
+  'Cartes NASA Trek posées sur les globes : Lune, Mars, Mercure, Vénus (atmosphère effacée en zoomant), lunes de Jupiter et de Saturne.',
+  'Lune découpée en continents et pays imaginaires, avec cratères, mers et sites d’alunissage Apollo.',
+  'Relativité générale : puits de gravité de Schwarzschild et périvolumes de chaque astre.',
+  'Anneaux de Saturne modélisés, galerie d’images NASA par astre, assistant IA (Claude ou Mistral, avec sa propre clé) qui pilote la vue.',
+  'Interface traduisible dans de nombreuses langues ; utilisable sur ordinateur et sur téléphone (pilotage au gyroscope).',
+]);
+
+/** Questions fréquentes sur le site (llms.txt). */
+export const SITE_FAQ: readonly { question: string; answer: string }[] = Object.freeze([
+  { question: 'Qu’est-ce que Gobai Space ?', answer: 'Une application web qui affiche le système solaire en 3D et en temps réel, à l’échelle 1:1, du système entier jusqu’au sol de la Terre et au métro de Paris.' },
+  { question: 'Est-ce gratuit ?', answer: 'Oui : gratuit, sans publicité, sans compte et sans installation. Il suffit d’un navigateur récent avec WebGL.' },
+  { question: 'Les positions des planètes sont-elles réelles ?', answer: 'Oui : elles sont calculées pour la date et l’heure du moment à partir des éléments orbitaux képlériens publiés par le JPL.' },
+  { question: 'Les rames du métro sont-elles en temps réel ?', answer: 'Les rames suivent les fréquences officielles de l’heure et le vrai temps de parcours entre stations ; en touchant une station, l’application affiche ses prochains passages en direct et recale les rames sur ces horaires. La RATP ne publie pas la position GPS des rames.' },
+  { question: 'D’où viennent les images ?', answer: `Orthophotos IGN (France), Sentinel-2 (monde), cartes NASA Trek et USGS (autres astres), OpenStreetMap (métro). La liste complète est sur ${SITE_URL}/node` },
+  { question: 'Est-ce utilisable sur téléphone ?', answer: 'Oui : l’interface s’adapte au téléphone et la vue peut se piloter au gyroscope.' },
+  { question: 'Comment citer le site ?', answer: `« ${APP_NAME} (Gobai Space), système solaire 3D en direct, ${SITE_URL}/ », auteur Alexis Bouvet-Mallet.` },
+]);
+
+/** Description courte d'une page pour une liste : sans le préfixe « Mars en 3D et en direct : ». */
+const shortDescription = (body: BodyPage): string => {
+  const d = body.description.replace(/^[^:]{1,60}\ben 3D et en direct\s*:\s*/, '');
+  return capitalize(d);
+};
+
+/**
+ * /llms.txt (convention llmstxt.org) : titre, résumé en citation, fonctions, FAQ, pages par astre et par fenêtre,
+ * puis les liens facultatifs. Généré depuis BODY_PAGES et WINDOW_PAGES : jamais en retard sur le site.
+ */
+export function renderLlms(): string {
+  const item = (p: BodyPage) => `- [${p.name}](${SITE_URL}/${p.slug}) : ${shortDescription(p)} (Markdown : ${SITE_URL}/${p.slug}.md)`;
+  const lines = [
+    `# ${APP_NAME} (Gobai Space)`,
+    '',
+    `> Système solaire 3D en direct : application web gratuite et sans publicité qui affiche le système solaire en 3D et en temps réel, à l’échelle 1:1, dans le navigateur : ${SITE_URL}/`,
+    '',
+    'Chaque page ci-dessous existe en HTML (à citer) et en Markdown (ajouter .md à l’adresse). Les chiffres des astres viennent de la NASA (NSSDCA) et du JPL.',
+    '',
+    '## Ce que fait l’application',
+    '',
+    ...APP_FEATURES.map((f) => `- ${f}`),
+    '',
+    '## Questions fréquentes',
+    '',
+    ...SITE_FAQ.map((q) => `- ${q.question} ${q.answer}`),
+    '',
+    '## Pages par astre',
+    '',
+    ...BODY_PAGES.map(item),
+    '',
+    '## Fenêtres de l’application',
+    '',
+    ...WINDOW_PAGES.map(item),
+    '',
+    '## Informations',
+    '',
+    `- Nom : ${APP_NAME} (anciennement Gobaidex, Gobai Space)`,
+    '- Auteur : Alexis Bouvet-Mallet',
+    '- Langues : français (par défaut) et anglais (' + SITE_URL + '/en)',
+    '- Prix : gratuit, sans publicité, sans compte',
+    '- Technique : React, WebGL (three.js, CesiumJS), API NestJS',
+    '',
+    '## Optional',
+    '',
+    `- [Tout le site en un texte](${SITE_URL}/llms-full.txt) : ce résumé puis chaque page en Markdown`,
+    `- [Plan du site](${SITE_URL}/sitemap.xml) : toutes les adresses, en français et en anglais`,
+    `- [Sources et licences](${SITE_URL}/node) : données et projets libres utilisés`,
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
+/** Tout le site en un seul texte (/llms-full.txt) : le résumé (llms.txt) puis chaque page en Markdown. */
 // Fonction renderLlmsFull : tout le site en un seul texte.
-export function renderLlmsFull(llms: string): string {
+export function renderLlmsFull(llms: string = renderLlms()): string {
   // Le résumé, puis chaque page en Markdown, séparés par une ligne de trois tirets.
   return [llms.trim(), ...[...BODY_PAGES, ...WINDOW_PAGES].map((p) => renderBodyMarkdown(p).trim())].join('\n\n---\n\n') + '\n';
 // Fin de renderLlmsFull.

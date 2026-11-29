@@ -1,7 +1,7 @@
 // Chiffres et fonctions de mise en forme testés.
 import { BODY_FACTS, bodyQuestions, duration, fr, ofLabel } from './body-facts';
 // Pages et fonctions de rendu testées.
-import { BODY_PAGES, WINDOW_PAGES, bodyPageFor, markdownPageFor, renderBodyMarkdown, renderBodyPage, renderHomePage, renderLlmsFull, seoKeywordsForPage } from './body-pages';
+import { BODY_PAGES, WINDOW_PAGES, bodyPageFor, markdownPageFor, renderBodyMarkdown, renderBodyPage, renderHomePage, renderLlms, renderLlmsFull, seoKeywordsForPage } from './body-pages';
 // readFileSync : lit un fichier en entier.
 import { readFileSync } from 'fs';
 // join : assemble des morceaux de chemin.
@@ -192,4 +192,18 @@ describe('pages des astres (référencement et assistants IA)', () => {
   // Fin du test.
   });
 // Fin du groupe.
+
+  // llms.txt généré : format llmstxt.org, chaque page listée avec sa version Markdown.
+  it('génère llms.txt depuis les pages du site', () => {
+    const txt = renderLlms();
+    expect(txt).toMatch(/^# .+\n\n> /);
+    for (const p of [...BODY_PAGES, ...WINDOW_PAGES]) {
+      expect(txt).toContain(`(https://www.gobaispace.com/${p.slug})`);
+      expect(txt).toContain(`https://www.gobaispace.com/${p.slug}.md`);
+    }
+    expect(txt).toContain('## Optional');
+    expect(txt).toContain('Métro de Paris');
+    expect(txt).not.toMatch(/en 3D et en direct :/);
+    expect(renderLlmsFull().startsWith(txt.trim())).toBe(true);
+  });
 });
