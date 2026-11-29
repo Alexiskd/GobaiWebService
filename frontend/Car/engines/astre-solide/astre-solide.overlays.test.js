@@ -38,8 +38,10 @@ test('table : chaque paramètre lit l’état de l’app et ses données', () =>
   // Frontières : suivent l'interrupteur et les données reçues.
   assert.equal(byId.borders.want({ bordersOn: true }), true);
   assert.deepEqual(byId.borders.data({ borderData: { lines: [[0, 0, 1, 1]] } }), [[0, 0, 1, 1]]);
-  // Littoraux : pas quand les rues donnent les leurs.
-  assert.equal(byId.coasts.want({ coastsOn: true, coastsFromTiles: true }), false);
+  // Littoraux : toujours avec l'interrupteur (découpage net de loin), relayés de près par les tuiles des rues.
+  assert.equal(byId.coasts.want({ coastsOn: true, coastsFromTiles: true }), true);
+  assert.equal(byId.coasts.want({ coastsOn: false }), false);
+  assert.ok(byId.coasts.nearKm > 0);
   // Villes et lieux de la Lune : repères HTML (pas en double en superposition).
   assert.equal(byId.cities.html, true); assert.equal(byId['moon-places'].html, true);
   // Volcans en éruption retirés.

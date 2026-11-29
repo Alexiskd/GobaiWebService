@@ -472,7 +472,7 @@ test('source des rues : littoraux de la couche « eau » tracés dans la tuile, 
   // Un seul segment : le littoral à x = 2048 ; les trois segments qui longent les bords de la tuile sont écartés.
   assert.equal(c.ctx.calls.filter((k) => k[0] === 'lineTo').length, 1);
   // Teinte des littoraux.
-  assert.equal(c.ctx.strokeStyle, '#a8a8a8');
+  assert.equal(c.ctx.strokeStyle, '#ffffff');
 // Fin du test.
 });
 
@@ -480,19 +480,19 @@ test('source des rues : littoraux de la couche « eau » tracés dans la tuile, 
 test('types de voie : opacité croissante avec l’importance, couleurs opaques, rail en tirets, ponts et tunnels', () => {
   // Types triés par rang.
   const ranked = Object.entries(ROAD_CLASSES).sort((a, b) => a[1].rank - b[1].rank);
-  // Pour chaque type : couleur opaque (#rrggbb, la transparence est dans alpha) et opacité entre 0,5 et 1.
-  for (const [, c] of ranked) { assert.match(c.color, /^#[0-9a-f]{6}$/); assert.ok(c.alpha >= 0.5 && c.alpha <= 1); }
-  // Opacité jamais plus faible pour une voie plus importante.
+  // Pour chaque type : couleur opaque (#rrggbb, la transparence est dans alpha), style épuré : translucide (20 à 80 %).
+  for (const [, c] of ranked) { assert.match(c.color, /^#[0-9a-f]{6}$/); assert.ok(c.alpha >= 0.2 && c.alpha <= 0.8); }
+  // Opacité et épaisseur jamais plus faibles pour une voie plus importante.
   for (let i = 1; i < ranked.length; i++) assert.ok(ranked[i][1].alpha >= ranked[i - 1][1].alpha, ranked[i][0]);
-  // Grands axes opaques.
-  for (const c of ['primary', 'trunk', 'motorway']) assert.equal(ROAD_CLASSES[c].alpha, 1);
+  // L'autoroute est la plus marquée.
+  assert.ok(Object.values(ROAD_CLASSES).every((c) => c.alpha <= ROAD_CLASSES.motorway.alpha && c.width <= ROAD_CLASSES.motorway.width));
   // Voie ferrée en tirets, à l'échelle du canevas ; route en trait plein.
-  assert.deepEqual(roadPaint('rail', {}, 2).dash, [8, 6]);
+  assert.deepEqual(roadPaint('rail', {}, 2).dash, [6, 6]);
   assert.deepEqual(roadPaint('primary').dash, []);
   // Tunnel : opacité du type multipliée par celle des tunnels.
   assert.equal(roadPaint('minor', { tunnel: true }).alpha, ROAD_CLASSES.minor.alpha * TUNNEL_ALPHA);
   // Pont : liseré élargi.
-  assert.equal(roadPaint('minor', { bridge: true }).casing - roadPaint('minor').casing, BRIDGE_CASING);
+  assert.ok(Math.abs(roadPaint('minor', { bridge: true }).casing - roadPaint('minor').casing - BRIDGE_CASING) < 1e-9);
 // Fin du test.
 });
 

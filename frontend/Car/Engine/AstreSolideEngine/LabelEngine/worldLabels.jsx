@@ -382,7 +382,8 @@ export class WorldLabels {
         // Mémorise la position.
         el._x = x; el._y = y;
         // Déplace l'élément par une translation CSS.
-        el.style.transform = `translate(${x}px,${y}px)`;
+        // Position arrondie au pixel : texte net (une translation fractionnaire floute le texte).
+        el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
       // Fin de ce cas.
       }
       // Pendant le fondu (début).

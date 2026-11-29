@@ -27,30 +27,31 @@ export const ROAD_MAX_ZOOM = 17;
  */
 // Déclare et exporte la table des types de voie (début).
 export const ROAD_CLASSES = {
-  // path, sentier : blanc à 55 %, tracé dès le niveau 15.
-  path: { rank: 0, width: 0.8, color: '#949494', alpha: 0.55, minZoom: 15, nameZoom: 17 },
-  // track, chemin : blanc à 55 %, tracé dès le niveau 15.
-  track: { rank: 1, width: 0.8, color: '#949494', alpha: 0.55, minZoom: 15, nameZoom: 17 },
-  // service, voie de service : blanc à 70 %, tracé dès le niveau 15.
-  service: { rank: 2, width: 1.0, color: '#a8a8a8', alpha: 0.7, minZoom: 15, nameZoom: 16 },
-  // minor, rue : blanc à 85 %, tracée dès le niveau 12.
-  minor: { rank: 3, width: 1.5, color: '#bdbdbd', alpha: 0.85, minZoom: 12, nameZoom: 15 },
-  // rail, voie ferrée, métro aérien et tram : gris clair en tirets à 90 %, sur la rue et sous les routes, dès le niveau 13.
-  rail: { rank: 3.5, width: 1.2, color: '#7a7a7a', alpha: 0.9, dash: [4, 3], minZoom: 13, nameZoom: 16 },
-  // tertiary, route tertiaire : blanc à 95 %, tracée dès le niveau 11.
-  tertiary: { rank: 4, width: 1.9, color: '#cccccc', alpha: 0.95, minZoom: 11, nameZoom: 13 },
-  // secondary, route secondaire : blanc crème opaque, tracée dès le niveau 9.
-  secondary: { rank: 5, width: 2.2, color: '#dcdcdc', alpha: 1, minZoom: 9, nameZoom: 13 },
-  // primary, route principale : jaune pâle opaque, tracée dès le niveau 7.
-  primary: { rank: 6, width: 2.6, color: '#ececec', alpha: 1, minZoom: 7, nameZoom: 12 },
-  // trunk, voie rapide : jaune orangé opaque, tracée dès le niveau 5.
-  trunk: { rank: 7, width: 3.0, color: '#f6f6f6', alpha: 1, minZoom: 5, nameZoom: 10 },
-  // motorway, autoroute : orange opaque, tracée dès le niveau 4.
-  motorway: { rank: 8, width: 3.4, color: '#ffffff', alpha: 1, minZoom: 4, nameZoom: 10 },
+  // Style épuré : un seul blanc, des fils fins et translucides ; l'importance se lit à l'épaisseur et à l'opacité.
+  // path, sentier : 22 %, dès le niveau 15.
+  path: { rank: 0, width: 0.6, color: '#ffffff', alpha: 0.22, minZoom: 15, nameZoom: 17 },
+  // track, chemin : 22 %, dès le niveau 15.
+  track: { rank: 1, width: 0.6, color: '#ffffff', alpha: 0.22, minZoom: 15, nameZoom: 17 },
+  // service, voie de service : 28 %, dès le niveau 15.
+  service: { rank: 2, width: 0.7, color: '#ffffff', alpha: 0.28, minZoom: 15, nameZoom: 16 },
+  // minor, rue : 36 %, dès le niveau 12.
+  minor: { rank: 3, width: 0.9, color: '#ffffff', alpha: 0.36, minZoom: 12, nameZoom: 15 },
+  // rail, voie ferrée, métro aérien et tram : gris clair en tirets fins à 40 %, dès le niveau 13.
+  rail: { rank: 3.5, width: 0.7, color: '#d6d6d6', alpha: 0.4, dash: [3, 3], minZoom: 13, nameZoom: 16 },
+  // tertiary, route tertiaire : 44 %, dès le niveau 11.
+  tertiary: { rank: 4, width: 1.1, color: '#ffffff', alpha: 0.44, minZoom: 11, nameZoom: 13 },
+  // secondary, route secondaire : 52 %, dès le niveau 9.
+  secondary: { rank: 5, width: 1.3, color: '#ffffff', alpha: 0.52, minZoom: 9, nameZoom: 13 },
+  // primary, route principale : 60 %, dès le niveau 7.
+  primary: { rank: 6, width: 1.5, color: '#ffffff', alpha: 0.6, minZoom: 7, nameZoom: 12 },
+  // trunk, voie rapide : 68 %, dès le niveau 5.
+  trunk: { rank: 7, width: 1.8, color: '#ffffff', alpha: 0.68, minZoom: 5, nameZoom: 10 },
+  // motorway, autoroute : 76 %, dès le niveau 4.
+  motorway: { rank: 8, width: 2.1, color: '#ffffff', alpha: 0.76, minZoom: 4, nameZoom: 10 },
 // Fin de la table.
 };
-// Déclare et exporte la couleur du liseré des routes : noir à 45 %.
-export const ROAD_CASING = 'rgba(0,0,0,0.45)';
+// Déclare et exporte la couleur du liseré des routes : noir à 18 % (juste de quoi détacher le trait du fond).
+export const ROAD_CASING = 'rgba(0,0,0,0.18)';
 /** Tunnel : même tracé, plus discret. */
 // Déclare et exporte l'opacité d'un tunnel : 0,45.
 export const TUNNEL_ALPHA = 0.45;
@@ -70,8 +71,8 @@ export function roadPaint(cls, { tunnel = false, bridge = false } = {}, s = 1) {
   return {
     // Opacité du type, multipliée par celle des tunnels.
     alpha: (c?.alpha ?? 1) * (tunnel ? TUNNEL_ALPHA : 1),
-    // Liseré : 1,3 pixel, plus celui d'un pont.
-    casing: (1.3 + (bridge ? BRIDGE_CASING : 0)) * s,
+    // Liseré : 0,6 pixel, plus celui d'un pont.
+    casing: (0.6 + (bridge ? BRIDGE_CASING : 0)) * s,
     // Tirets à l'échelle, ou trait plein.
     dash: c?.dash ? c.dash.map((d) => d * s) : [],
   // Fin de la peinture.
@@ -378,9 +379,9 @@ export function planLabels(candidates, { size, font, measure, max = MAX_LABELS }
 }
 
 // Couleur des littoraux tracés dans la tuile : la même teinte que les littoraux du globe (bordersGeometry.jsx).
-export const COAST_COLOR = '#a8a8a8';
+export const COAST_COLOR = '#ffffff';
 // Opacité des littoraux tracés dans la tuile : plus discrète que les frontières, comme sur le globe.
-export const COAST_ALPHA = 0.6;
+export const COAST_ALPHA = 0.5;
 
 /**
  * Vrai si le segment longe un bord de la tuile (même abscisse sur le bord gauche ou droit, même ordonnée sur le haut

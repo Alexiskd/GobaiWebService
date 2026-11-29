@@ -410,7 +410,7 @@ export class RoadSource {
       // Teinte des littoraux.
       ctx.strokeStyle = COAST_COLOR;
       // Épaisseur du trait, à l'échelle du canevas.
-      ctx.lineWidth = 1.2 * s;
+      ctx.lineWidth = 0.9 * s;
       // Nouveau chemin.
       ctx.beginPath();
       // Pour chaque contour de chaque surface d'eau (début).
@@ -523,8 +523,8 @@ export class RoadSource {
     }
     // Aucune candidate : rien à faire.
     if (!candidates.length) return;
-    // Police des noms, en graisse 600.
-    ctx.font = `600 ${font}px ${FONT}`;
+    // Police des noms, en graisse 500 (style épuré).
+    ctx.font = `500 ${font}px ${FONT}`;
     // Texte centré horizontalement.
     ctx.textAlign = 'center';
     // Et verticalement.
@@ -534,11 +534,11 @@ export class RoadSource {
     // Angles du contour arrondis.
     ctx.lineJoin = 'round';
     // Épaisseur du contour.
-    ctx.lineWidth = font * 0.28;
-    // Couleur du contour : noir à 82 %.
-    ctx.strokeStyle = 'rgba(0,0,0,0.82)';
-    // Couleur du texte : blanc.
-    ctx.fillStyle = '#ffffff';
+    ctx.lineWidth = font * 0.22;
+    // Couleur du contour : noir à 55 %, un halo léger.
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    // Couleur du texte : blanc à 85 %.
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
     // Pour chaque nom (début).
     for (const l of labels) {
       // Sauvegarde l'état du contexte.

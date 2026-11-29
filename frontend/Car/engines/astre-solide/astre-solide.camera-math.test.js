@@ -266,3 +266,21 @@ test('fondu d\'apparition du globe : 0 avant les tuiles, courbe en S, 1 de près
   assert.equal(fadeProgress(1000, 1400, 400), 1);
   assert.ok(fadeProgress(1000, 1100, 400) < 0.25);
 });
+
+import { isTiltedView, zoomAlongView } from './astre-solide.camera-math.js';
+
+// Test : zoom en vue 3/4 sur l'axe de visée.
+test('zoom en vue 3/4 : la caméra avance vers le point visé, qui reste au centre', () => {
+  // Caméra à 1 000 m au-dessus et 1 000 m en arrière du point visé (repère local, tangage −45°).
+  const P = [0, -1000, 1000], T = [0, 0, 0];
+  // Altitude divisée par deux : elle avance ET descend de moitié, sur la même droite.
+  assert.deepEqual(zoomAlongView(P, T, 0.5), [0, -500, 500]);
+  // Dézoom ×2 : elle recule et monte.
+  assert.deepEqual(zoomAlongView(P, T, 2), [0, -2000, 2000]);
+  // Rapport illisible : position inchangée.
+  assert.deepEqual(zoomAlongView(P, T, Number.NaN), P);
+  // Vue 3/4 (−45°) inclinée, vue de dessus (−90°, −85°) non.
+  assert.equal(isTiltedView(-Math.PI / 4), true);
+  assert.equal(isTiltedView(-Math.PI / 2), false);
+  assert.equal(isTiltedView((-85 * Math.PI) / 180), false);
+});

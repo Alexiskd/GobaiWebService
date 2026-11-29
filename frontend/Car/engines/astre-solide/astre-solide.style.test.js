@@ -6,7 +6,7 @@ import { MAP_GRAYS, NIGHT } from '../../Fairing/theme/palette.js';
 
 test('style : couleurs de la palette, trois tailles de noms, pays en majuscules espacées', () => {
   // Frontières et littoraux en gris (noir et blanc), littoraux plus discrets que les frontières.
-  assert.equal(LINES.border.color, MAP_GRAYS.g80); assert.equal(LINES.coast.color, MAP_GRAYS.g50); assert.ok(LINES.coast.alpha < LINES.border.alpha);
+  assert.equal(LINES.border.color, MAP_GRAYS.g80); assert.equal(LINES.coast.color, MAP_GRAYS.g100); assert.ok(LINES.coast.alpha < LINES.border.alpha);
   // Tailles : pays > grands noms > petits noms.
   assert.ok(LABELS.country.size > LABELS.major.size && LABELS.major.size > LABELS.minor.size);
   assert.match(labelFont('minor'), /11px "Google Sans"/);

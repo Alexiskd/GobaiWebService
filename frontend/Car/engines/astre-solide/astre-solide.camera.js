@@ -5,7 +5,7 @@
  */
 
 // Importe les calculs de la caméra.
-import { MIN_ALTITUDE_M, approachPitch, autoRotateAngle, clampPitch, dragMove, easeAltitude, keyMove, moveAngles, panGoal, panStep, pitchForTilt, surfaceRotation, wrapHeading, zoomGoal } from './astre-solide.camera-math.js';
+import { MIN_ALTITUDE_M, approachPitch, autoRotateAngle, clampPitch, dragMove, easeAltitude, isTiltedView, keyMove, moveAngles, panGoal, panStep, pitchForTilt, surfaceRotation, wrapHeading, zoomAlongView, zoomGoal } from './astre-solide.camera-math.js';
 // Importe la mise en forme d'une distance (comme le HUD de three.js).
 import { formatDistanceKm } from '../../Engine/AstreSolideEngine/OrbitEngine/gravityMath.jsx';
 // Importe le lien de la vue (ancre de l'adresse).
@@ -108,8 +108,8 @@ export class CesiumCamera {
   // zoom : le facteur (début).
   zoom(f) {
     // Zoom calé sur three.js : l'altitude visée est multipliée par le facteur (bornée par l'altitude minimale de
-    // l'astre) ; la caméra s'en rapproche en douceur à chaque image (zoomTick), à la verticale du même point, avec
-    // le même cap et la même inclinaison.
+    // l'astre) ; la caméra s'en rapproche en douceur à chaque image (zoomTick) avec le même cap et la même
+    // inclinaison : à la verticale du même point en vue de dessus, sur son axe de visée en vue 3/4.
     // La visée reste à moins de 6 fois l'altitude de la caméra (molette lancée vite : pas d'emballement).
     this.altGoal = Math.max(this.minAltitudeM, leadBound(zoomGoal(this.altGoal ?? this.altitudeM, f, this.minAltitudeM), this.altitudeM));
     // Une image (la boucle avance le zoom).
@@ -163,11 +163,26 @@ export class CesiumCamera {
     const next = easeAltitude(Math.max(1e-3, c.height), this.altGoal, dt);
     // Arrivé (à 0,05 % près) : altitude visée exacte, zoom terminé.
     const done = Math.abs(next - this.altGoal) <= this.altGoal * 5e-4;
-    // Double-clic : la caméra glisse vers le point visé au même rythme (exactement dessus à la fin du zoom) ;
-    // sinon, même point du sol.
-    const at = this.panTo ? (done ? this.panTo : panStep({ lon: c.longitude, lat: c.latitude }, this.panTo, dt)) : { lon: c.longitude, lat: c.latitude };
-    // Même cap, même inclinaison, nouvelle position.
-    this.cam.setView({ destination: this.Cesium.Cartesian3.fromRadians(at.lon, at.lat, done ? this.altGoal : next, this.viewer.scene.globe.ellipsoid), orientation: { heading: this.cam.heading, pitch: this.cam.pitch, roll: this.cam.roll } });
+    // Altitude de cette image.
+    const alt = done ? this.altGoal : next;
+    // Vue 3/4 sans double-clic : la caméra avance sur son axe de visée vers le point au centre de l'écran (elle avance
+    // et descend en même temps, comme Google Earth), le point visé restant au centre.
+    if (!this.panTo && isTiltedView(this.cam.pitch)) {
+      // Caméra et point visé (ECEF).
+      const P = this.cam.positionWC, T = this.center();
+      // Nouvelle position sur la droite caméra → point visé, au rapport des altitudes.
+      const q = zoomAlongView([P.x, P.y, P.z], [T.x, T.y, T.z], alt / Math.max(1e-3, c.height));
+      // Même cap, même inclinaison.
+      this.cam.setView({ destination: new this.Cesium.Cartesian3(q[0], q[1], q[2]), orientation: { heading: this.cam.heading, pitch: this.cam.pitch, roll: this.cam.roll } });
+    // Vue verticale, ou double-clic (début).
+    } else {
+      // Double-clic : la caméra glisse vers le point visé au même rythme (exactement dessus à la fin du zoom) ;
+      // sinon, même point du sol.
+      const at = this.panTo ? (done ? this.panTo : panStep({ lon: c.longitude, lat: c.latitude }, this.panTo, dt)) : { lon: c.longitude, lat: c.latitude };
+      // Même cap, même inclinaison, nouvelle position.
+      this.cam.setView({ destination: this.Cesium.Cartesian3.fromRadians(at.lon, at.lat, alt, this.viewer.scene.globe.ellipsoid), orientation: { heading: this.cam.heading, pitch: this.cam.pitch, roll: this.cam.roll } });
+    // Fin du choix.
+    }
     // Zoom terminé : plus de visée.
     if (done) { this.altGoal = undefined; this.panTo = undefined; }
     // Zoom terminé à l'ouverture d'un lien de vue : la caméra prend exactement la vue du lien.

@@ -82,7 +82,11 @@ body {
   line-height: 1.2;
   letter-spacing: var(--tracking, 0.01em);
   color: #fff;
-  text-shadow: 0 0 1px rgba(0, 0, 0, 0.95), 0 0 3px rgba(0, 0, 0, 0.85), 0 1px 4px rgba(0, 0, 0, 0.7);
+  /* Texte net : un seul halo serré (les halos larges floutaient les noms), lissage des polices fines. */
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.75), 0 1px 1px rgba(0, 0, 0, 0.5);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   transition: color 0.12s ease;
 }
 .l.map-label::before {
@@ -114,11 +118,11 @@ body {
   margin: -2.5px 0 0 -2.5px;
 }
 .l.map-label[data-tier="2"] {
-  color: #e8eef9;
+  color: #eef2f8;
 }
 .l.map-label[data-tier="3"] {
   --size: 10.5px;
-  color: #c7d1e0;
+  color: #d9dfe8;
 }
 .l.map-label[data-tier="3"]::before {
   width: 3px;
