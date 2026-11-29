@@ -11,6 +11,7 @@ import { renderLoop } from '../SystemeEngine/core/render/RenderLoop.js';
 import { SharedResourcePool } from '../SystemeEngine/core/system/SharedResourcePool.js';
 import { VIEW_DISTANCE, START_DISTANCE } from './engineMethods/constants.jsx';
 import { installMethods } from './engineMethods/install.jsx';
+import { subscribePlaces } from './MapEngine/earth/roadSource.jsx';
 import { setupMethods } from './engineMethods/setup.jsx';
 import { commandMethods } from './engineMethods/commands.jsx';
 import { compassMethods } from './engineMethods/compass.jsx';
@@ -214,12 +215,12 @@ export class SolarEngine {
       revealAltitude: 1.9,
       // Altitude du fondu.
       fadeAltitude: 0.45,
-      // Près du sol (sous 0,05 rayon, ~320 km, fondu dès 0,09) : les noms dessinés dans les tuiles des rues prennent le relais.
-      hideBelow: 0.05, hideFade: 0.04,
       // Infobulle : la fiche de ville.
       tooltip: this.cityCard,
     // Fin des noms de villes.
     });
+    // Lieux habités des tuiles des rues (villes, villages, hameaux) : écrits comme les villes, une seule méthode.
+    this.unsubscribePlaces = subscribePlaces((places) => this.worldLabels.setPlaces(places));
     // Crée la Lune en direct.
     this.initMoonLive();
     // Crée la liste des cibles.
@@ -279,6 +280,8 @@ export class SolarEngine {
   dispose() {
     // Moteur arrêté.
     this.stopped = true;
+    // Plus de lieux habités envoyés aux noms des villes.
+    this.unsubscribePlaces?.();
     // Libère le globe CesiumJS des astres solides.
     this.solidGlobe?.dispose();
     // Couche d'atmosphère au-dessus du globe : moteur de rendu libéré, canevas retiré.

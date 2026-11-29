@@ -397,23 +397,22 @@ export function isEdgeRun(x1, y1, x2, y2, extent) {
 // ------------------------------------------------------------------------- noms des lieux habités
 
 /**
- * Noms des lieux habités (couche `place` d'OpenMapTiles) : villes, petites villes, villages, hameaux, quartiers.
- * Chaque type a son niveau d'apparition (les tuiles ne contiennent déjà que les lieux utiles à leur niveau), son
- * importance (ordre de pose : le plus important d'abord), sa taille et sa graisse (pixels d'une tuile de 256 px).
+ * Lieux habités (couche `place` d'OpenMapTiles) : villes, petites villes, villages, hameaux, quartiers. Ils ne sont pas
+ * dessinés dans les tuiles : ils rejoignent les noms des villes de l'app (LabelEngine/worldLabels.jsx), une seule
+ * façon d'écrire tous les noms. Chaque type a son altitude d'apparition (maxAlt, en rayons terrestres), son niveau
+ * de style (tier, celui des villes de l'app : 1 grande, 2 moyenne, 3 petite) et son importance (ordre de pose).
  */
 export const PLACE_CLASSES = {
-  city: { rank: 0, minZoom: 6, size: 13, weight: 700 },
-  town: { rank: 1, minZoom: 9, size: 11.5, weight: 600 },
-  village: { rank: 2, minZoom: 11, size: 10.5, weight: 600 },
-  suburb: { rank: 3, minZoom: 12, size: 10, weight: 500 },
-  hamlet: { rank: 4, minZoom: 13, size: 9.5, weight: 500 },
-  quarter: { rank: 4, minZoom: 13, size: 9.5, weight: 500 },
-  neighbourhood: { rank: 5, minZoom: 14, size: 9, weight: 500 },
-  isolated_dwelling: { rank: 6, minZoom: 15, size: 9, weight: 500 },
-  locality: { rank: 6, minZoom: 15, size: 9, weight: 500 },
+  city: { rank: 0, tier: 2, maxAlt: 0.08 },
+  town: { rank: 1, tier: 3, maxAlt: 0.025 },
+  village: { rank: 2, tier: 3, maxAlt: 0.008 },
+  suburb: { rank: 3, tier: 3, maxAlt: 0.005 },
+  hamlet: { rank: 4, tier: 3, maxAlt: 0.0025 },
+  quarter: { rank: 4, tier: 3, maxAlt: 0.0025 },
+  neighbourhood: { rank: 5, tier: 3, maxAlt: 0.0012 },
+  isolated_dwelling: { rank: 6, tier: 3, maxAlt: 0.0006 },
+  locality: { rank: 6, tier: 3, maxAlt: 0.0006 },
 };
-/** Noms de lieux posés au plus par tuile. */
-export const MAX_PLACE_LABELS = 24;
 
 /** Nom affiché d'un lieu : le nom français s'il existe, sinon le nom local, sinon le nom international. */
 // Déclare et exporte placeName : les propriétés du lieu.
@@ -429,76 +428,37 @@ export function placeName(props) {
 // Déclare et exporte placeKey : le nom.
 export const placeKey = (name) => String(name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
-/** Agrandissement d'un lieu : capitale de pays (capital = 2) ×1,45 ; autre capitale ou ville de rang 1 à 4 ×1,2. */
-// Déclare et exporte placeBoost : les propriétés du lieu.
-export function placeBoost(props) {
-  // Capitale de pays.
-  if (Number(props?.capital) === 2) return 1.45;
-  // Autre capitale, ou grande ville.
-  if (props?.capital || (props?.class === 'city' && Number.isFinite(props?.rank) && props.rank <= 4)) return 1.2;
-  // Sinon : taille du type.
-  return 1;
-// Fin de placeBoost.
-}
-
 /**
- * Choix des noms de lieux d'une tuile. `candidates` : { props, x, y } en pixels de la tuile. Les plus importants
- * d'abord (type, capitale, rang du fournisseur) ; un nom est refusé s'il dépasse de la tuile (il serait coupé au
- * bord), s'il en chevauche un déjà posé ou s'il est déjà écrit dans la tuile. Taille : celle du type, agrandie pour
- * une capitale et pour les grandes villes (rang 1 à 4 du fournisseur) : une agglomération ressort de sa banlieue.
- * `scale` : échelle d'affichage (tuile agrandie à l'écran). Renvoie { text, x, y, font, weight } (x, y : centre).
+ * Lieux d'une tuile de données (z, x, y) : longitude et latitude de chaque point (Web Mercator), nom, type, niveau de
+ * style (une capitale de pays monte au niveau 1, une capitale régionale ou une ville de rang 1 à 4 au niveau 2),
+ * altitude d'apparition et ordre (order : plus petit = plus important). Types non affichés et lieux sans nom écartés.
  */
-// Déclare et exporte planPlaces : les candidats et les options (début).
-export function planPlaces(candidates, { z, size, measure, scale = 1, max = MAX_PLACE_LABELS }) {
-  // Rapport de taille par rapport à 256 pixels, et échelle d'affichage.
-  const s = (size / 256) * scale;
-  // Candidats gardés : type connu, déjà à ce niveau, avec un nom.
-  const list = [];
-  // Pour chaque candidat (début).
-  for (const c of candidates) {
-    // Son type et ses réglages.
-    const cls = PLACE_CLASSES[c.props?.class];
-    // Type non dessiné ou pas encore à ce niveau : ignoré.
-    if (!cls || z < cls.minZoom) continue;
-    // Son nom.
-    const text = placeName(c.props);
-    // Sans nom : ignoré.
-    if (!text) continue;
-    // Rang du fournisseur (petit = important), capitale d'abord.
-    const rank = Number.isFinite(c.props.rank) ? c.props.rank : 99, capital = c.props.capital ? 0 : 1;
-    // Agrandissement : capitale de pays ×1,45, autre capitale ou grande ville ×1,2.
-    const boost = placeBoost(c.props);
-    // Gardé.
-    list.push({ text, x: c.x, y: c.y, cls, rank, capital, boost });
+// Déclare et exporte placesFromTile : la couche des lieux et la tuile de données (début).
+export function placesFromTile(layer, { z, x, y }) {
+  // Résultat.
+  const out = [];
+  // Couche absente : aucun lieu.
+  if (!layer?.features?.length) return out;
+  // Nombre de tuiles par côté et étendue du repère.
+  const n = 2 ** z, ext = layer.extent || 4096;
+  // Pour chaque lieu (début).
+  for (const f of layer.features) {
+    // Son type, ses réglages et son nom.
+    const cls = PLACE_CLASSES[f.props?.class], name = placeName(f.props);
+    // Type non affiché ou sans nom : ignoré.
+    if (!cls || !name || !f.points?.length) continue;
+    // Capitale et rang du fournisseur.
+    const capital = Number(f.props.capital) || 0, rank = Number.isFinite(f.props.rank) ? f.props.rank : 99;
+    // Niveau de style : capitale de pays 1, capitale régionale ou grande ville 2, sinon celui du type.
+    const tier = capital === 2 ? 1 : (capital || (f.props.class === 'city' && rank <= 4)) ? Math.min(cls.tier, 2) : cls.tier;
+    // Premier point (un lieu n'en a qu'un) : en longitude et latitude.
+    const u = (x + f.points[0] / ext) / n, v = (y + f.points[1] / ext) / n;
+    const lon = u * 360 - 180, lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180) / Math.PI;
+    // Gardé : un capitale de pays apparaît d'aussi loin qu'une ville.
+    out.push({ name, lon, lat, tier, capital: capital === 2, maxAlt: cls.maxAlt, order: tier * 100 + cls.rank * 10 + Math.min(9, rank / 10), place: f.props.class });
   // Fin de la boucle.
   }
-  // Ordre de pose : type, capitale, rang.
-  list.sort((a, b) => b.boost - a.boost || a.cls.rank - b.cls.rank || a.capital - b.capital || a.rank - b.rank);
-  // Noms posés, leurs boîtes et les noms déjà écrits.
-  const out = [], boxes = [], seen = new Set();
-  // Pour chaque candidat, dans l'ordre (début).
-  for (const c of list) {
-    // Assez de noms : fin.
-    if (out.length >= max) break;
-    // Taille de police à cette échelle.
-    const font = c.cls.size * c.boost * s;
-    // Demi-largeur et demi-hauteur de la boîte, avec une petite marge.
-    const hw = measure(c.text, font, c.cls.weight) / 2 + 2 * s, hh = font * 0.65;
-    // Boîte du nom.
-    const box = [c.x - hw, c.y - hh, c.x + hw, c.y + hh];
-    // Dépasse de la tuile : refusé (il serait coupé au bord).
-    if (box[0] < 0 || box[1] < 0 || box[2] > size || box[3] > size) continue;
-    // Déjà écrit dans la tuile : refusé.
-    const key = placeKey(c.text);
-    if (seen.has(key)) continue;
-    // Chevauche un nom posé : refusé.
-    if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
-    // Posé.
-    boxes.push(box); seen.add(key);
-    out.push({ text: c.text, x: c.x, y: c.y, font, weight: c.boost > 1 ? 700 : c.cls.weight });
-  // Fin de la boucle.
-  }
-  // Renvoie les noms posés.
+  // Renvoie les lieux.
   return out;
-// Fin de planPlaces.
+// Fin de placesFromTile.
 }

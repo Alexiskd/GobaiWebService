@@ -11,11 +11,11 @@ import {
   // Le type de voie, le nom d'une voie, le passage aux pixels et la largeur d'un tracé.
   roadClass, roadLabel, roadTileTransform, roadWidth,
   // Les noms des lieux habités.
-  PLACE_CLASSES, placeBoost, placeName, planPlaces,
+  PLACE_CLASSES, placeName, placesFromTile,
 // Fin de la liste : le module roadStyle.
 } from './roadStyle.jsx';
 // Importe l'identifiant du calque des rues et la classe de la source, depuis roadSource.
-import { ROADS_LAYER_ID, RoadSource } from './roadSource.jsx';
+import { ROADS_LAYER_ID, RoadSource, subscribePlaces } from './roadSource.jsx';
 
 // ---- Petit encodeur de tuile vectorielle (protobuf), pour fabriquer des tuiles d'essai.
 // varint : écrit un entier en octets à longueur variable.
@@ -515,47 +515,39 @@ test('tuile vectorielle : points des lieux lus seulement pour les couches demand
 // Fin du test.
 });
 
-// Test : le choix des noms de lieux.
-test('noms des lieux : niveau d’apparition par type, plus importants d’abord, sans chevauchement ni coupure', () => {
-  // Mesure : 6 pixels par caractère.
-  const measure = (t) => t.length * 6;
-  // Candidats : une ville, une petite ville, un village et un hameau, bien séparés.
-  const c = [
-    { props: { class: 'hamlet', name: 'Le Hameau' }, x: 60, y: 200 },
-    { props: { class: 'village', name: 'Villiers' }, x: 60, y: 140 },
-    { props: { class: 'town', name: 'Poissy' }, x: 60, y: 80 },
-    { props: { class: 'city', name: 'Paris' }, x: 180, y: 40 },
-  ];
-  // Au niveau 9 : la ville et la petite ville ; au 11 : le village en plus ; au 13 : tout.
-  assert.deepEqual(planPlaces(c, { z: 9, size: 256, measure }).map((l) => l.text), ['Paris', 'Poissy']);
-  assert.deepEqual(planPlaces(c, { z: 11, size: 256, measure }).map((l) => l.text), ['Paris', 'Poissy', 'Villiers']);
-  assert.deepEqual(planPlaces(c, { z: 13, size: 256, measure }).map((l) => l.text), ['Paris', 'Poissy', 'Villiers', 'Le Hameau']);
-  // Ordre des niveaux d'apparition : du plus grand au plus petit lieu.
-  assert.ok(PLACE_CLASSES.city.minZoom < PLACE_CLASSES.town.minZoom && PLACE_CLASSES.town.minZoom < PLACE_CLASSES.village.minZoom && PLACE_CLASSES.village.minZoom < PLACE_CLASSES.hamlet.minZoom);
-  // Un village qui chevauche la ville : la ville gagne.
-  assert.deepEqual(planPlaces([{ props: { class: 'village', name: 'Proche' }, x: 100, y: 100 }, { props: { class: 'city', name: 'Grande' }, x: 104, y: 102 }], { z: 12, size: 256, measure }).map((l) => l.text), ['Grande']);
-  // Nom qui dépasserait du bord : refusé (il serait coupé).
-  assert.equal(planPlaces([{ props: { class: 'city', name: 'Bordure' }, x: 3, y: 100 }], { z: 8, size: 256, measure }).length, 0);
-  // Nom en double dans la tuile (accents ignorés) : écrit une seule fois.
-  assert.equal(planPlaces([{ props: { class: 'town', name: 'Pékin' }, x: 60, y: 60 }, { props: { class: 'town', name: 'Pekin' }, x: 180, y: 180 }], { z: 10, size: 256, measure }).length, 1);
-  // Hiérarchie : la capitale (Paris) plus grande et posée avant sa banlieue, même si elle la chevauche.
-  assert.equal(placeBoost({ class: 'city', capital: 2 }), 1.45);
-  assert.equal(placeBoost({ class: 'city', rank: 3 }), 1.2);
-  assert.equal(placeBoost({ class: 'city', rank: 9 }), 1);
-  const agglo = planPlaces([{ props: { class: 'city', name: 'Montreuil', rank: 7 }, x: 128, y: 120 }, { props: { class: 'city', name: 'Paris', capital: 2, rank: 1 }, x: 120, y: 124 }], { z: 10, size: 256, measure });
-  assert.deepEqual(agglo.map((l) => l.text), ['Paris']);
-  assert.equal(agglo[0].font, 13 * 1.45);
-  // Échelle d'affichage : polices réduites d'autant (tuile agrandie à l'écran).
-  assert.equal(planPlaces([{ props: { class: 'town', name: 'Poissy' }, x: 128, y: 128 }], { z: 10, size: 256, measure, scale: 0.5 })[0].font, 11.5 * 0.5);
-  assert.equal(planPlaces([{ props: { class: 'town', name: 'Duo' }, x: 60, y: 60 }, { props: { class: 'town', name: 'Duo' }, x: 180, y: 180 }], { z: 10, size: 256, measure }).length, 1);
+// Test : les lieux d'une tuile de données, en longitude et latitude.
+test('lieux d’une tuile : position, niveau de style, altitude d’apparition et ordre', () => {
+  // Tuile 0/0/0 : la capitale au centre (0°, 0°), une petite ville, un village et un type non affiché.
+  const layer = { extent: 4096, features: [
+    { props: { class: 'village', name: 'Villiers' }, points: Int32Array.from([1024, 1024]) },
+    { props: { class: 'city', name: 'Paris', capital: 2, rank: 1 }, points: Int32Array.from([2048, 2048]) },
+    { props: { class: 'town', name: 'Poissy' }, points: Int32Array.from([3072, 2048]) },
+    { props: { class: 'continent', name: 'Europe' }, points: Int32Array.from([0, 0]) },
+    { props: { class: 'city', name: '' }, points: Int32Array.from([0, 0]) },
+  ] };
+  const out = placesFromTile(layer, { z: 0, x: 0, y: 0 });
+  // Continent et lieu sans nom écartés.
+  assert.deepEqual(out.map((p) => p.name), ['Villiers', 'Paris', 'Poissy']);
+  // Paris au centre de la tuile : 0°, 0° ; capitale de pays : niveau 1, visible de loin, avant tout le reste.
+  const paris = out[1];
+  assert.ok(Math.abs(paris.lon) < 1e-9 && Math.abs(paris.lat) < 1e-9);
+  assert.equal(paris.tier, 1); assert.equal(paris.capital, true); assert.equal(paris.maxAlt, PLACE_CLASSES.city.maxAlt);
+  // Poissy : à 90° de longitude ; Villiers : au nord-ouest (latitude Mercator ~66,5°).
+  assert.ok(Math.abs(out[2].lon - 90) < 1e-9);
+  assert.ok(out[0].lon === -90 && Math.abs(out[0].lat - 66.513) < 0.01);
+  // Ordre : capitale, puis petite ville, puis village ; altitudes d'apparition décroissantes.
+  assert.ok(paris.order < out[2].order && out[2].order < out[0].order);
+  assert.ok(PLACE_CLASSES.city.maxAlt > PLACE_CLASSES.town.maxAlt && PLACE_CLASSES.town.maxAlt > PLACE_CLASSES.village.maxAlt && PLACE_CLASSES.village.maxAlt > PLACE_CLASSES.hamlet.maxAlt);
   // Nom français d'abord, sinon le nom local.
   assert.equal(placeName({ name: 'München', 'name:fr': 'Munich' }), 'Munich');
   assert.equal(placeName({ name: 'Conflans-Sainte-Honorine' }), 'Conflans-Sainte-Honorine');
+  // Couche absente : aucun lieu.
+  assert.deepEqual(placesFromTile(null, { z: 0, x: 0, y: 0 }), []);
 // Fin du test.
 });
 
-// Test, asynchrone : les noms des lieux écrits dans la tuile.
-test('source des rues : noms des lieux écrits dans la tuile, routes et noms affinés par l’échelle d’affichage', async () => {
+// Test, asynchrone : les lieux remis aux noms des villes, pas dessinés dans la tuile ; routes affinées par l'échelle.
+test('source des rues : lieux envoyés aux noms des villes (pas écrits dans la tuile), routes affinées par l’échelle', async () => {
   // Tuile : la capitale, une petite ville et une route principale.
   const tile = encodeTile([{ name: 'place', features: [
     { type: 1, props: { class: 'city', name: 'Paris', capital: 2 }, points: [1000, 1000] },
@@ -563,11 +555,19 @@ test('source des rues : noms des lieux écrits dans la tuile, routes et noms aff
   ] }, { name: 'transportation', features: [{ props: { class: 'primary' }, lines: [[0, 2048, 4096, 2048]] }] }]);
   // Faux accès.
   const io = { fetchJson: async () => ({ tiles: ['https://tiles.exemple/planet/v1/{z}/{x}/{y}.pbf'], maxzoom: 14 }), fetchBytes: async () => tile, makeCanvas: fakeCanvas, storage: () => null };
-  // Tuile de niveau 12, à l'échelle 1 puis 0,5.
+  // Abonné : reçoit la liste des lieux connus (envoi groupé).
+  let received = [];
+  const stop = subscribePlaces((list) => { received = list; });
+  // Tuile de niveau 12.
   const source = await new RoadSource({ io }).start();
   const c = await source.loadImage({ z: 12, x: 10, y: 20 });
-  // La capitale d'abord, puis la petite ville.
-  assert.deepEqual(c.ctx.calls.filter((k) => k[0] === 'fillText').map((k) => k[1]), ['Paris', 'Conflans']);
+  // Aucun nom de lieu écrit dans la tuile.
+  assert.equal(c.ctx.calls.filter((k) => k[0] === 'fillText').length, 0);
+  // Les deux lieux arrivent aux noms des villes, avec leurs positions.
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(received.map((p) => p.name).sort(), ['Conflans', 'Paris']);
+  assert.ok(received.every((p) => Number.isFinite(p.lon) && Number.isFinite(p.lat)));
+  stop();
   // Largeur du tracé de la route principale à l'échelle 1.
   const wide = c.ctx.lineWidth;
   // Échelle 0,5 (tuile agrandie ×2 à l'écran) : tracé deux fois plus fin ; valeurs hors bornes ramenées entre 0,35 et 1.

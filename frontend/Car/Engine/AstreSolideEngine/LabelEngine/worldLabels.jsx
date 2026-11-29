@@ -38,6 +38,8 @@ const tierOf = (c) => {
   return c.capital ? Math.min(tier, 1) : tier;
 // Fin de tierOf.
 };
+// keyOf : clé de comparaison d'un nom (minuscules, sans accents).
+const keyOf = (name) => String(name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 // Format compact des populations, en français, avec une décimale au plus.
 const compactPop = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
 // Largeur moyenne d'un caractère relative au latin : les idéogrammes ont une chasse pleine,
@@ -68,8 +70,6 @@ export class WorldLabels {
     parent, onPick, className = 'l map-label', maxAltitude = MAX_LABEL_ALTITUDE, budget = budgetFor,
     // L'altitude d'apparition, la longueur du fondu, la décoration, la hiérarchie et la fiche au survol.
     revealAltitude = Infinity, fadeAltitude = 0, decorate = null, tiered = false, tooltip = null,
-    // L'altitude sous laquelle les noms s'effacent (relais des noms dessinés dans les tuiles) et son fondu.
-    hideBelow = 0, hideFade = 0,
   // Fin des options.
   }) {
     // Garde l'élément parent.
@@ -86,9 +86,6 @@ export class WorldLabels {
     this.revealAltitude = revealAltitude;
     // Garde la longueur du fondu.
     this.fadeAltitude = fadeAltitude;
-    // Sous hideBelow (rayons), les noms laissent la place à ceux dessinés dans les tuiles, en fondu sur hideFade.
-    this.hideBelow = hideBelow;
-    this.hideFade = hideFade;
     // Garde la décoration.
     this.decorate = decorate;
     // Garde la hiérarchie.
@@ -112,8 +109,33 @@ export class WorldLabels {
   /** @param {{ name, native?, script?, lon, lat, pop, capital }[]} cities  triées de la plus peuplée à la moins peuplée */
   // setCities : reçoit les villes (début).
   setCities(cities) {
+    // Les villes de l'app, puis les lieux habités reçus des tuiles (voir setPlaces).
+    this.baseItems = this.prepare(cities);
+    this.items = this.baseItems.concat(this.placeItems ?? []);
+  }
+
+  /**
+   * Lieux habités lus dans les tuiles des rues (villes, villages, hameaux… voir placesFromTile) : écrits de la même
+   * façon que les villes de l'app, après elles, chacun sous son altitude d'apparition (maxAlt). Un lieu qui porte le
+   * nom d'une ville de l'app, à moins d'un demi-degré, est déjà écrit : écarté.
+   */
+  // setPlaces : reçoit les lieux (début).
+  setPlaces(places) {
+    // Positions des villes de l'app, par nom.
+    const known = new Map();
+    for (const c of this.baseItems ?? []) { const k = keyOf(c.name); (known.get(k) || known.set(k, []).get(k)).push(c); }
+    // Lieux non déjà nommés, du plus important au moins important.
+    const fresh = places.filter((p) => !(known.get(keyOf(p.name)) || []).some((c) => Math.abs(c.lon - p.lon) < 0.5 && Math.abs(c.lat - p.lat) < 0.5));
+    fresh.sort((a, b) => a.order - b.order);
+    // Préparés comme les villes, puis ajoutés après elles.
+    this.placeItems = this.prepare(fresh);
+    this.items = (this.baseItems ?? []).concat(this.placeItems);
+  }
+
+  // prepare : les lieux prêts à poser (point sur la sphère, libellé, taille de la boîte) (début).
+  prepare(cities) {
     // Pour chaque ville (début).
-    this.items = cities.map((c) => {
+    return cities.map((c) => {
       // Son point sur la sphère.
       const p = lonLatToXYZ(c.lon, c.lat);
       // Son libellé : le nom local, sinon le nom.
@@ -146,17 +168,7 @@ export class WorldLabels {
       return item;
     // Fin de la boucle.
     });
-  // Fin de setCities.
-  }
-
-  /** Opacité près du sol : 0 sous hideBelow, 1 au-dessus de hideBelow + hideFade (1 partout sans hideBelow). */
-  // lowAlpha : l'altitude de la caméra, en rayons.
-  lowAlpha(altitude) {
-    // Sans seuil : opaque.
-    if (!(this.hideBelow > 0)) return 1;
-    // Fondu linéaire au-dessus du seuil.
-    return Math.max(0, Math.min(1, (altitude - this.hideBelow) / Math.max(1e-6, this.hideFade)));
-  // Fin de lowAlpha.
+  // Fin de prepare.
   }
 
   // setVisible : affiche ou masque les étiquettes (début).
@@ -246,11 +258,11 @@ export class WorldLabels {
     // Au-dessus de l'altitude d'apparition : tout est caché.
     if (altitude > this.revealAltitude) { this.hideFrom(0); this.tooltip?.hide(); return; }
     // Opacité : avec un fondu,
-    const alpha = (this.fadeAltitude > 0
+    const alpha = this.fadeAltitude > 0
       // l'avancement sous l'altitude d'apparition, entre 0 et 1 ;
       ? Math.max(0, Math.min(1, (this.revealAltitude - altitude) / this.fadeAltitude))
-      // sinon 1 ;
-      : 1) * this.lowAlpha(altitude);
+      // sinon 1.
+      : 1;
     // Opacité négligeable : tout est caché.
     if (alpha <= 0.01) { this.hideFrom(0); this.tooltip?.hide(); return; }
 
@@ -301,6 +313,8 @@ export class WorldLabels {
     for (const c of this.items) {
       // Budget atteint : arrêt.
       if (n >= budget) break;
+      // Lieu des tuiles pas encore à son altitude d'apparition : ignoré.
+      if (c.maxAlt !== undefined && altitude > c.maxAlt) continue;
       // Face visible : le point doit être devant l'horizon (p · cam > 1 sur la sphère unité), avec une petite marge.
       // Lieu derrière l'horizon : ignoré.
       if (c.x * cx + c.y * cy + c.z * cz <= 1.0001) continue;
