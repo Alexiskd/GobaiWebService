@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { imageryOptions, templateOf, tileSourceImageryProvider } from './astre-solide.imagery.js';
-import { baseColorOf, cesiumResolutionScale } from './astre-solide.viewer.js';
+import { baseColorOf, cesiumResolutionScale, restResolutionScale } from './astre-solide.viewer.js';
 import { threeViewToCesium, tilesLocalToEcef, EARTH_RADIUS_M } from './astre-solide.camera-math.js';
 
 // Faux CesiumJS : seulement ce que le fournisseur utilise.
@@ -82,4 +82,17 @@ test('globe : même définition que la scène three.js, jamais plus fin que l\'�
   assert.equal(cesiumResolutionScale(0.1, 3), 0.25);
   // Valeurs illisibles : pleine définition.
   assert.equal(cesiumResolutionScale(undefined, undefined), 1);
+});
+
+test('définition à l’arrêt : au moins 2 pixels rendus par pixel CSS, jamais plus fin que l’écran', () => {
+  // iPhone (densité 3), app à 1,5 : 0,5 pendant le geste, 0,67 à l'arrêt.
+  assert.equal(cesiumResolutionScale(1.5, 3), 0.5);
+  assert.equal(restResolutionScale(1.5, 3), 0.67);
+  // App déjà plus fine que 2 : la sienne.
+  assert.equal(restResolutionScale(2.5, 3), 0.83);
+  // Écran de densité 2 ou 1 : pleine définition.
+  assert.equal(restResolutionScale(1, 2), 1);
+  assert.equal(restResolutionScale(1, 1), 1);
+  // Densité illisible : 1.
+  assert.equal(restResolutionScale(1, Number.NaN), 1);
 });

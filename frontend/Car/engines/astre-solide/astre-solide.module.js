@@ -18,7 +18,7 @@
 // Importe les règles du passage.
 import { RETURN_KM, altitudeKm, zoomFade, lonLatOf, rearm, scaledKm, shouldEnter, shouldExit, reliefRamp } from './astre-solide.handoff.js';
 // Importe la création du globe.
-import { cesiumResolutionScale, createSolidViewer } from './astre-solide.viewer.js';
+import { cesiumResolutionScale, createSolidViewer, restResolutionScale } from './astre-solide.viewer.js';
 // Importe le fournisseur d'images qui lit le fond de carte de l'app.
 import { tileSourceImageryProvider } from './astre-solide.imagery.js';
 // Importe la caméra du globe pilotée par les commandes de three.js (navball, zoom, verrous).
@@ -526,11 +526,13 @@ export class AstreSolideGlobe {
   syncResolution() {
     // Sans globe : rien.
     if (!this.viewer) return;
-    // Échelle voulue.
-    const scale = cesiumResolutionScale(this.engine.dpr, globalThis.devicePixelRatio);
+    // Échelle voulue : celle de l'app pendant le geste ; à l'arrêt, au moins 2 pixels rendus par pixel CSS (image nette).
+    const rest = restResolutionScale(this.engine.dpr, globalThis.devicePixelRatio);
+    const scale = this.moving ? cesiumResolutionScale(this.engine.dpr, globalThis.devicePixelRatio) : rest;
     // Tracés et noms des rues dessinés à la taille prévue à l'écran, d'après la finesse au repos et la densité.
-    const rest = globeScreenError({ moving: false, touch: this.touch, tier: this.tier, bodyId: this.body?.id });
-    this.engine.tiledById?.earth?.tiles?.overlay?.source?.setDisplayScale?.(roadDisplayScale({ sse: rest, deviceRatio: globalThis.devicePixelRatio, resolutionScale: scale }));
+    // (échelle à l'arrêt : les tuiles dessinées restent valables pendant le geste).
+    const restSse = globeScreenError({ moving: false, touch: this.touch, tier: this.tier, bodyId: this.body?.id });
+    this.engine.tiledById?.earth?.tiles?.overlay?.source?.setDisplayScale?.(roadDisplayScale({ sse: restSse, deviceRatio: globalThis.devicePixelRatio, resolutionScale: rest }));
     // Inchangée : rien.
     if (this.viewer.resolutionScale === scale) return;
     // Appliquée (le canevas du globe est redimensionné), puis une image.
@@ -541,6 +543,8 @@ export class AstreSolideGlobe {
   /** Finesse des tuiles du globe selon le mouvement de la caméra (voir globeScreenError). */
   // setMoving : vrai pendant que la caméra bouge (début).
   setMoving(moving) {
+    // Geste en cours (lu par syncResolution : image nette à l'arrêt).
+    this.moving = moving;
     // Sans globe : rien.
     if (!this.viewer) return;
     // Erreur d'écran tolérée.
