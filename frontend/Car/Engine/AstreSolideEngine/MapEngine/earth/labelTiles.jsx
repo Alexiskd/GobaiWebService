@@ -1,7 +1,7 @@
 /**
  * Noms à plat sur la carte de la Terre : pays, villes et lieux habités écrits dans des tuiles transparentes posées
  * sur le globe CesiumJS (comme les rues). Ils tournent avec la Terre, se couchent en vue 3/4 et restent visibles
- * depuis l'espace (pays dès le niveau 1).
+ * depuis l'espace (continents dès le niveau 1).
  *
  * Ordre d'apparition selon le zoom : les continents de loin (niveaux 1-2), les pays (dès 3, chacun à la plus grande
  * taille qui tient dans ses frontières), puis les métropoles, les grandes villes, les villes, et les
