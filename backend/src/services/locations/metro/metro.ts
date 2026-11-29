@@ -1,7 +1,9 @@
 /**
- * Métro de Paris : réseau (lignes, tracés, tunnels, stations dans l'ordre) lu dans OpenStreetMap, sans clé d'API.
+ * Métro, RER et Transilien d'Île-de-France : réseau (lignes, tracés, tunnels, stations dans l'ordre) lu dans
+ * OpenStreetMap, sans clé d'API.
  *
- * Source : l'API Overpass (https://overpass-api.de), relations `route=subway` d'Île-de-France. Chaque relation est une
+ * Source : l'API Overpass (https://overpass-api.de), relations `route=subway` (métro) et `route=train` des réseaux RER
+ * et Transilien d'Île-de-France. Chaque relation est une
  * « mission » d'une ligne dans un sens (ex. ligne 7 : La Courneuve → Villejuif, et sa branche vers Mairie d'Ivry) :
  *  - ses voies (membres `way`, dans l'ordre) donnent le tracé, raccordé bout à bout ;
  *  - ses arrêts (membres `stop`, dans l'ordre) donnent les stations, projetées sur le tracé (kilomètre de chaque arrêt) ;
@@ -21,11 +23,30 @@ out tags geom;
 node(r.routes);
 out body;`;
 
+/** Requête Overpass : RER (A à E) et Transilien (H à V), lus à part (plus lourds ; le métro reste si elle échoue). */
+export const OVERPASS_TRAIN_QUERY = `[out:json][timeout:180];
+area["boundary"="administrative"]["admin_level"="4"]["name"="Île-de-France"]->.idf;
+(
+  rel["type"="route"]["route"="train"]["network"~"RER|Transilien",i](area.idf);
+  rel["type"="route"]["route"="train"]["name"~"^(RER [A-E]|Transilien|Train [HJKLNPRUV] |Ligne [HJKLNPRUV] )",i](area.idf);
+)->.routes;
+.routes out body;
+way(r.routes);
+out tags geom;
+node(r.routes);
+out body;`;
+
+/** Mode d'une ligne. */
+export type LineMode = 'metro' | 'rer' | 'transilien';
+
 /** Couleurs officielles des lignes (repli si la relation n'a pas d'étiquette `colour`). */
 export const LINE_COLORS: Record<string, string> = {
   '1': '#FFCE00', '2': '#0064B0', '3': '#9F9825', '3bis': '#98D4E2', '4': '#C04191', '5': '#F28E42', '6': '#83C491',
   '7': '#F3A4BA', '7bis': '#83C491', '8': '#CEADD2', '9': '#D5C900', '10': '#E3B32A', '11': '#8D5E2A', '12': '#00814F',
   '13': '#98D4E2', '14': '#662483', '15': '#B90845', '16': '#F3A4BA', '17': '#D5C900', '18': '#00A88F',
+  'rer-a': '#E2231A', 'rer-b': '#5291CE', 'rer-c': '#FFCE00', 'rer-d': '#00814F', 'rer-e': '#C04191',
+  'tn-h': '#8D5E2A', 'tn-j': '#D5C900', 'tn-k': '#9F9825', 'tn-l': '#CEADD2', 'tn-n': '#00A88F', 'tn-p': '#F28E42',
+  'tn-r': '#F3A4BA', 'tn-u': '#B90845', 'tn-v': '#A0C33B',
 };
 
 /** Profondeur d'un tunnel (m, négative) selon le niveau OSM : niveau −1 ≈ 18 m, chaque niveau de plus ≈ 8 m. */
@@ -52,7 +73,7 @@ export interface MetroPattern {
   pathKm: number[];
   stops: MetroStop[];
 }
-export interface MetroLine { id: string; name: string; color: string; patterns: MetroPattern[] }
+export interface MetroLine { id: string; name: string; mode: LineMode; color: string; patterns: MetroPattern[] }
 export interface MetroStation { id: string; name: string; lon: number; lat: number; h: number; lines: string[]; ref?: string }
 export interface MetroNetwork { source: string; updatedAt: string; lines: MetroLine[]; stations: MetroStation[] }
 
@@ -152,6 +173,25 @@ export function simplifyPath(path: [number, number, number][], tolM = 4): [numbe
   return path.filter((_, i) => keep[i]);
 }
 
+/**
+ * Ligne d'une relation : métro (« 7bis », « 14 »), RER (« rer-a ») ou Transilien (« tn-h »), avec son mode et son
+ * nom affiché. null si la relation n'est d'aucun de ces réseaux (TER, Intercités…).
+ */
+export function lineInfo(tags: Record<string, string> = {}): { id: string; mode: LineMode; name: string } | null {
+  if (tags.route === 'subway') {
+    const id = lineId(tags);
+    return id ? { id, mode: 'metro', name: `Ligne ${id}` } : null;
+  }
+  if (tags.route !== 'train') return null;
+  const ref = String(tags.ref ?? '').trim().toUpperCase();
+  const net = `${tags.network ?? ''} ${tags.name ?? ''}`;
+  const rer = /^[A-E]$/.test(ref) && /RER/i.test(net) ? ref : (net.match(/\bRER\s+([A-E])\b/i)?.[1] ?? '').toUpperCase();
+  if (rer) return { id: `rer-${rer.toLowerCase()}`, mode: 'rer', name: `RER ${rer}` };
+  const tn = /^[HJKLNPRUV]$/.test(ref) && /Transilien|Ligne|Train/i.test(net) ? ref : (net.match(/\b(?:Transilien|Ligne|Train)\s+([HJKLNPRUV])\b/i)?.[1] ?? '').toUpperCase();
+  if (tn) return { id: `tn-${tn.toLowerCase()}`, mode: 'transilien', name: `Ligne ${tn}` };
+  return null;
+}
+
 /** Nom de ligne d'une relation : « 7bis », « 14 »… (étiquette ref, sinon chiffres du nom). */
 export function lineId(tags: Record<string, string> = {}): string | null {
   const raw = (tags.ref || tags.name || '').toString();
@@ -167,12 +207,16 @@ export function parseOverpass(json: { elements?: OsmElement[] }, now = new Date(
   for (const el of json.elements ?? []) {
     if (el.type === 'node') nodes.set(el.id, el);
     else if (el.type === 'way') ways.set(el.id, el);
-    else if (el.type === 'relation' && el.tags?.route === 'subway') rels.push(el);
+    else if (el.type === 'relation' && (el.tags?.route === 'subway' || el.tags?.route === 'train')) rels.push(el);
   }
   const lines = new Map<string, MetroLine>();
+  const seenRel = new Set<number>();
   for (const rel of rels) {
-    const id = lineId(rel.tags);
-    if (!id) continue;
+    if (seenRel.has(rel.id)) continue;
+    seenRel.add(rel.id);
+    const info = lineInfo(rel.tags);
+    if (!info) continue;
+    const id = info.id;
     const segs = (rel.members ?? [])
       .filter((m) => m.type === 'way' && (m.role === '' || m.role === 'forward' || m.role === 'backward'))
       .map((m) => ways.get(m.ref))
@@ -212,7 +256,7 @@ export function parseOverpass(json: { elements?: OsmElement[] }, now = new Date(
       pathKm: cutKm.map((k) => Math.round(k * 1000) / 1000),
       stops: stops.map((s) => ({ ...s, km: Math.round((s.km - a) * 1000) / 1000 })),
     };
-    const line = lines.get(id) ?? { id, name: `Ligne ${id}`, color: normColor(rel.tags?.colour) || LINE_COLORS[id] || '#888888', patterns: [] };
+    const line = lines.get(id) ?? { id, name: info.name, mode: info.mode, color: normColor(rel.tags?.colour) || LINE_COLORS[id] || '#888888', patterns: [] };
     line.patterns.push(pattern);
     lines.set(id, line);
   }
@@ -228,7 +272,8 @@ export function parseOverpass(json: { elements?: OsmElement[] }, now = new Date(
       }
     }
   }
-  const order = (id: string) => Number.parseFloat(id) + (id.includes('bis') ? 0.5 : 0);
+  // Ordre : métro (1, 3bis… 18), puis RER (A à E), puis Transilien (H à V).
+  const order = (id: string) => id.startsWith('rer-') ? 100 + id.charCodeAt(4) : id.startsWith('tn-') ? 200 + id.charCodeAt(3) : Number.parseFloat(id) + (id.includes('bis') ? 0.5 : 0);
   return {
     source: 'OpenStreetMap (ODbL) via Overpass',
     updatedAt: now.toISOString(),
@@ -271,9 +316,18 @@ export function parsePassages(json: any, max = 8): { line: string; destination: 
  * sur les horaires théoriques.
  * ------------------------------------------------------------------------------------------------------------- */
 
-/** Code d'une ligne pour l'API RATP : 3bis → 3b, 7bis → 7b. */
+/** Code d'une ligne pour l'API RATP : 3bis → 3b, 7bis → 7b, rer-a → A. */
 export function ratpLineCode(id: string): string {
-  return String(id).toLowerCase().replace(/bis$/, 'b');
+  const s = String(id).toLowerCase();
+  return s.startsWith('rer-') ? s.slice(4).toUpperCase() : s.replace(/bis$/, 'b');
+}
+
+/** Type de ligne pour l'API RATP (« metros », « rers »), ou null (Transilien : pas couvert par l'API RATP). */
+export function ratpLineType(id: string): 'metros' | 'rers' | null {
+  const s = String(id).toLowerCase();
+  if (s.startsWith('rer-')) return 'rers';
+  if (s.startsWith('tn-')) return null;
+  return /^\d/.test(s) ? 'metros' : null;
 }
 
 /** Slug RATP d'une station (« Châtelet » dans la liste [{ name, slug }] d'une ligne), ou null. */

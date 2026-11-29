@@ -20,11 +20,29 @@ export const PROFILES = Object.freeze({
   auto: { accel: 1.2, decel: 1.2, vmax: 70 / 3.6, dwellS: 20 },
   // Ligne 14 et Grand Paris Express (MP 14) : interstations longues, 80 km/h.
   express: { accel: 1.3, decel: 1.3, vmax: 80 / 3.6, dwellS: 22 },
+  // RER (MI 09, MI 2N, Z 50000) : 120 km/h, arrêts plus longs.
+  rer: { accel: 0.9, decel: 0.9, vmax: 120 / 3.6, dwellS: 40 },
+  // Transilien (Francilien, Regio 2N) : 140 km/h, interstations longues en grande banlieue.
+  transilien: { accel: 0.75, decel: 0.8, vmax: 140 / 3.6, dwellS: 45 },
 });
+
+/** Mode d'une ligne d'après son identifiant : « 7 » → metro, « rer-a » → rer, « tn-h » → transilien. */
+export const lineMode = (line) => { const id = String(line).toLowerCase(); return id.startsWith('rer-') ? 'rer' : id.startsWith('tn-') ? 'transilien' : 'metro'; };
+
+/** Nom court d'une ligne : « M7 », « RER A », « Ligne H ». */
+export function lineLabel(line) {
+  const id = String(line ?? '');
+  const mode = lineMode(id);
+  if (mode === 'rer') return `RER ${id.slice(4).toUpperCase()}`;
+  if (mode === 'transilien') return `Ligne ${id.slice(3).toUpperCase()}`;
+  return /^\d/.test(id) ? `M${id}` : id;
+}
 
 /** Profil d'une ligne. */
 export function profileOf(line) {
   const id = String(line).toLowerCase();
+  const mode = lineMode(id);
+  if (mode !== 'metro') return PROFILES[mode];
   if (id === '14' || Number(id) >= 15) return PROFILES.express;
   if (id === '1' || id === '4') return PROFILES.auto;
   return PROFILES.standard;
@@ -147,6 +165,13 @@ export function headwayS(line, ms) {
   const weekday = day >= 1 && day <= 5;
   const peak = weekday && ((h >= 7.5 && h < 9.5) || (h >= 17 && h < 19.5));
   const id = String(line).toLowerCase();
+  const mode = lineMode(id);
+  // RER et Transilien : intervalle de chaque mission (branche), pas du tronc commun.
+  if (mode !== 'metro') {
+    const rer = mode === 'rer';
+    const m = h >= 23 || h < 5.5 ? (rer ? 30 : 60) : h >= 21 ? (rer ? 20 : 30) : peak ? (rer ? 10 : 15) : (rer ? 15 : 30);
+    return m * 60;
+  }
   const auto = id === '1' || id === '4' || id === '14';
   let min;
   if (h >= 23 || h < 5.5) min = auto ? 6 : 8;

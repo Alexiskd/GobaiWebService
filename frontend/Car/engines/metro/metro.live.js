@@ -7,7 +7,7 @@
  * théorique jusqu'à cette station), puis on décale toute la grille des départs de la mission d'autant : les rames
  * de cette mission passent alors à la station aux heures annoncées. Le recalage expire au bout de 15 minutes.
  */
-import { headwayS, serviceDay } from './metro.motion.js';
+import { headwayS, lineLabel, serviceDay } from './metro.motion.js';
 
 /** Durée de validité d'un recalage (ms). */
 export const LIVE_TTL_MS = 15 * 60_000;
@@ -39,7 +39,8 @@ export function liveOffsets(patterns, key, items, nowMs) {
     const i = pat.stops.findIndex((s) => stationKey(s.name) === key);
     // Station absente de la mission, ou terminus d'arrivée (aucune rame n'en repart dans ce sens).
     if (i < 0 || i === pat.stops.length - 1) continue;
-    const item = sorted.find((it) => (!it.line || !/^\d/.test(it.line) || String(it.line).toLowerCase() === String(line).toLowerCase()) && sameTerminus(it.destination, pat.to));
+    // Ligne du passage : la même, ou inconnue (code PRIM « C01374 » : la destination suffit).
+    const item = sorted.find((it) => (!it.line || /^C\d/i.test(it.line) || String(it.line).toLowerCase() === String(line).toLowerCase()) && sameTerminus(it.destination, pat.to));
     if (!item) continue;
     const at = Date.parse(item.at);
     if (!Number.isFinite(at)) continue;
@@ -56,7 +57,7 @@ export function boardText(name, items, nowMs, source) {
   if (!items?.length) return `${name}\nPas de passage en direct (horaires théoriques)`;
   const rows = items.slice(0, 6).map((it) => {
     const m = minutesUntil(it.at, nowMs);
-    const line = /^\d/.test(String(it.line)) ? `M${it.line} ` : '';
+    const line = it.line && !/^C\d/i.test(it.line) ? `${lineLabel(it.line)} ` : '';
     return `${line}→ ${it.destination} · ${m === 0 ? 'à quai' : `${m} min`}`;
   });
   return [head, ...rows].join('\n');

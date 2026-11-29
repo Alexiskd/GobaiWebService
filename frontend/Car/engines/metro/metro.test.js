@@ -1,7 +1,7 @@
 // Tests du moteur du métro : node --test metro.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, pointAtKm, serviceDay, timetable, trainsOnPattern } from './metro.motion.js';
+import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, lineLabel, lineMode, pointAtKm, profileOf, serviceDay, timetable, trainsOnPattern } from './metro.motion.js';
 import { cameraOverMetro } from './metro.layer.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
 import { boardText, liveOffsets, sameTerminus, stationKey } from './metro.live.js';
@@ -145,4 +145,19 @@ test('recalage : la rame de la mission passe à la station à l’heure annoncé
   // Destination inconnue ou terminus d'arrivée : pas de recalage.
   assert.equal(liveOffsets([{ line: '1', pat, tt }], 'c', [{ line: '1', destination: 'C', at: new Date(at).toISOString() }], at).size, 0);
   assert.equal(liveOffsets([{ line: '1', pat, tt }], 'chatelet', [{ line: '1', destination: 'Z', at: new Date(at).toISOString() }], at).size, 0);
+});
+
+test('RER et Transilien : profils, intervalles et noms', () => {
+  assert.equal(profileOf('rer-a'), PROFILES.rer);
+  assert.equal(profileOf('tn-h'), PROFILES.transilien);
+  assert.equal(lineMode('7bis'), 'metro');
+  assert.equal(lineLabel('rer-b'), 'RER B');
+  assert.equal(lineLabel('tn-l'), 'Ligne L');
+  assert.equal(lineLabel('14'), 'M14');
+  const peak = Date.parse('2026-12-01T07:30:00Z'); // mardi 8 h 30 à Paris
+  assert.equal(headwayS('rer-a', peak), 600);
+  assert.equal(headwayS('tn-h', peak), 900);
+  // 3 km entre deux gares : le RER va bien plus vite que le métro.
+  assert.ok(hopTimeS(3000, PROFILES.rer) < hopTimeS(3000, PROFILES.standard));
+  assert.equal(cameraOverMetro(2.07, 48.80, 20_000), true); // Versailles
 });

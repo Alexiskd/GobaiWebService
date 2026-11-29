@@ -52,10 +52,16 @@ Le résultat a la forme d'un itinéraire de `Engine/ItineraireEngine`, avec deux
 Chaque étape `metro` porte la couleur de sa ligne, les stations desservies et la courbe temps → distance (`ease`).
 Dans la fenêtre Trajet, la rame de l'animation accélère donc, freine et s'arrête à chaque station.
 
+**RER et Transilien** : lus dans OpenStreetMap avec le métro (relations `route=train` des réseaux RER et Transilien,
+requête Overpass à part : si elle échoue, le métro reste et le serveur réessaie dans l'heure). Identifiants
+`rer-a`…`rer-e` et `tn-h`…`tn-v`, profils de marche propres (`PROFILES.rer` 120 km/h, `PROFILES.transilien`
+140 km/h), intervalles par mission (branche). Les gares communes avec le métro (même nom) servent de
+correspondances dans l'itinéraire.
+
 **Temps réel, sans clé** (`metro.live.js`) : toucher une station sur le globe affiche ses prochains passages en
 direct, rafraîchis toutes les 30 s (`GET /api/v1/metro/passages/:station`, la clé de station étant son nom
 normalisé, « chatelet »). La fenêtre Trajet les montre aussi pour la station de départ. Source : l'API RATP
-communautaire (api-ratp.pierre-grimaud.fr), sans clé ; si la clé `PRIM_API_KEY` est réglée sur le serveur, PRIM
+communautaire (api-ratp.pierre-grimaud.fr), sans clé, pour le métro et le RER (Transilien : seulement avec PRIM) ; si la clé `PRIM_API_KEY` est réglée sur le serveur, PRIM
 d'Île-de-France Mobilités passe en premier. Si aucune ne répond, on reste sur les horaires théoriques.
 
 **Recalage des rames** : la RATP ne publie pas la position GPS des rames. Pour chaque mission qui passe à la station
