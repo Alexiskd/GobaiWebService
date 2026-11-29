@@ -5,7 +5,7 @@ import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, lineLabel, lineMode,
 import { cameraOverMetro } from './metro.layer.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
 import { VEHICLES, planDeplacement } from './deplacement.js';
-import { getRoute, routeFrame, segmentPoints, setRoute, subscribeRoute } from './route.store.js';
+import { getRoute, routeFrame, segmentPoints, setRoute, splitUnderground, subscribeRoute } from './route.store.js';
 import { boardText, calcPassages, liveOffsets, mergePassages, sameTerminus, stationKey } from './metro.live.js';
 
 const P = PROFILES.standard;
@@ -218,4 +218,12 @@ test('tracé sur la carte : magasin du trajet et cadrage de la caméra', () => {
   setRoute(it);
   assert.equal(seen.length, 2);
   setRoute(null);
+});
+
+test('tracé : parties en tunnel séparées des parties au sol, sans trou', () => {
+  const pts = [{ lat: 0, lon: 0, h: -18 }, { lat: 0, lon: 1, h: -18 }, { lat: 0, lon: 2, h: 8 }, { lat: 0, lon: 3, h: 8 }, { lat: 0, lon: 4, h: -10 }];
+  const runs = splitUnderground(pts);
+  assert.deepEqual(runs.map((r) => [r.under, r.pts.length]), [[true, 2], [false, 3], [true, 2]]);
+  assert.equal(runs[1].pts[0], pts[1]);
+  assert.deepEqual(splitUnderground([{ lat: 0, lon: 0 }, { lat: 1, lon: 1 }]).map((r) => r.under), [false]);
 });
