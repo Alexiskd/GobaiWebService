@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, lineLabel, lineMode, pointAtKm, profileOf, serviceDay, timetable, trainsOnPattern } from './metro.motion.js';
 import { cameraOverMetro } from './metro.layer.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
+import { VEHICLES, planDeplacement } from './deplacement.js';
 import { boardText, calcPassages, liveOffsets, mergePassages, sameTerminus, stationKey } from './metro.live.js';
 
 const P = PROFILES.standard;
@@ -181,4 +182,21 @@ test('horaires calculés : prochains passages de chaque mission, sans clé', () 
   const live = [{ line: '1', destination: 'C', at: new Date(ms + 60_000).toISOString() }];
   assert.ok(mergePassages(live, items).every((it) => !it.calc));
   assert.equal(mergePassages(live, [{ line: 'tn-h', destination: 'X', at: new Date(ms).toISOString(), calc: true }]).length, 2);
+});
+
+test('façons de se déplacer : trajet le plus court, à pied sans gare proche, estimation sans serveur', async () => {
+  const net = { lines: [], stations: [] };
+  const a = { lat: 48.85, lon: 2.35 }, b = { lat: 48.86, lon: 2.36 };
+  const road = (profile) => Promise.resolve({ found: true, km: 1.6, minutes: profile === 'pied' ? 20 : profile === 'velo' ? 7 : 5, path: [[2.35, 48.85], [2.355, 48.855], [2.36, 48.86]] });
+  const pied = await planDeplacement('aucun', a, b, { network: net, road });
+  assert.equal(pied.segments[0].mode, 'marche');
+  assert.equal(pied.segments[0].minutes, 20);
+  assert.match(pied.summary, /aucune gare/);
+  assert.equal(pied.segments[0].waypoints.length, 1);
+  assert.equal((await planDeplacement('leger', a, b, { road })).segments[0].mode, 'velo');
+  assert.equal((await planDeplacement('rapide', a, b, { road })).segments[0].minutes, 5);
+  // Serveur injoignable : estimation à vol d'oiseau.
+  const est = await planDeplacement('rapide', a, b, { road: () => Promise.reject(new Error('hors ligne')) });
+  assert.ok(est.segments[0].estimated && est.segments[0].minutes >= 1);
+  assert.deepEqual(VEHICLES.map((v) => v.id), ['aucun', 'leger', 'rapide']);
 });

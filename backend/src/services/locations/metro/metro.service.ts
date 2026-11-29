@@ -7,6 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ROAD_MAX_KM, RoadProfile, osrmUrl, parseOsrm } from './road';
 import { MetroNetwork, OVERPASS_QUERY, OVERPASS_TRAIN_QUERY, matchRatpStation, parseOverpass, parseRatpSchedules, ratpLineCode, ratpLineType } from './metro';
 
 export type Passage = { line: string; destination: string; at: string };
@@ -26,6 +27,8 @@ const PASSAGES_TTL_MS = 30_000;
 export class MetroService {
   private cache: { at: number; data: MetroNetwork } | null = null;
   private loading: Promise<MetroNetwork> | null = null;
+  /** Trajets par la route récents (10 minutes), par profil et points arrondis. */
+  private roadCache = new Map<string, { at: number; data: { km: number; minutes: number; path: [number, number][] } | null }>();
   /** Stations RATP de chaque ligne ([{ name, slug }]), gardées 24 h. */
   private ratpStations = new Map<string, { at: number; list: { name?: string; slug?: string }[] }>();
   /** Passages récents par station. */
@@ -64,6 +67,25 @@ export class MetroService {
     // Ancienne version en mémoire plutôt que rien.
     if (this.cache) return this.cache.data;
     throw lastError instanceof Error ? lastError : new Error('Réseau du métro indisponible');
+  }
+
+  /**
+   * Trajet par la route (OSRM de FOSSGIS, sans clé) : le plus rapide par les rues pour le profil donné, ou null si
+   * aucun trajet (trop loin, mer…) ou si le serveur ne répond pas.
+   */
+  async road(profile: RoadProfile, a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+    const R = 6371, rad = Math.PI / 180;
+    const crow = 2 * R * Math.asin(Math.sqrt(Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lon - a.lon) * rad) / 2) ** 2));
+    if (crow > ROAD_MAX_KM[profile]) return null;
+    const key = `${profile}|${a.lat.toFixed(4)},${a.lon.toFixed(4)}|${b.lat.toFixed(4)},${b.lon.toFixed(4)}`;
+    const hit = this.roadCache.get(key);
+    if (hit && Date.now() - hit.at < 600_000) return hit.data;
+    const res = await fetch(osrmUrl(profile, a, b), { headers: { 'User-Agent': 'GobaiSpace/1.0 (+https://www.gobaispace.com)', Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`OSRM ${res.status}`);
+    const data = parseOsrm(await res.json());
+    this.roadCache.set(key, { at: Date.now(), data });
+    if (this.roadCache.size > 500) this.roadCache.delete(this.roadCache.keys().next().value!);
+    return data;
   }
 
   /** Éléments OSM d'une requête Overpass, en essayant les serveurs dans l'ordre. */

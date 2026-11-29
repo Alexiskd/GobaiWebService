@@ -3,10 +3,10 @@
 // titre (ItineraireBar.jsx).
 import { useEffect, useRef, useState } from 'react';
 // Importe les composants du kit d'interface (Tailwind CSS et Base UI).
-import { Alert, Button, Chip, CircularProgress, IconButton, Link, Tooltip } from '@/Fairing/kit';
-import { computeItinerary, computeTrip, fetchMetroNetwork, fetchMetroPassages, fetchMoonSites } from '@/Computing/api';
-// Itinéraire en métro calculé dans le navigateur (sans clé) : engines/metro.
-import { routeMetro } from '@/engines/metro/metro.routing.js';
+import { Alert, Button, Chip, CircularProgress, IconButton, Link, ToggleButton, ToggleButtonGroup, Tooltip } from '@/Fairing/kit';
+import { computeItinerary, computeTrip, fetchMetroNetwork, fetchMetroPassages, fetchMoonSites, fetchRoad } from '@/Computing/api';
+// Façon de se déplacer (à pied et en transports, vélo ou trottinette, voiture ou moto) et trajet le plus court.
+import { VEHICLES, planDeplacement } from '@/engines/metro/deplacement.js';
 import { lineLabel } from '@/engines/metro/metro.motion.js';
 import { calcPassages, mergePassages, preparePatterns } from '@/engines/metro/metro.live.js';
 import { PROVIDERS } from '@/Engine/shared/lib/app/assistantSession';
@@ -22,6 +22,10 @@ const RECALC_DELAY_MS = 500;
 
 /** Fournisseur de repli quand personne n'est connecté : le serveur ne s'en sert que pour le trajet fixé Terre ↔ Apollo. */
 const DEFAULT_PROVIDER = 'claude';
+
+/** Façon de se déplacer retenue d'une visite à l'autre. */
+const VEHICLE_KEY = 'gobai:trajet:vehicule';
+const readVehicle = () => { try { const v = globalThis.localStorage?.getItem(VEHICLE_KEY); return VEHICLES.some((x) => x.id === v) ? v : 'aucun'; } catch { return 'aucun'; } };
 
 /** Message et action pour un refus du serveur ou du fournisseur. */
 function describeError(error, session) {
@@ -56,6 +60,9 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
   const [itin, setItin] = useState({ status: 'idle', data: null, error: null });
   // Prochains passages à la station de départ de l'itinéraire en métro : calculés, et en direct (RATP, sans clé) si possible.
   const [passages, setPassages] = useState(null);
+  // Façon de se déplacer : 'aucun' (à pied et en transports), 'leger' (vélo, trottinette), 'rapide' (voiture, moto).
+  const [vehicle, setVehicle] = useState(readVehicle);
+  useEffect(() => { try { globalThis.localStorage?.setItem(VEHICLE_KEY, vehicle); } catch { /* stockage refusé */ } }, [vehicle]);
   const provider = session?.provider ?? DEFAULT_PROVIDER;
   const signature = tripSignature(a, b, provider);
   const apiKey = session?.key ?? '';
@@ -102,22 +109,23 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
     );
   };
 
-  // Itinéraire en métro, RER et Transilien (Île-de-France) : calculé ici, sans clé ni modèle, puis modélisé comme les autres étapes.
-  const planMetro = () => {
+  // Trajet le plus court pour la façon de se déplacer choisie, calculé ici sans clé : transports (métro, RER,
+  // Transilien) ou à pied ; vélo ou trottinette ; voiture ou moto (trajets par la route : OSRM, via le serveur).
+  const planLocal = (va, vb, how) => {
     itinCtrl.current?.abort();
     const ctrl = new AbortController();
     itinCtrl.current = ctrl;
     setItin({ status: 'loading', data: null, error: null });
     setPassages(null);
-    fetchMetroNetwork(ctrl.signal).then((net) => {
+    const network = how === 'aucun' ? fetchMetroNetwork(ctrl.signal).catch(() => null) : Promise.resolve(null);
+    network.then(async (net) => {
+      const data = await planDeplacement(how, va, vb, { network: net, road: (profile) => fetchRoad(profile, va, vb, ctrl.signal), ms: Date.now() });
       if (ctrl.signal.aborted) return;
-      const data = routeMetro(net, a, b, Date.now());
-      if (!data) { setItin({ status: 'error', data: null, error: { message: 'Départ ou arrivée trop loin d’une gare ou station (plus de 1,5 km).' } }); return; }
       setItin({ status: 'done', data, error: null });
       // Prochains passages au départ, pour la ligne à prendre : calculés tout de suite, puis en direct si l'API RATP
       // (sans clé) répond.
       const board = data.segments.find((sg) => sg.mode === 'metro');
-      if (board?.boardStation) {
+      if (net && board?.boardStation) {
         const sameLine = (it) => String(it.line).toLowerCase() === String(board.line).toLowerCase();
         const calc = calcPassages(preparePatterns(net), board.boardStation, Date.now(), { max: 12 }).filter(sameLine);
         if (calc.length) setPassages({ station: board.boardName, items: calc });
@@ -126,8 +134,18 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
           if (live.length) setPassages({ station: board.boardName, items: mergePassages(live, calc) });
         }, () => {});
       }
-    }, (error) => { if (error?.name !== 'AbortError') setItin({ status: 'error', data: null, error: { message: 'Réseau du métro momentanément indisponible.' } }); });
+    }).catch((error) => { if (error?.name !== 'AbortError' && !ctrl.signal.aborted) setItin({ status: 'error', data: null, error: { message: 'Le calcul du trajet a échoué.' } }); });
   };
+
+  // Recalcul automatique du trajet local : à chaque départ, arrivée ou façon de se déplacer (deux lieux de la Terre).
+  const localSig = isPoint(a) && isPoint(b) && a.body === 'earth' && b.body === 'earth' ? `${a.lat},${a.lon}|${b.lat},${b.lon}|${vehicle}` : '';
+  useEffect(() => {
+    if (!open || !localSig) return undefined;
+    const timer = setTimeout(() => planLocal(a, b, vehicle), RECALC_DELAY_MS);
+    return () => clearTimeout(timer);
+    // `a`, `b` et `vehicle` sont résumés par localSig.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, localSig]);
 
   const swap = () => { setA(b); setB(a); };
   const ready = isPoint(a) && isPoint(b);
@@ -150,6 +168,20 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
                 <IconButton onClick={swap} disabled={!a && !b} aria-label="Inverser le départ et l’arrivée" className="w-11 h-11"><SwapVertIcon /></IconButton>
               </span>
             </Tooltip>
+          </div>
+
+          {/* Façon de se déplacer : trois choix, chacun avec son explication. */}
+          <div role="group" aria-label="Comment vous déplacez-vous ?" className="flex flex-col gap-1">
+            <span className="t-caption text-soft">Comment vous déplacez-vous ?</span>
+            <ToggleButtonGroup exclusive size="small" value={vehicle} onChange={(_, v) => { if (v) setVehicle(v); }} aria-label="Comment vous déplacez-vous ?" className="w-full">
+              {VEHICLES.map((v) => (
+                <ToggleButton key={v.id} value={v.id} title={v.hint} aria-label={`${v.label} — ${v.hint}`} className="flex-1 min-h-11 px-1 normal-case flex flex-col gap-0 leading-tight">
+                  <span aria-hidden="true" className="text-[18px] leading-none">{v.glyph}</span>
+                  <span className="text-[11.5px] font-semibold">{v.label}</span>
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            <span className="t-caption text-faint">{VEHICLES.find((v) => v.id === vehicle)?.hint}</span>
           </div>
 
           <div role="status" aria-live="polite" className="p-3 border border-line rounded-[14px]">
@@ -208,15 +240,15 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
                 variant="outlined" startIcon={<RouteIcon />} onClick={planItinerary} disabled={!onEarth || itin.status === 'loading'}
                 className="min-h-11 normal-case"
               >
-                {itin.status === 'loading' ? 'Calcul de l’itinéraire…' : itin.data && itin.data.source !== 'metro-local' ? 'Recalculer l’itinéraire' : 'Itinéraire'}
+                {itin.status === 'loading' ? 'Calcul de l’itinéraire…' : 'Itinéraire par l’IA'}
               </Button>
-              {/* Métro de Paris : calcul local (stations, lignes, correspondances, temps entre stations), sans clé. */}
-              <Button variant="outlined" onClick={planMetro} disabled={!onEarth || itin.status === 'loading'} className="min-h-11 normal-case" aria-label="Itinéraire en métro, RER et Transilien">
-                🚇 Métro · RER
+              {/* Trajet le plus court pour la façon de se déplacer choisie (recalculé tout seul), sans clé. */}
+              <Button variant="outlined" onClick={() => planLocal(a, b, vehicle)} disabled={!onEarth || itin.status === 'loading'} className="min-h-11 normal-case" aria-label="Recalculer le trajet le plus court">
+                {VEHICLES.find((v) => v.id === vehicle)?.glyph} Trajet le plus court
               </Button>
             </div>
             {ready && !onEarth && <span className="t-caption text-soft">L’itinéraire est disponible entre deux lieux de la Terre.</span>}
-            {itin.status === 'loading' && <div className="flex flex-row gap-3 items-center"><CircularProgress size={20} /><p className="t-body2">Le modèle prépare les étapes…</p></div>}
+            {itin.status === 'loading' && <div className="flex flex-row gap-3 items-center"><CircularProgress size={20} /><p className="t-body2">Calcul du trajet…</p></div>}
             {itinFailure && (
               <Alert severity="warning" className="items-center">
                 {itinFailure.text}
