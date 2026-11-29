@@ -44,6 +44,15 @@ const BALL_SCALE = WIDTH / DESIGN;
 const BALL_OFFSET = 0;
 // Vitesse de rotation de la boule, en radians par seconde.
 const SPIN_RAD_PER_S = (2 * Math.PI) / 20; // boule toujours en mouvement : un tour en 20 s
+// Rythme de la boule : 30 images par seconde sur ordinateur, 20 sur téléphone. La boule fait 48 px et tourne d'un tour
+// en 20 s (18° par seconde) : plus d'images ne se voient pas, mais chaque image est un rendu React et un dessin du
+// canvas — à 120 Hz (iPhone ProMotion, écrans rapides), c'était 120 dessins par seconde en plus de la scène 3D.
+const NAVBALL_FRAME_MS = 1000 / 30;
+// Rythme de la boule sur téléphone (pointeur imprécis, sans souris).
+const NAVBALL_HANDHELD_FRAME_MS = 1000 / 20;
+// navballFrameMs : durée d'une image de la boule selon l'appareil.
+const navballFrameMs = () => (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches
+  ? NAVBALL_HANDHELD_FRAME_MS : NAVBALL_FRAME_MS);
 
 /**
  * NavballPilote — composante isolée : la navball (mode pilotage) de l'app Navball, réduite à la boule (48 px) +
@@ -99,6 +108,9 @@ export function NavballPilote({ hud, engine, locked = false, onRecalibrate, onSt
     let last = { h: NaN, p: NaN, r: NaN };
     // Angle de rotation de la boule et instant de l'image précédente.
     let spin = 0, prev = performance.now();
+    // Durée d'une image de la boule (lue une fois) et échéance de la prochaine.
+    const frameMs = navballFrameMs();
+    let due = 0;
     // Rotation animée en continu autour de l'axe Nord-Sud de la boule (un tour en 20 s), ajoutée à la vue du globe.
     // turn : fait tourner un vecteur d'un angle donné autour de son troisième axe.
     const turn = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a), v[2]];
@@ -106,6 +118,10 @@ export function NavballPilote({ hud, engine, locked = false, onRecalibrate, onSt
     const tick = (now = performance.now()) => {
       // Programme l'image suivante.
       raf = requestAnimationFrame(tick);
+      // Avant l'échéance : rappel sauté (rien n'est calculé ni dessiné), sauf échéance aberrante.
+      if (now + 1 < due && due - now < 4 * frameMs) return;
+      // Prochaine échéance : une image plus tard, jamais dans le passé.
+      due = Math.max(due + frameMs, now);
       // Fait avancer l'angle selon le temps écoulé, ramené à un tour.
       spin = (spin + ((now - prev) / 1000) * SPIN_RAD_PER_S) % (2 * Math.PI);
       // Mémorise l'instant de cette image.
@@ -358,7 +374,7 @@ export function NavballPilote({ hud, engine, locked = false, onRecalibrate, onSt
         {/* Le dessin d'origine, réduit depuis son coin supérieur gauche, sans capter les clics. */}
         <div className="w-105 [transform-origin:top_left] absolute top-0 left-0 pointer-events-none" style={{ transform: `scale(${BALL_SCALE})` }}>
           {/* La navball, avec l'attitude courante. */}
-          <Navball attitude={attitude} size={DESIGN - 32} />
+          <Navball attitude={attitude} size={DESIGN - 32} displayScale={BALL_SCALE} />
         {/* Fin du dessin. */}
         </div>
       {/* Fin de la case de la boule. */}

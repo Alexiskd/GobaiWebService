@@ -65,17 +65,29 @@ export function ItineraireView({ itinerary }) {
       resize = () => r.resize();
     }
     resize();
-    let raf = 0, last = performance.now();
+    // Économie : en pause, l'image n'est redessinée que si la taille change (avant : à chaque rappel de l'écran, 60 à
+    // 120 fois par seconde, même immobile) ; en lecture, 30 images par seconde suffisent à la progression.
+    let raf = 0, last = performance.now(), due = 0, dirty = true;
+    const FRAME_MS = 1000 / 30;
     const tick = (now) => {
-      const dt = now - last; last = now;
-      if (playingRef.current) progress.current = (progress.current + dt / LOOP_MS) % 1;
-      draw(progress.current);
       raf = requestAnimationFrame(tick);
+      const dt = now - last; last = now;
+      const playing = playingRef.current;
+      if (playing) progress.current = (progress.current + dt / LOOP_MS) % 1;
+      if (!playing && !dirty) return;
+      if (playing && now + 1 < due && due - now < 4 * FRAME_MS) return;
+      due = Math.max(due + FRAME_MS, now);
+      dirty = false;
+      draw(progress.current);
     };
     raf = requestAnimationFrame(tick);
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { resize(); dirty = true; }) : null;
     ro?.observe(canvas);
-    return () => { cancelAnimationFrame(raf); ro?.disconnect(); dispose(); };
+    // Vue 3D tournée ou zoomée à la main, même en pause : une image de plus.
+    const touched = () => { dirty = true; };
+    const GESTURES = ['pointerdown', 'pointermove', 'pointerup', 'wheel'];
+    GESTURES.forEach((t) => canvas.addEventListener(t, touched, { passive: true }));
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); GESTURES.forEach((t) => canvas.removeEventListener(t, touched)); dispose(); };
   }, [kind, sel, model, dark, track, ink]);
 
   if (!model.tracks.length) return <p className="t-body2 text-soft">Aucune étape exploitable dans cet itinéraire.</p>;

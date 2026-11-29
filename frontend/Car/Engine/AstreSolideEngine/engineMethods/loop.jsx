@@ -218,8 +218,8 @@ export const loopMethods = {
   countFps(now) {
     // Enregistre l'image ; une mesure n'est renvoyée que si elle a changé.
     const measure = this.fpsMeter.tick(now);
-    // Rythme visé : celui du plafond en cours (60 quand il n'y a pas de plafond).
-    const fpsTarget = this.frameMs > 0 ? Math.round(1000 / this.frameMs) : 60;
+    // Rythme visé : celui du plafond en cours, affiché au plus à 60 (plafond de l'ordinateur ≈ 60, voir DESKTOP_FRAME_MS).
+    const fpsTarget = this.frameMs > 0 ? Math.min(60, Math.round(1000 / this.frameMs)) : 60;
     // Ni nouvelle mesure ni nouveau rythme visé : rien.
     if (!measure && fpsTarget === this.fpsTarget) return;
     // Garde les valeurs.

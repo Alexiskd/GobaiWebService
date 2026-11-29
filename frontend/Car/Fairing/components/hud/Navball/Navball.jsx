@@ -21,7 +21,11 @@ export default function Navball({
   // L'attitude à afficher, celle par défaut si elle manque.
   attitude = DEFAULT_ATTITUDE,
   // La taille en pixels, 300 par défaut.
-  size = 300
+  size = 300,
+  // Réduction CSS appliquée par le parent (transform: scale) : le canvas est dessiné à la taille vraiment affichée.
+  // Ex. NavballPilote : 388 px réduits à 48 px (× 0,114) — sans ce facteur, le canvas faisait 1 164 px de côté sur un
+  // écran à densité 3 (1,35 million de pixels redessinés à chaque image), pour 144 pixels affichés.
+  displayScale = 1
 // Fin de la liste des propriétés.
 }) {
   // Référence vers le canvas affiché.
@@ -53,10 +57,20 @@ export default function Navball({
     // … sinon 0.
     : 0;
 
-  // Effet exécuté une seule fois : prépare le canvas hors écran.
+  // Réduction affichée : un nombre entre 0,05 et 1 (1 si la valeur est illisible).
+  const scale = Math.min(1, Math.max(0.05, Number(displayScale) || 1));
+  // Densité de pixels de l'écran, plafonnée à 3, multipliée par la réduction : pixels réels par pixel de dessin.
+  const dpr = Math.min(typeof window === "undefined" ? 1 : window.devicePixelRatio || 1, 3) * scale;
+  // Taille réelle du canvas en pixels physiques (au moins 16).
+  const physicalSize = Math.max(16, Math.round(safeSize * dpr));
+  // Côté de l'image de la boule : son diamètre à l'écran (0,68 du canvas) avec 25 % de marge, multiple de 8,
+  // entre 48 et 256 pixels (avant : toujours 256, soit 65 536 rayons calculés par image pour une boule de 90 pixels).
+  const ballN = Math.min(256, Math.max(48, Math.ceil((physicalSize * 0.68 * 1.25) / 8) * 8));
+
+  // Effet qui prépare le canvas hors écran, refait seulement si le côté de la boule change.
   useEffect(() => {
-    // Côté de l'image de la boule : 256 pixels.
-    const N = 256;
+    // Côté de l'image de la boule.
+    const N = ballN;
 
     // Crée un canvas qui n'est pas affiché.
     const offCanvas = document.createElement("canvas");
@@ -98,8 +112,8 @@ export default function Navball({
       offscreenRef.current = null;
     // Fin de la fonction de nettoyage.
     };
-  // Fin de l'effet ; aucune dépendance.
-  }, []);
+  // Fin de l'effet ; dépendance : le côté de la boule.
+  }, [ballN]);
 
   // Effet qui dessine l'instrument.
   useEffect(() => {
@@ -117,27 +131,15 @@ export default function Navball({
     // Sans contexte, on abandonne.
     if (!ctx) return;
 
-    // Densité de pixels de l'écran (début de l'appel).
-    const dpr = Math.min(
-      // Celle du navigateur, 1 à défaut.
-      window.devicePixelRatio || 1,
-      // Plafonnée à 3.
-      3
-    // Fin de l'appel.
-    );
-
-    // Taille réelle en pixels physiques.
-    const physicalSize = Math.round(safeSize * dpr);
-
-    // Fixe la largeur réelle du canvas.
-    canvas.width = physicalSize;
-    // Fixe sa hauteur réelle.
-    canvas.height = physicalSize;
-
-    // Fixe sa largeur affichée, en pixels CSS.
-    canvas.style.width = `${safeSize}px`;
-    // Fixe sa hauteur affichée.
-    canvas.style.height = `${safeSize}px`;
+    // Taille changée seulement : le canvas est redimensionné (changer width ou height réalloue sa mémoire et l'efface ;
+    // avant, c'était fait à chaque image de la rotation).
+    if (canvas.width !== physicalSize) canvas.width = physicalSize;
+    // Même chose pour la hauteur.
+    if (canvas.height !== physicalSize) canvas.height = physicalSize;
+    // Largeur affichée, en pixels CSS.
+    const cssSize = `${safeSize}px`;
+    // Écrite seulement si elle change.
+    if (canvas.style.width !== cssSize) { canvas.style.width = cssSize; canvas.style.height = cssSize; }
 
     // Regroupe le cap, le tangage et le roulis.
     const currentAttitude = { h, p, r };
@@ -181,8 +183,8 @@ export default function Navball({
       );
     // Fin de la fonction de nettoyage.
     };
-  // Fin de l'effet ; dépendances : le cap, le tangage, le roulis et la taille.
-  }, [h, p, r, safeSize]);
+  // Fin de l'effet ; dépendances : le cap, le tangage, le roulis, la taille, la densité et la boule.
+  }, [h, p, r, safeSize, physicalSize, dpr, ballN]);
 
   // Début du rendu.
   return (

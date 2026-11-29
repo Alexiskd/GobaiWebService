@@ -243,7 +243,7 @@ export class AstreSolideGlobe {
     // Plans proche et lointain d'origine de CesiumJS (la superposition les règle autour de l'astre).
     this.viewer.camera.frustum.near = 1; this.viewer.camera.frustum.far = 5e8;
     // La superposition est finie : le globe a la main.
-    this.overlayOn = false; this.engine.cesiumOverlayOn = false;
+    this.overlayOn = false; this.engine.cesiumOverlayOn = false; this.overlaySizeKey = null;
     // Globe affiché, repères HTML de la scène three.js masqués.
     this.container.style.display = 'block'; this.container.style.opacity = '1'; this.fadeStart = -Infinity; hideLabelsRule(); this.setLabelsHidden(true);
     // Rendu du globe relancé.
@@ -364,22 +364,33 @@ export class AstreSolideGlobe {
     this.applyShade(); this.syncImagery(); this.syncResolution();
     // Paramètres de l'astre en superposition (calques WebGL de three.js, cachés sous le globe).
     this.overlays?.sync(false);
-    // Image demandée (rendu à la demande), puis dessinée tout de suite.
-    this.viewer.scene.requestRender(); this.viewer.resize(); this.viewer.render();
+    // Taille du globe suivie sans relire la mise en page : viewer.resize() lit clientWidth/clientHeight, ce qui forçait
+    // un calcul de mise en page à chaque image ; il n'est plus appelé que lorsque la scène change de taille.
+    const sizeKey = `${this.engine.W}x${this.engine.H}`;
+    if (sizeKey !== this.overlaySizeKey) { this.overlaySizeKey = sizeKey; this.viewer.resize(); this.viewer.scene.requestRender(); }
+    // Image forcée seulement pendant l'apparition (tuiles en route, fondu) ; ensuite, rendu à la demande : CesiumJS ne
+    // redessine que si sa caméra a bougé (la vue suit celle de three.js), si des tuiles arrivent ou si un réglage a
+    // changé (ombre, Soleil, fond, relief, calques : chacun demande son image). Vue immobile : aucune image du globe,
+    // son canevas garde la précédente — la carte graphique se repose (avant : une image complète à chaque image).
+    if (!this.everLoaded || this.fadeStart == null || this.fadeIn < 1) this.viewer.scene.requestRender();
+    // Dessinée tout de suite (sautée par CesiumJS s'il n'y a rien de nouveau).
+    this.viewer.render();
     // Fondu d'apparition : il démarre quand les tuiles visibles sont arrivées (ou au plus tard après FADE_WAIT_MS),
     // pour ne jamais montrer le sol uni d'attente ; opacité du globe à jour.
     const now = performance.now();
     // Tuiles visibles arrivées au moins une fois : le globe peut remplacer l'astre de three.js.
     if (this.viewer.scene.globe.tilesLoaded) this.everLoaded = true;
     if (this.fadeStart == null && (this.everLoaded || now - (this.shownAt ?? now) > AstreSolideGlobe.FADE_WAIT_MS)) this.fadeStart = now;
-    this.container.style.opacity = String(this.fadeIn);
+    // Opacité écrite seulement si elle change (aucune écriture de style par image une fois le fondu fini).
+    const opacity = String(this.fadeIn);
+    if (this.container.style.opacity !== opacity) this.container.style.opacity = opacity;
   // Fin de drawOverlay.
   }
 
   // hideOverlay : coupe la superposition et renvoie faux (début).
   hideOverlay() {
     // Si elle était active : globe masqué, astre de three.js rendu.
-    if (this.overlayOn) { if (this.container) this.container.style.display = 'none'; this.overlayOn = false; this.engine.cesiumOverlayOn = false; this.fadeStart = null; }
+    if (this.overlayOn) { if (this.container) this.container.style.display = 'none'; this.overlayOn = false; this.engine.cesiumOverlayOn = false; this.fadeStart = null; this.overlaySizeKey = null; }
     // Faux : three.js dessine l'astre.
     return false;
   // Fin de hideOverlay.
@@ -397,8 +408,13 @@ export class AstreSolideGlobe {
     if (!sunDir || !this.viewer?.scene.light) return;
     // Direction vers le Soleil, dans le repère de l'astre de CesiumJS.
     const d = tilesLocalToEcef(sunDir, 1);
+    // Inchangée (à 1e-6 près) : rien, aucune image à redemander.
+    const last = this.sunDirApplied;
+    if (last && Math.abs(last.x + d.x) < 1e-6 && Math.abs(last.y + d.y) < 1e-6 && Math.abs(last.z + d.z) < 1e-6) return;
     // La lumière voyage dans l'autre sens.
-    this.viewer.scene.light.direction = new this.Cesium.Cartesian3(-d.x, -d.y, -d.z);
+    this.viewer.scene.light.direction = this.sunDirApplied = new this.Cesium.Cartesian3(-d.x, -d.y, -d.z);
+    // Une image : l'ombre jour/nuit a bougé (le rendu à la demande ne le voit pas tout seul).
+    this.viewer.scene.requestRender();
   // Fin de syncSun.
   }
 
@@ -482,8 +498,8 @@ export class AstreSolideGlobe {
     this.imageryKey = img?.key ?? null;
     // Anciennes couches retirées et libérées (jamais de retour en arrière vers un ancien astre).
     this.viewer.imageryLayers.removeAll(true);
-    // Sans fond : le globe reste à sa couleur de base.
-    if (!img) return;
+    // Sans fond : le globe reste à sa couleur de base (une image pour l'afficher).
+    if (!img) { this.viewer.scene.requestRender(); return; }
     // Fournisseur qui lit la source de tuiles de l'app, sur l'ellipsoïde de l'astre (même grille 2^(z+1) × 2^z).
     const provider = tileSourceImageryProvider(this.Cesium, { source: img.source, projectionId: img.projectionId, ellipsoid: this.ellipsoid, credit: img.credit });
     // Échec d'une tuile : rien dans la console (consigne : console vide) ; CesiumJS garde l'image du niveau au-dessus.

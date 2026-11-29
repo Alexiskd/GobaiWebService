@@ -780,8 +780,8 @@ export function SolarScene({ data, onSettled, covered = false }) {
                 onClick={() => panels.setPanel('donate')}
                 // Nom pour les lecteurs d'écran et infobulle.
                 aria-label="Faire un don à Gobai Space"
-                // Style : rond de 44 px, fond bleu sombre, bordure claire, cœur blanc.
-                className="w-11 h-11 text-white bg-[rgba(26,38,61,.92)] border border-[rgba(255,255,255,.22)] backdrop-blur-[14px] hover:bg-[rgba(48,65,96,.98)]"
+                // Style : rond de 44 px, fond bleu sombre, bordure claire, cœur blanc (sans flou d'arrière-plan : coût GPU à chaque image).
+                className="w-11 h-11 text-white bg-[rgba(26,38,61,.92)] border border-[rgba(255,255,255,.22)] hover:bg-[rgba(48,65,96,.98)]"
               // Fin de la balise ouvrante.
               >
                 {/* Le cœur. */}
