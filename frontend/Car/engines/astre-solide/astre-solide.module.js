@@ -32,7 +32,7 @@ import { createBodyTerrainProvider, createTerrainProvider } from './astre-solide
 import { GlobeOverlays } from './astre-solide.overlays.js';
 // Importe les profils de tuiles par astre (fond des océans en relief).
 import { roadDisplayScale, tileProfile } from './astre-solide.tiles.js';
-import { cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
+import { centeredCameraLonLat, cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
 
 // Règle CSS : globe de près, les repères HTML de la scène three.js (noms, carte de ville, position) sont masqués.
 // Exception : les noms des villes de la Terre (.l.map-label hors Lune), placés par le globe lui-même (htmlLabelView).
@@ -233,7 +233,12 @@ export class AstreSolideGlobe {
     const radiusM = this.body.radiusKm * 1000;
     // L'astre était déjà dessiné par le globe : sa caméra est au même endroit, on la garde (passage sans saut) ;
     // sinon, caméra du globe au même endroit, vue vers le sol.
-    if (!this.overlayOn) this.viewer.camera.setView({ destination: this.Cesium.Cartesian3.fromDegrees(lon, lat, altKm * 1000, this.ellipsoid), orientation: { heading: 0, pitch: this.Cesium.Math.toRadians(pitchForTilt(this.engine.tiltOn, altKm * 1000, radiusM)), roll: 0 } });
+    if (!this.overlayOn) {
+      // Tangage de la vue (3/4 ou de dessus), et caméra reculée sur son axe de visée : le point regardé reste au centre.
+      const pitch = this.Cesium.Math.toRadians(pitchForTilt(this.engine.tiltOn, altKm * 1000, radiusM));
+      const at = centeredCameraLonLat({ lon, lat, altitudeM: altKm * 1000, headingRad: 0, pitchRad: pitch, radiusM });
+      this.viewer.camera.setView({ destination: this.Cesium.Cartesian3.fromDegrees(at.lon, at.lat, altKm * 1000, this.ellipsoid), orientation: { heading: 0, pitch, roll: 0 } });
+    }
     // Plans proche et lointain d'origine de CesiumJS (la superposition les règle autour de l'astre).
     this.viewer.camera.frustum.near = 1; this.viewer.camera.frustum.far = 5e8;
     // La superposition est finie : le globe a la main.

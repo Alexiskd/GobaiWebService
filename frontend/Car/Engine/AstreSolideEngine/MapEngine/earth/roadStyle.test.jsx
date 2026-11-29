@@ -12,6 +12,8 @@ import {
   roadClass, roadLabel, roadTileTransform, roadWidth,
   // Les noms des lieux habités.
   PLACE_CLASSES, placeName, placesFromTile,
+  // Les numéros des rues.
+  HOUSENUMBER_MIN_ZOOM, planHouseNumbers,
 // Fin de la liste : le module roadStyle.
 } from './roadStyle.jsx';
 // Importe l'identifiant du calque des rues et la classe de la source, depuis roadSource.
@@ -576,6 +578,31 @@ test('source des rues : lieux envoyés aux noms des villes (pas écrits dans la 
   assert.equal(thin.ctx.lineWidth, wide / 2);
   source.setDisplayScale(0.1); assert.equal(source.displayScale, 0.35);
   source.setDisplayScale(Number.NaN); assert.equal(source.displayScale, 0.35);
+  source.dispose();
+// Fin du test.
+});
+
+// Test : les numéros des rues.
+test('numéros des rues : sans chevauchement, jamais coupés au bord, écrits de très près seulement', async () => {
+  // Mesure : 5 pixels par caractère.
+  const measure = (t) => t.length * 5;
+  // Choix : le 2 chevauche le 1 ; le 99 dépasse du bord ; le vide est ignoré.
+  const chosen = planHouseNumbers([{ text: '1', x: 50, y: 50 }, { text: '2', x: 52, y: 51 }, { text: '3', x: 100, y: 50 }, { text: '99', x: 1, y: 50 }, { text: '', x: 150, y: 150 }], { size: 256, font: 8, measure });
+  assert.deepEqual(chosen.map((n) => n.text), ['1', '3']);
+  // Source : une rue et deux numéros ; écrits au niveau 17, pas au 16.
+  const tile = encodeTile([
+    { name: 'transportation', features: [{ props: { class: 'minor' }, lines: [[0, 2048, 4096, 2048]] }] },
+    { name: 'housenumber', features: [{ type: 1, props: { housenumber: '12' }, points: [1000, 1900] }, { type: 1, props: { housenumber: '14' }, points: [3000, 1900] }] },
+  ]);
+  const io = { fetchJson: async () => ({ tiles: ['https://tiles.exemple/planet/v1/{z}/{x}/{y}.pbf'], maxzoom: 14 }), fetchBytes: async () => tile, makeCanvas: fakeCanvas, storage: () => null };
+  const source = await new RoadSource({ io }).start();
+  // Niveau 17 : tuile de données 14/x>>3/y>>3 agrandie ; les numéros de la portion affichée sont écrits.
+  const near = await source.loadImage({ z: HOUSENUMBER_MIN_ZOOM, x: 8 * 10 + 1, y: 8 * 20 + 3 });
+  const texts = near.ctx.calls.filter((k) => k[0] === 'fillText').map((k) => k[1]);
+  assert.ok(texts.includes('12'));
+  // Niveau 16 : aucun numéro.
+  const far = await source.loadImage({ z: 16, x: 4 * 10, y: 4 * 20 + 1 });
+  assert.equal(far.ctx.calls.filter((k) => k[0] === 'fillText' && /^\d+$/.test(k[1])).length, 0);
   source.dispose();
 // Fin du test.
 });
