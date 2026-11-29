@@ -521,7 +521,7 @@ export function SolarScene({ data, onSettled, covered = false }) {
   // Le bandeau du haut (le moniteur de performance a été retiré de l'interface).
   // Le bandeau du haut et, dessous, la barre de recherche d'itinéraire (panneau 'trip' : déplié ou replié).
   const hudTopEl = (
-    <HudTop hud={hud} trip={{ open: panels.panel === 'trip', onOpen: () => panels.setPanel('trip'), onClose: panels.closePanel, onOpenAssistant: () => setAssistantOpen(true) }} />
+    <HudTop hud={hud} trip={{ open: panels.panel === 'trip', onOpen: () => panels.setPanel('trip'), onClose: panels.closePanel }} />
   );
   // Le panneau d'informations (début de la balise).
   const informationsEl = (

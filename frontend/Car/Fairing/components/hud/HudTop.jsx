@@ -25,8 +25,7 @@ import { ItineraireBar } from '../menus/Trajet/ItineraireBar.jsx';
 // soit 308 px de part et d'autre. Le centre du cadre est donc exactement le centre de l'image.
 const LOGO = { fullW: 1379, x: 372, y: 68, w: 736, h: 616 };
 
-// Déclare et exporte le composant HudTop : reçoit le magasin du HUD et l'itinéraire (`trip` : { open, onOpen, onClose,
-// onOpenAssistant }), dont la barre de recherche se place sous le bandeau et se déplace avec lui.
+// Déclare et exporte le composant HudTop : reçoit le magasin du HUD et l'itinéraire (`trip` : { open, onOpen, onClose }), dont la barre de recherche se place sous le bandeau et se déplace avec lui.
 export function HudTop({ hud, trip }) {
   // Lit le mode compact.
   const { compact } = useViewport();
@@ -118,7 +117,7 @@ export function HudTop({ hud, trip }) {
     {/* Fin du bandeau. */}
     </header>
     {/* La barre de recherche d'itinéraire. */}
-    {trip && <ItineraireBar compact={compact} open={trip.open} onOpen={trip.onOpen} onClose={trip.onClose} onOpenAssistant={trip.onOpenAssistant} />}
+    {trip && <ItineraireBar compact={compact} open={trip.open} onOpen={trip.onOpen} onClose={trip.onClose} />}
     </div>
   // Fin du rendu.
   );
