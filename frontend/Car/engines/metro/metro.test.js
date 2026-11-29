@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, pointAtKm, serviceDay, timetable, trainsOnPattern } from './metro.motion.js';
 import { cameraOverMetro } from './metro.layer.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
+import { boardText, liveOffsets, sameTerminus, stationKey } from './metro.live.js';
 
 const P = PROFILES.standard;
 
@@ -116,4 +117,32 @@ test('calque : visible au-dessus de Paris, sous 120 km d’altitude', () => {
   assert.equal(cameraOverMetro(2.35, 48.86, 5_000), true);
   assert.equal(cameraOverMetro(2.35, 48.86, 500_000), false);
   assert.equal(cameraOverMetro(4.83, 45.76, 5_000), false);
+});
+
+test('temps réel : clés de station, terminus, panneau', () => {
+  assert.equal(stationKey('Châtelet'), 'chatelet');
+  assert.equal(stationKey('Saint-Germain-des-Prés'), 'saint-germain-des-pres');
+  assert.ok(sameTerminus('La Defense', 'La Défense (Grande Arche)'));
+  assert.ok(!sameTerminus('Nation', 'Château de Vincennes'));
+  const now = Date.parse('2026-11-29T19:00:00Z');
+  const txt = boardText('Châtelet', [{ line: '1', destination: 'La Defense', at: '2026-11-29T19:03:00Z' }, { line: '1', destination: 'Vincennes', at: '2026-11-29T19:00:20Z' }], now, 'ratp');
+  assert.match(txt, /M1 → La Defense · 3 min/);
+  assert.match(txt, /à quai/);
+  assert.match(boardText('Nation', [], now), /horaires théoriques/);
+});
+
+test('recalage : la rame de la mission passe à la station à l’heure annoncée', () => {
+  const stops = [{ km: 0, name: 'A' }, { km: 0.6, name: 'Châtelet' }, { km: 1.3, name: 'C' }];
+  const tt = timetable(stops, P);
+  const pat = { id: 'r1', to: 'C', stops };
+  const at = Date.parse('2026-11-29T14:00:00Z'); // 15 h à Paris
+  const offs = liveOffsets([{ line: '1', pat, tt }], 'chatelet', [{ line: '1', destination: 'C', at: new Date(at).toISOString() }], at - 60_000);
+  const o = offs.get('r1');
+  assert.ok(o && o.offsetS >= 0 && o.offsetS < headwayS('1', at));
+  // À l'heure annoncée, une rame de la mission est à quai à Châtelet (son tau tombe dans l'arrêt).
+  const taus = trainsOnPattern(tt, at, '1', o.offsetS);
+  assert.ok(taus.some((tau) => tau >= tt.arr[1] - 1 && tau <= tt.dep[1] + 1), JSON.stringify(taus));
+  // Destination inconnue ou terminus d'arrivée : pas de recalage.
+  assert.equal(liveOffsets([{ line: '1', pat, tt }], 'c', [{ line: '1', destination: 'C', at: new Date(at).toISOString() }], at).size, 0);
+  assert.equal(liveOffsets([{ line: '1', pat, tt }], 'chatelet', [{ line: '1', destination: 'Z', at: new Date(at).toISOString() }], at).size, 0);
 });

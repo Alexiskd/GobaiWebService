@@ -52,7 +52,16 @@ Le résultat a la forme d'un itinéraire de `Engine/ItineraireEngine`, avec deux
 Chaque étape `metro` porte la couleur de sa ligne, les stations desservies et la courbe temps → distance (`ease`).
 Dans la fenêtre Trajet, la rame de l'animation accélère donc, freine et s'arrête à chaque station.
 
-**Temps réel (facultatif)** : la clé `PRIM_API_KEY` d'Île-de-France Mobilités, réglée sur le serveur, ajoute les
-prochains passages à la station de départ (`GET /api/v1/metro/passages/:ref`).
+**Temps réel, sans clé** (`metro.live.js`) : toucher une station sur le globe affiche ses prochains passages en
+direct, rafraîchis toutes les 30 s (`GET /api/v1/metro/passages/:station`, la clé de station étant son nom
+normalisé, « chatelet »). La fenêtre Trajet les montre aussi pour la station de départ. Source : l'API RATP
+communautaire (api-ratp.pierre-grimaud.fr), sans clé ; si la clé `PRIM_API_KEY` est réglée sur le serveur, PRIM
+d'Île-de-France Mobilités passe en premier. Si aucune ne répond, on reste sur les horaires théoriques.
+
+**Recalage des rames** : la RATP ne publie pas la position GPS des rames. Pour chaque mission qui passe à la station
+touchée, l'heure d'arrivée annoncée moins le temps de parcours théorique depuis le terminus donne l'heure de départ
+de la rame ; toute la grille de départs de la mission est décalée d'autant (`trainsOnPattern(tt, ms, line, offsetS)`).
+Les rames passent donc à la station aux heures annoncées. Le recalage dure 15 minutes et ne s'applique qu'à l'heure
+réelle (pas en simulation accélérée).
 
 Tests : `node --test metro.test.js`.

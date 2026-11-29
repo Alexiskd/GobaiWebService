@@ -264,3 +264,46 @@ export function parsePassages(json: any, max = 8): { line: string; destination: 
   }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, max);
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * Temps réel sans clé : API REST RATP communautaire (api-ratp.pierre-grimaud.fr, v4), qui relaie les horaires en
+ * direct de la RATP. Pas de compte ni de clé ; service bénévole, donc sans garantie : en cas de panne, l'app retombe
+ * sur les horaires théoriques.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/** Code d'une ligne pour l'API RATP : 3bis → 3b, 7bis → 7b. */
+export function ratpLineCode(id: string): string {
+  return String(id).toLowerCase().replace(/bis$/, 'b');
+}
+
+/** Slug RATP d'une station (« Châtelet » dans la liste [{ name, slug }] d'une ligne), ou null. */
+export function matchRatpStation(name: string, list: { name?: string; slug?: string }[]): string | null {
+  const key = normName(name);
+  const keyOf = (s: { name?: string; slug?: string }) => normName(s.name || String(s.slug ?? '').replace(/\+/g, ' '));
+  const exact = list.find((s) => keyOf(s) === key);
+  if (exact?.slug) return exact.slug;
+  // Noms un peu différents (« Charles de Gaulle - Étoile » / « Charles de Gaulle Etoile ») : sans tirets ni mots courts.
+  const loose = (k: string) => k.split('-').filter((w) => w.length > 2).join('');
+  const near = list.find((s) => loose(keyOf(s)) === loose(key)) ?? list.find((s) => { const a = loose(keyOf(s)), b = loose(key); return a.length > 4 && b.length > 4 && (a.startsWith(b) || b.startsWith(a)); });
+  return near?.slug ?? null;
+}
+
+/** Message RATP → minutes avant le passage (« 3 mn » → 3, « A l'approche » / « A quai » → 0), ou null. */
+export function ratpMinutes(message: string): number | null {
+  const m = String(message ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const n = m.match(/(\d+)\s*mn/);
+  if (n) return Number(n[1]);
+  if (/approche|quai/.test(m)) return 0;
+  return null;
+}
+
+/** Prochains passages RATP d'une ligne à une station → [{ line, destination, at (ISO) }], triés. */
+export function parseRatpSchedules(json: any, line: string, nowMs: number): { line: string; destination: string; at: string }[] {
+  const out: { line: string; destination: string; at: string }[] = [];
+  for (const s of json?.result?.schedules ?? []) {
+    const min = ratpMinutes(s?.message);
+    if (min === null || !s?.destination) continue;
+    out.push({ line, destination: String(s.destination), at: new Date(nowMs + min * 60_000).toISOString() });
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at));
+}
