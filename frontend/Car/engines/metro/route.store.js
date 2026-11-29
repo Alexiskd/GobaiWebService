@@ -30,6 +30,21 @@ export function segmentPoints(seg) {
 }
 
 /**
+ * Découpe les points d'une étape en parties souterraines (hauteur < 0, tunnel) et en parties au sol ou en viaduc :
+ * [{ under, pts }], chaque partie reprenant le dernier point de la précédente (tracé continu).
+ */
+export function splitUnderground(pts) {
+  const runs = [];
+  for (const p of pts) {
+    const under = Number.isFinite(p.h) && p.h < 0;
+    const last = runs[runs.length - 1];
+    if (last && last.under === under) last.pts.push(p);
+    else runs.push({ under, pts: last ? [last.pts[last.pts.length - 1], p] : [p] });
+  }
+  return runs.filter((r) => r.pts.length >= 2);
+}
+
+/**
  * Cadrage d'un trajet : centre (lat, lon) et altitude de caméra (m) pour le voir en entier (≈ 1,6 × sa plus grande
  * étendue, entre 1,5 km et 4 000 km).
  */

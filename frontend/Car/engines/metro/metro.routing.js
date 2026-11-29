@@ -179,7 +179,7 @@ function rideSegment(index, line, ride, waitS, ms) {
   const k0 = stops[0].km, k1 = stops[stops.length - 1].km;
   // Tracé entre les deux stations.
   const pts = [];
-  for (let i = 0; i < pat.path.length; i++) if (pat.pathKm[i] >= k0 && pat.pathKm[i] <= k1) pts.push({ lat: pat.path[i][1], lon: pat.path[i][0] });
+  for (let i = 0; i < pat.path.length; i++) if (pat.pathKm[i] >= k0 && pat.pathKm[i] <= k1) pts.push({ lat: pat.path[i][1], lon: pat.path[i][0], h: pat.path[i][2] });
   // Courbe temps → distance : profil trapézoïdal entre chaque paire de stations, palier pendant chaque arrêt.
   const marks = [[0, 0]];
   let t = 0;
@@ -200,7 +200,8 @@ function rideSegment(index, line, ride, waitS, ms) {
   return {
     index, mode: 'metro', category: 'sol', modeLabel: line.mode === 'rer' || line.mode === 'transilien' ? (line.name || lineLabel(line.id)) : `Métro ${line.id}`, color: line.color,
     label: `${stops[0].name} → ${stops[stops.length - 1].name} · direction ${pat.to} · ${n} arrêt${n > 1 ? 's' : ''}${waitS ? ` · attente ≈ ${Math.round(waitS / 60)} min` : ''}`,
-    from: { lat: stops[0].lat, lon: stops[0].lon }, to: { lat: stops[n].lat, lon: stops[n].lon },
+    // Hauteur de chaque point (m, négative en tunnel) : le tracé de la carte montre les parties souterraines en translucide.
+    from: { lat: stops[0].lat, lon: stops[0].lon, h: stops[0].h }, to: { lat: stops[n].lat, lon: stops[n].lon, h: stops[n].h },
     waypoints: pts.length >= 2 ? pts.slice(1, -1) : [],
     stops: stops.map((s) => ({ lat: s.lat, lon: s.lon, name: s.name })),
     boardStation: stationKey(stops[0].name), boardName: stops[0].name, line: line.id,

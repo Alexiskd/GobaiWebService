@@ -1,9 +1,10 @@
 /**
  * Tracé de l'itinéraire sur le globe CesiumJS de la Terre : une ligne par étape, à la couleur de son moyen (ligne de
- * métro, RER ou Transilien dans sa couleur, marche en pointillés, vélo, voiture), visible même à travers le sol
- * (pointillés sous le relief), et deux repères : départ (vert) et arrivée (rouge). Suit le magasin route.store.js.
+ * métro, RER ou Transilien dans sa couleur, marche en pointillés, vélo, voiture), et deux repères : départ (vert) et
+ * arrivée (rouge). Les parties en tunnel (métro, RER, Transilien sous terre) sont tracées à leur profondeur, en
+ * translucide, visibles à travers le sol ; les parties au sol ou en viaduc, opaques. Suit le magasin route.store.js.
  */
-import { getRoute, segmentPoints, subscribeRoute } from './route.store.js';
+import { getRoute, segmentPoints, splitUnderground, subscribeRoute } from './route.store.js';
 
 /** Couleur et largeur de chaque moyen (hors lignes de métro, qui ont la leur). */
 const STYLE = Object.freeze({
@@ -11,8 +12,10 @@ const STYLE = Object.freeze({
   velo: { color: '#00BFA5', width: 6, dash: false },
   voiture: { color: '#2979FF', width: 6, dash: false },
 });
-/** Hauteur du tracé au-dessus de l'ellipsoïde (m) : un peu au-dessus du sol de Paris quand le relief est affiché. */
+/** Hauteur du tracé au-dessus du sol (m). */
 const LIFT_M = 12;
+/** Opacité des parties en tunnel. */
+const TUNNEL_ALPHA = 0.38;
 
 export class RouteLayer {
   constructor({ Cesium, viewer, ellipsoid }) {
@@ -38,30 +41,37 @@ export class RouteLayer {
     this.clear();
     const { Cesium, viewer, ellipsoid } = this;
     if (!route || !viewer || viewer.isDestroyed?.()) return;
-    const h = this.ground() + LIFT_M;
-    const lines = new Map(); // style → instances
+    const g = this.ground(), h = g + LIFT_M;
+    const lines = new Map(); // style → { st, list }
+    const add = (st, under, pts) => {
+      const key = `${st.color}|${st.width}|${st.dash}|${under}`;
+      const flat = [];
+      // Sous terre : à la profondeur du tunnel ; au sol ou en viaduc : au-dessus du sol.
+      for (const p of pts) flat.push(p.lon, p.lat, under ? g + (p.h ?? -15) : h + Math.max(0, p.h ?? 0));
+      const inst = new Cesium.GeometryInstance({
+        geometry: new Cesium.PolylineGeometry({ positions: Cesium.Cartesian3.fromDegreesArrayHeights(flat, ellipsoid), width: st.width, vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT, arcType: Cesium.ArcType.GEODESIC }),
+      });
+      if (!lines.has(key)) lines.set(key, { st, under, list: [] });
+      lines.get(key).list.push(inst);
+    };
     for (const seg of route.segments) {
       const pts = segmentPoints(seg);
       if (pts.length < 2) continue;
       const st = seg.mode === 'metro' ? { color: seg.color || '#6A1B9A', width: 7, dash: false } : (STYLE[seg.mode] ?? STYLE.voiture);
-      const key = `${st.color}|${st.width}|${st.dash}`;
-      const flat = [];
-      for (const p of pts) flat.push(p.lon, p.lat, h);
-      const inst = new Cesium.GeometryInstance({
-        geometry: new Cesium.PolylineGeometry({ positions: Cesium.Cartesian3.fromDegreesArrayHeights(flat, ellipsoid), width: st.width, vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT, arcType: Cesium.ArcType.GEODESIC }),
-      });
-      if (!lines.has(key)) lines.set(key, { st, list: [] });
-      lines.get(key).list.push(inst);
+      if (seg.mode === 'metro') for (const run of splitUnderground(pts)) add(st, run.under, run.pts);
+      else add(st, false, pts);
     }
-    for (const { st, list } of lines.values()) {
+    for (const { st, under, list } of lines.values()) {
       const color = Cesium.Color.fromCssColorString(st.color);
-      const visible = st.dash
+      // Tunnel : translucide, le même à travers le sol (on voit la ligne sous la ville).
+      const tunnel = () => Cesium.Material.fromType('Color', { color: color.withAlpha(TUNNEL_ALPHA) });
+      const visible = under ? tunnel() : st.dash
         ? Cesium.Material.fromType('PolylineDash', { color, dashLength: 12 })
         : Cesium.Material.fromType('PolylineOutline', { color, outlineColor: Cesium.Color.fromCssColorString('#0b1020'), outlineWidth: 1.5 });
       this.prims.push(viewer.scene.primitives.add(new Cesium.Primitive({
         geometryInstances: list, asynchronous: false,
-        appearance: new Cesium.PolylineMaterialAppearance({ material: visible }),
-        depthFailAppearance: new Cesium.PolylineMaterialAppearance({ material: Cesium.Material.fromType('PolylineDash', { color: color.withAlpha(0.75), dashLength: 10 }) }),
+        appearance: new Cesium.PolylineMaterialAppearance({ material: visible, translucent: under }),
+        depthFailAppearance: new Cesium.PolylineMaterialAppearance({ material: under ? tunnel() : Cesium.Material.fromType('PolylineDash', { color: color.withAlpha(0.75), dashLength: 10 }), translucent: true }),
       })));
     }
     // Repères du départ et de l'arrivée.
