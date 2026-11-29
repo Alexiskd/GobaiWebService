@@ -2,4 +2,4 @@
 export { MetroLayer, METRO_BBOX, cameraOverMetro } from './metro.layer.js';
 export { PROFILES, lineLabel, lineMode, headwayS, hopDistanceAt, hopTimeS, kmAt, pointAtKm, profileOf, serviceDay, timetable, trainsOnPattern } from './metro.motion.js';
 export { nearMetro, routeMetro } from './metro.routing.js';
-export { LIVE_TTL_MS, boardText, liveOffsets, minutesUntil, sameTerminus, stationKey } from './metro.live.js';
+export { LIVE_TTL_MS, boardText, calcPassages, liveOffsets, mergePassages, preparePatterns, minutesUntil, sameTerminus, stationKey } from './metro.live.js';

@@ -23,9 +23,6 @@ services:
       - key: NODE_VERSION
         # la 22.
         value: "22"
-      # Métro de Paris : prochains passages en temps réel (API PRIM d'Île-de-France Mobilités, facultatif).
-      - key: PRIM_API_KEY
-        sync: false
       # PostgreSQL Render (Internal Database URL) : stocke la collection de la galerie et les tuiles lunaires.
       - key: DATABASE_URL
         # Valeur saisie dans le tableau de bord, jamais dans le dépôt.

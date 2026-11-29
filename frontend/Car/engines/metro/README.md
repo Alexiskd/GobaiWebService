@@ -58,11 +58,12 @@ requête Overpass à part : si elle échoue, le métro reste et le serveur rées
 140 km/h), intervalles par mission (branche). Les gares communes avec le métro (même nom) servent de
 correspondances dans l'itinéraire.
 
-**Temps réel, sans clé** (`metro.live.js`) : toucher une station sur le globe affiche ses prochains passages en
-direct, rafraîchis toutes les 30 s (`GET /api/v1/metro/passages/:station`, la clé de station étant son nom
-normalisé, « chatelet »). La fenêtre Trajet les montre aussi pour la station de départ. Source : l'API RATP
-communautaire (api-ratp.pierre-grimaud.fr), sans clé, pour le métro et le RER (Transilien : seulement avec PRIM) ; si la clé `PRIM_API_KEY` est réglée sur le serveur, PRIM
-d'Île-de-France Mobilités passe en premier. Si aucune ne répond, on reste sur les horaires théoriques.
+**Horaires de passage, sans aucune clé d'API** (`metro.live.js`) : toucher une station sur le globe affiche ses
+prochains passages pour toutes les lignes (métro, RER, Transilien), rafraîchis toutes les 30 s. Ils sont **calculés**
+dans l'app (`calcPassages`) : grille de départs de chaque mission selon la fréquence de l'heure, plus le temps de
+parcours théorique jusqu'à la station (profil de marche et arrêts) ; marqués « ≈ ». Quand l'API RATP communautaire
+répond (métro et RER, `GET /api/v1/metro/passages/:station`, sans clé), ces lignes prennent les heures annoncées
+(`mergePassages`). La fenêtre Trajet fait de même pour la station de départ.
 
 **Recalage des rames** : la RATP ne publie pas la position GPS des rames. Pour chaque mission qui passe à la station
 touchée, l'heure d'arrivée annoncée moins le temps de parcours théorique depuis le terminus donne l'heure de départ

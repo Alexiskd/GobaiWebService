@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, lineLabel, lineMode, pointAtKm, profileOf, serviceDay, timetable, trainsOnPattern } from './metro.motion.js';
 import { cameraOverMetro } from './metro.layer.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
-import { boardText, liveOffsets, sameTerminus, stationKey } from './metro.live.js';
+import { boardText, calcPassages, liveOffsets, mergePassages, sameTerminus, stationKey } from './metro.live.js';
 
 const P = PROFILES.standard;
 
@@ -125,10 +125,11 @@ test('temps réel : clés de station, terminus, panneau', () => {
   assert.ok(sameTerminus('La Defense', 'La Défense (Grande Arche)'));
   assert.ok(!sameTerminus('Nation', 'Château de Vincennes'));
   const now = Date.parse('2026-11-29T19:00:00Z');
-  const txt = boardText('Châtelet', [{ line: '1', destination: 'La Defense', at: '2026-11-29T19:03:00Z' }, { line: '1', destination: 'Vincennes', at: '2026-11-29T19:00:20Z' }], now, 'ratp');
+  const txt = boardText('Châtelet', [{ line: '1', destination: 'La Defense', at: '2026-11-29T19:03:00Z' }, { line: '1', destination: 'Vincennes', at: '2026-11-29T19:00:20Z' }], now);
   assert.match(txt, /M1 → La Defense · 3 min/);
   assert.match(txt, /à quai/);
-  assert.match(boardText('Nation', [], now), /horaires théoriques/);
+  assert.match(boardText('Nation', [], now), /service terminé/);
+  assert.match(boardText('Nation', [{ line: 'tn-h', destination: 'Persan', at: '2026-11-29T19:05:00Z', calc: true }], now), /horaires calculés[\s\S]*Ligne H → Persan · ≈ 5 min/);
 });
 
 test('recalage : la rame de la mission passe à la station à l’heure annoncée', () => {
@@ -160,4 +161,24 @@ test('RER et Transilien : profils, intervalles et noms', () => {
   // 3 km entre deux gares : le RER va bien plus vite que le métro.
   assert.ok(hopTimeS(3000, PROFILES.rer) < hopTimeS(3000, PROFILES.standard));
   assert.equal(cameraOverMetro(2.07, 48.80, 20_000), true); // Versailles
+});
+
+test('horaires calculés : prochains passages de chaque mission, sans clé', () => {
+  const stops = [{ km: 0, name: 'A' }, { km: 0.6, name: 'Châtelet' }, { km: 1.3, name: 'C' }];
+  const tt = timetable(stops, P);
+  const pats = [{ line: '1', pat: { id: 'r1', to: 'C', stops }, tt }, { line: '1', pat: { id: 'r2', to: 'A', stops: [...stops].reverse() }, tt: timetable([...stops].reverse().map((s, i, a) => ({ ...s, km: a[0].km - s.km })), P) }];
+  const ms = Date.parse('2026-11-29T14:00:00Z'); // dimanche 15 h à Paris
+  const items = calcPassages(pats, 'chatelet', ms);
+  // Deux par sens, dans l'ordre, tous à venir et espacés d'un intervalle.
+  assert.equal(items.length, 4);
+  assert.ok(items.every((it) => it.calc && Date.parse(it.at) >= ms));
+  const toC = items.filter((it) => it.destination === 'C').map((it) => Date.parse(it.at));
+  assert.equal((toC[1] - toC[0]) / 1000, headwayS('1', ms));
+  assert.ok(toC[0] - ms <= headwayS('1', ms) * 1000);
+  // Terminus d'arrivée : aucun départ.
+  assert.equal(calcPassages(pats.slice(0, 1), 'c', ms).length, 0);
+  // Le direct remplace le calcul pour sa ligne.
+  const live = [{ line: '1', destination: 'C', at: new Date(ms + 60_000).toISOString() }];
+  assert.ok(mergePassages(live, items).every((it) => !it.calc));
+  assert.equal(mergePassages(live, [{ line: 'tn-h', destination: 'X', at: new Date(ms).toISOString(), calc: true }]).length, 2);
 });

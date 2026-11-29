@@ -26,8 +26,7 @@ export const API_GROUPS = [
       { name: 'OpenFreeMap', host: 'tiles.openfreemap.org', use: 'Style et tuiles cartographiques des routes et lieux.', kind: 'tiles' },
       { name: 'Light Pollution Atlas', host: 'djlorenz.github.io', use: 'Tuiles de pollution lumineuse 2025.', kind: 'tiles' },
       { name: 'Overpass (OpenStreetMap)', host: 'overpass-api.de', use: 'Réseau du métro de Paris : lignes, tunnels, viaducs et stations, lus par le serveur et gardés 24 h.', kind: 'api' },
-      { name: 'API RATP (communautaire)', host: 'api-ratp.pierre-grimaud.fr', use: 'Prochains passages du métro en temps réel, sans clé, lus par le serveur (gardés 30 s).', kind: 'api' },
-      { name: 'PRIM Île-de-France Mobilités', host: 'prim.iledefrance-mobilites.fr', use: 'Prochains passages du métro en temps réel, prioritaire si la clé du serveur est réglée (facultative).', kind: 'api' },
+      { name: 'API RATP (communautaire)', host: 'api-ratp.pierre-grimaud.fr', use: 'Prochains passages en direct du métro et du RER, sans clé, lus par le serveur (gardés 30 s) ; sinon horaires calculés par l’app.', kind: 'api' },
     ],
   },
   {
