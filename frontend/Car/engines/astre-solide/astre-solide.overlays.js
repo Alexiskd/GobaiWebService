@@ -128,9 +128,9 @@ export const OVERLAYS = [
   // Frontières.
   { id: 'borders', body: 'earth', kind: 'lines', ...LINES.border,
     want: (e) => Boolean(e.bordersOn), data: (e) => e.borderData?.lines || null },
-  // Littoraux (sauf quand le calque des rues donne les siens).
+  // Littoraux : découpage vectoriel net de loin (au-delà de nearKm) ; de près, le calque des rues trace les siens.
   { id: 'coasts', body: 'earth', kind: 'lines', ...LINES.coast,
-    want: (e) => Boolean(e.coastsOn) && !e.coastsFromTiles, data: (e) => e.borderData?.coastlines || null },
+    want: (e) => Boolean(e.coastsOn), data: (e) => e.borderData?.coastlines || null },
   // Noms des pays (dessinés en WebGL par three.js).
   { id: 'countries', body: 'earth', kind: 'labels',
     want: (e) => Boolean(e.countryLabels?.enabled),
@@ -217,12 +217,14 @@ export class GlobeOverlays {
       const coll = viewer.scene.primitives.add(new Cesium.PolylineCollection());
       // Matière : la couleur du calque.
       const material = Cesium.Material.fromType('Color', { color: Cesium.Color.fromCssColorString(d.color).withAlpha(d.alpha ?? 1) });
+      // Distance d'affichage : au-delà de nearKm seulement (relais par les tuiles de près), sinon toujours.
+      const distanceDisplayCondition = d.nearKm ? new Cesium.DistanceDisplayCondition(d.nearKm * 1000, Number.MAX_VALUE) : undefined;
       // Chaque morceau ajouté.
       for (const run of splitLines(data)) {
         // Points avec leur hauteur.
         const pts = []; for (let i = 0; i < run.length; i += 2) pts.push(run[i], run[i + 1], 30);
         // Ligne de 1,5 pixel.
-        coll.add({ positions: Cesium.Cartesian3.fromDegreesArrayHeights(pts, ellipsoid), width: d.width ?? 1, material });
+        coll.add({ positions: Cesium.Cartesian3.fromDegreesArrayHeights(pts, ellipsoid), width: d.width ?? 1, material, distanceDisplayCondition });
       // Fin des morceaux.
       }
       // Renvoie le calque.

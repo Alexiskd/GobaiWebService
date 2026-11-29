@@ -15,7 +15,8 @@ import { MAP_GRAYS, MOON_COUNTRY_COLORS, NIGHT } from '../../Fairing/theme/palet
 export const LINES = Object.freeze({
   // Cartographie en noir et blanc, fondu de gris : frontières gris clair, littoraux gris moyen, plus discrets.
   border: { color: MAP_GRAYS.g80, alpha: 0.75, width: 1 },
-  coast: { color: MAP_GRAYS.g50, alpha: 0.55, width: 1 },
+  // Littoraux : trait blanc fin et discret, de loin seulement (nearKm) ; de près, ceux des tuiles des rues prennent le relais.
+  coast: { color: MAP_GRAYS.g100, alpha: 0.5, width: 1, nearKm: 350 },
   moonBorder: { color: NIGHT.primaryLight, alpha: 0.6, width: 1 },
   orbit: { alpha: 0.35, width: 1 },
 });

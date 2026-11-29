@@ -387,3 +387,18 @@ export function fadeProgress(start, now, durationMs) {
   return t * t * (3 - 2 * t);
 // Fin de fadeProgress.
 }
+
+/**
+ * Zoom en vue 3/4 (Google Earth) : la caméra avance sur son axe de visée vers le point du sol au centre de l'écran,
+ * au lieu de descendre à la verticale. P (caméra) et T (point visé) en mètres ECEF ; ratio = altitude suivante /
+ * altitude actuelle. Renvoie T + (P − T) × ratio : même point au centre, même cap, même inclinaison.
+ */
+export function zoomAlongView(P, T, ratio) {
+  // Rapport illisible : position inchangée.
+  if (!(ratio > 0)) return [P[0], P[1], P[2]];
+  // Point de la droite caméra → point visé.
+  return [T[0] + (P[0] - T[0]) * ratio, T[1] + (P[1] - T[1]) * ratio, T[2] + (P[2] - T[2]) * ratio];
+}
+
+/** Vue inclinée (3/4) : tangage au-dessus de −80° ; en dessous, la vue est presque verticale et le zoom descend droit. */
+export const isTiltedView = (pitchRad) => Number.isFinite(pitchRad) && pitchRad > (-80 * Math.PI) / 180;
