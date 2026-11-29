@@ -404,18 +404,17 @@ export function isEdgeRun(x1, y1, x2, y2, extent) {
  * de style (tier, celui des villes de l'app : 1 grande, 2 moyenne, 3 petite) et son importance (ordre de pose).
  */
 export const PLACE_CLASSES = {
-  // minZoom : niveau de tuile d'apparition des noms à plat (labelTiles.jsx).
-  // Altitudes d'apparition (rayons terrestres) : ville ~765 km, petite ville ~255 km, village ~76 km, quartier
-  // ~50 km, hameau ~25 km, voisinage ~13 km, lieu-dit ~6 km (l'anti-chevauchement garde la carte lisible).
-  city: { rank: 0, tier: 2, maxAlt: 0.12, minZoom: 6 },
-  town: { rank: 1, tier: 3, maxAlt: 0.04, minZoom: 9 },
-  village: { rank: 2, tier: 3, maxAlt: 0.012, minZoom: 11 },
-  suburb: { rank: 3, tier: 3, maxAlt: 0.008, minZoom: 12 },
-  hamlet: { rank: 4, tier: 3, maxAlt: 0.004, minZoom: 13 },
-  quarter: { rank: 4, tier: 3, maxAlt: 0.004, minZoom: 13 },
-  neighbourhood: { rank: 5, tier: 3, maxAlt: 0.002, minZoom: 14 },
-  isolated_dwelling: { rank: 6, tier: 3, maxAlt: 0.001, minZoom: 15 },
-  locality: { rank: 6, tier: 3, maxAlt: 0.001, minZoom: 15 },
+  // level : catégorie des noms à plat (labelTiles.jsx, LEVELS), minZoom : son niveau de tuile d'apparition.
+  // maxAlt : altitude d'apparition des étiquettes de l'app (rayons terrestres) : ville ~765 km … lieu-dit ~6 km.
+  city: { rank: 0, tier: 2, level: 'city', maxAlt: 0.12, minZoom: 9 },
+  town: { rank: 1, tier: 3, level: 'town', maxAlt: 0.04, minZoom: 11 },
+  village: { rank: 2, tier: 3, level: 'village', maxAlt: 0.012, minZoom: 13 },
+  suburb: { rank: 3, tier: 3, level: 'hamlet', maxAlt: 0.008, minZoom: 15 },
+  hamlet: { rank: 4, tier: 3, level: 'hamlet', maxAlt: 0.004, minZoom: 15 },
+  quarter: { rank: 4, tier: 3, level: 'hamlet', maxAlt: 0.004, minZoom: 15 },
+  neighbourhood: { rank: 5, tier: 3, level: 'locality', maxAlt: 0.002, minZoom: 17 },
+  isolated_dwelling: { rank: 6, tier: 3, level: 'locality', maxAlt: 0.001, minZoom: 17 },
+  locality: { rank: 6, tier: 3, level: 'locality', maxAlt: 0.001, minZoom: 17 },
 };
 
 /** Nom affiché d'un lieu : le nom français s'il existe, sinon le nom local, sinon le nom international. */
@@ -459,7 +458,7 @@ export function placesFromTile(layer, { z, x, y }) {
     const u = (x + f.points[0] / ext) / n, v = (y + f.points[1] / ext) / n;
     const lon = u * 360 - 180, lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180) / Math.PI;
     // Gardé : un capitale de pays apparaît d'aussi loin qu'une ville.
-    out.push({ name, lon, lat, tier, capital: capital === 2, maxAlt: cls.maxAlt, order: tier * 100 + cls.rank * 10 + Math.min(9, rank / 10), place: f.props.class });
+    out.push({ name, lon, lat, tier, capital: capital === 2, level: capital === 2 ? 'capital' : cls.level, maxAlt: cls.maxAlt, order: tier * 100 + cls.rank * 10 + Math.min(9, rank / 10), place: f.props.class });
   // Fin de la boucle.
   }
   // Renvoie les lieux.

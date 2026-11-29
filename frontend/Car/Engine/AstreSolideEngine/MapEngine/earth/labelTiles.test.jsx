@@ -3,7 +3,8 @@ import test from 'node:test';
 // Importe assert en mode strict, pour les vérifications.
 import assert from 'node:assert/strict';
 // Ce qui est testé.
-import { LABEL_MIN_ZOOM, LabelTileSource, boxInRing, cityTier, labelEntries, planGlobal, planLabelTile, ringPx, spaced, worldPx } from './labelTiles.jsx';
+import { CONTINENTS, LABEL_MIN_ZOOM, LEVELS, LabelTileSource, boxInRing, cityLevel, labelEntries, planGlobal, planLabelTile, ringPx, spaced, worldPx } from './labelTiles.jsx';
+import { localCountryName } from '../../LabelEngine/countryNativeNames.jsx';
 
 // Mesure : 6 pixels par caractère à la taille 10.
 const measure = (t, font) => t.length * 0.6 * font;
@@ -20,28 +21,40 @@ const cities = [
   { name: 'Évreux', lon: 1.15, lat: 49.02, pop: 5e4 },
 ];
 
-test('noms à plat : continents de loin, puis pays, puis villes selon leur taille et le zoom', () => {
+test('noms à plat : niveaux distincts, du continent au lieu-dit, deux niveaux entre chaque catégorie', () => {
+  // Ordre des catégories et niveaux d'apparition : continents 1, pays 3, capitales 5, agglomérations 7, villes 9,
+  // petites villes 11, villages 13, hameaux 15, lieux-dits 17.
+  const order = ['continent', 'country', 'capital', 'metro', 'city', 'town', 'village', 'hamlet', 'locality'];
+  assert.deepEqual(order.map((k) => LEVELS[k].minZoom), [1, 3, 5, 7, 9, 11, 13, 15, 17]);
+  assert.deepEqual(order.map((k) => LEVELS[k].order), order.map((_, i) => i));
+  // Continents seuls aux niveaux 1-2 ; pays jusqu'au niveau 8.
+  assert.equal(LEVELS.continent.maxZoom, 2); assert.equal(LEVELS.country.maxZoom, 8);
+  // Catégories des villes de l'app.
+  assert.deepEqual(cities.map(cityLevel), ['capital', 'metro', 'city', 'town']);
   const e = labelEntries({ countries, cities });
-  // Continents d'abord (niveaux 1 et 2), en capitales espacées.
-  const continents = e.filter((x) => x.kind === 'continent');
-  assert.ok(continents.some((x) => x.text === spaced('Europe')));
-  assert.ok(continents.every((x) => x.minZoom === LABEL_MIN_ZOOM && x.maxZoom === 2));
-  // Pays à partir du niveau 3 ; sans contour, aucun pays (il pourrait déborder).
-  assert.ok(e.filter((x) => x.kind === 'country').every((x) => x.minZoom === 3));
-  assert.equal(labelEntries({ countries: [{ text: 'Sans contour', lon: 0, lat: 0 }] }).filter((x) => x.kind === 'country').length, 0);
-  // Niveaux des villes : métropole, grande ville, ville, petite ville ; apparition de plus en plus près.
-  assert.deepEqual(cities.map(cityTier), [0, 1, 2, 3]);
-  assert.deepEqual(e.filter((x) => x.kind === 'city').map((x) => x.minZoom), [3, 4, 6, 8]);
-  // Priorités : continents, puis pays, puis villes.
-  assert.ok(Math.max(...continents.map((x) => x.prio)) < Math.min(...e.filter((x) => x.kind === 'country').map((x) => x.prio)));
-  assert.ok(Math.max(...e.filter((x) => x.kind === 'country').map((x) => x.prio)) < Math.min(...e.filter((x) => x.kind === 'city').map((x) => x.prio)));
+  // Priorités : toute catégorie avant la suivante.
+  const prio = (k) => e.filter((x) => x.level === k).map((x) => x.prio);
+  assert.ok(Math.max(...prio('continent')) < Math.min(...prio('country')) && Math.max(...prio('country')) < Math.min(...prio('capital')));
+  // Pays sans contour : pas de nom (il pourrait déborder).
+  assert.equal(labelEntries({ countries: [{ text: 'Sans contour', lon: 0, lat: 0 }] }).filter((x) => x.level === 'country').length, 0);
+});
+
+test('noms à plat : continents dans la langue la plus parlée, pays dans leur langue et leur écriture', () => {
+  // Continents : mandarin, arabe, anglais, espagnol, russe.
+  assert.deepEqual(CONTINENTS.map((c) => c.text), ['亚洲', 'أفريقيا', 'North America', 'América del Sur', 'Европа', 'Oceania', 'Antarctica']);
+  // Écritures sans capitales (chinois, arabe) : telles quelles ; latin et cyrillique : capitales espacées.
+  assert.equal(spaced('亚洲'), '亚洲'); assert.equal(spaced('أفريقيا'), 'أفريقيا');
+  assert.equal(spaced('Европа'), 'Е\u2009В\u2009Р\u2009О\u2009П\u2009А');
+  // Pays : nom local (Allemagne → Deutschland, Chine → 中国), nom français à défaut.
+  assert.equal(localCountryName('Allemagne'), 'Deutschland'); assert.equal(localCountryName('Espagne'), 'España');
+  assert.equal(localCountryName('Chine'), '中国'); assert.equal(localCountryName('Inconnu'), 'Inconnu');
 });
 
 test('noms à plat : un pays ne dépasse jamais ses frontières (taille réduite, ou attend un zoom plus proche)', () => {
   const e = labelEntries({ countries });
   for (const z of [3, 4, 5, 6, 7]) {
     const [px, py] = worldPx(3, 48, z);
-    const kept = planGlobal(e, z, [px - 1024, py - 1024, px + 1024, py + 1024], { measure }).filter((x) => x.kind === 'country');
+    const kept = planGlobal(e, z, [px - 1024, py - 1024, px + 1024, py + 1024], { measure }).filter((x) => x.level === 'country');
     // Chaque pays gardé tient entier dans son contour.
     for (const k of kept) assert.ok(boxInRing(k.box, ringPx(k.ring, k.lon, z)), `${k.text} au niveau ${z}`);
     // La France a la place dès le niveau 4 ; la Belgique, petite, plus tard.
@@ -54,7 +67,7 @@ test('noms à plat : aucun chevauchement, même choix pour toutes les tuiles (ja
   const e = labelEntries({ countries, cities });
   // Niveau 2 : seuls les continents.
   const z2 = planGlobal(e, 2, [0, 0, 1024, 1024], { measure });
-  assert.ok(z2.length && z2.every((x) => x.kind === 'continent'));
+  assert.ok(z2.length && z2.every((x) => x.level === 'continent'));
   // Niveau 8 autour de Paris : aucune boîte ne chevauche une autre.
   const [px, py] = worldPx(2.35, 48.86, 8);
   const z8 = planGlobal(e, 8, [px - 512, py - 512, px + 512, py + 512], { measure });
@@ -77,11 +90,11 @@ test('noms à plat : lieux des tuiles entiers dans leur tuile de données, sans 
   // Milieu de cette tuile (longitude, latitude) : la petite ville y est posée, son nom tient entier dans la tuile.
   const n = 2 ** 12, lon = ((coord.x + 0.5) / n) * 360 - 180, lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (coord.y + 0.5)) / n))) * 180) / Math.PI;
   const places = [
-    { name: 'Conflans-Sainte-Honorine', lon, lat, tier: 3, order: 310, place: 'town' },
+    { name: 'Conflans-Sainte-Honorine', lon, lat, tier: 3, order: 310, place: 'town', level: 'town' },
     // Même petite ville au bord de sa tuile : son nom serait coupé, il est refusé.
-    { name: 'Au-bord-de-la-tuile', lon: 2.1, lat: 48.99, tier: 3, order: 320, place: 'town' },
-    { name: 'Rouen', lon: 1.1, lat: 49.44, tier: 2, order: 200, place: 'city' },
-    { name: 'Lieu-dit', lon: 2.1, lat: 48.995, tier: 3, order: 360, place: 'locality' },
+    { name: 'Au-bord-de-la-tuile', lon: 2.1, lat: 48.99, tier: 3, order: 320, place: 'town', level: 'town' },
+    { name: 'Rouen', lon: 1.1, lat: 49.44, tier: 2, order: 200, place: 'city', level: 'city' },
+    { name: 'Lieu-dit', lon: 2.1, lat: 48.995, tier: 3, order: 360, place: 'locality', level: 'locality' },
   ];
   const out = planLabelTile(e, places, coord, { measure }).map((l) => l.text);
   // La petite ville est écrite ; le lieu-dit (niveau 15) pas encore ; Rouen (déjà une ville de l'app) pas en double.
@@ -101,16 +114,16 @@ test('source des noms à plat : version, tuile vide sans nom, texte écrit sinon
   assert.ok(src.ready); assert.ok(src.version > v0);
   // Tuile du milieu du Pacifique au niveau 3 : rien à écrire, canevas vide de 4 pixels.
   assert.equal((await src.loadImage({ z: 3, x: 0, y: 3 })).width, 4);
-  // Tuile de l'Europe au niveau 1 : le continent est écrit.
+  // Tuile de l'Europe au niveau 1 : le continent est écrit (en russe, capitales espacées).
   const [ex, ey] = worldPx(16, 53, 1);
   const c = await src.loadImage({ z: 1, x: Math.floor(ex / 256), y: Math.floor(ey / 256) });
   assert.equal(c.width, 512);
-  assert.ok(calls.some((k) => k[0] === 'fillText' && k[1] === spaced('Europe')));
+  assert.ok(calls.some((k) => k[0] === 'fillText' && k[1] === spaced('Европа')));
   // Tuile de la France au niveau 5 : le pays est écrit.
   const [px, py] = worldPx(2.55, 46.7, 5);
   await src.loadImage({ z: 5, x: Math.floor(px / 256), y: Math.floor(py / 256) });
   assert.ok(calls.some((k) => k[0] === 'fillText' && k[1] === spaced('France')));
   // Pays masqués : nouvelle version, plus de pays.
   const v1 = src.version; src.setVisible({ countries: false }); assert.ok(src.version > v1);
-  assert.ok(src.entries.every((x) => x.kind !== 'country'));
+  assert.ok(src.entries.every((x) => x.level !== 'country'));
 });
