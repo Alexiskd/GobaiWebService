@@ -506,7 +506,7 @@ export const tiledBodyMethods = {
     // Milieu de chaque pays calculé depuis ses frontières : les noms s'y posent.
     this.countryLabels.setCountries(countries);
     // Mêmes milieux pour les noms à plat.
-    this.labelTiles?.setCountries(this.countryLabels.items.map((c) => ({ text: c.text, lon: c.lon, lat: c.lat, rank: c.rank })));
+    this.labelTiles?.setCountries(this.countryLabels.items.map((c) => ({ text: c.text, lon: c.lon, lat: c.lat, rank: c.rank, ring: c.ring })));
     // Applique la visibilité.
     this.applyBorders();
   // Fin de setBorders.

@@ -3,12 +3,16 @@ import test from 'node:test';
 // Importe assert en mode strict, pour les vérifications.
 import assert from 'node:assert/strict';
 // Ce qui est testé.
-import { LABEL_MIN_ZOOM, LabelTileSource, cityTier, labelEntries, planGlobal, planLabelTile, spaced, worldPx } from './labelTiles.jsx';
+import { LABEL_MIN_ZOOM, LabelTileSource, boxInRing, cityTier, labelEntries, planGlobal, planLabelTile, ringPx, spaced, worldPx } from './labelTiles.jsx';
 
 // Mesure : 6 pixels par caractère à la taille 10.
 const measure = (t, font) => t.length * 0.6 * font;
 // Pays et villes d'essai.
-const countries = [{ text: 'France', lon: 2.55, lat: 46.7, rank: 2 }, { text: 'Belgique', lon: 4.6, lat: 50.6, rank: 3 }];
+// Contours simplifiés (rectangles) : la France large, la Belgique petite.
+const countries = [
+  { text: 'France', lon: 2.55, lat: 46.7, rank: 2, ring: [-4.5, 43, 7.5, 43, 7.5, 50.5, -4.5, 50.5, -4.5, 43] },
+  { text: 'Belgique', lon: 4.6, lat: 50.6, rank: 3, ring: [2.6, 49.6, 6.3, 49.6, 6.3, 51.4, 2.6, 51.4, 2.6, 49.6] },
+];
 const cities = [
   { name: 'Paris', lon: 2.35, lat: 48.86, pop: 11e6, capital: true },
   { name: 'Lyon', lon: 4.83, lat: 45.76, pop: 2.3e6 },
@@ -16,22 +20,41 @@ const cities = [
   { name: 'Évreux', lon: 1.15, lat: 49.02, pop: 5e4 },
 ];
 
-test('noms à plat : pays d’abord, villes selon leur taille et le zoom', () => {
+test('noms à plat : continents de loin, puis pays, puis villes selon leur taille et le zoom', () => {
   const e = labelEntries({ countries, cities });
-  // Pays en capitales espacées, visibles dès le niveau 1 (rang 2) ou 2 (rang 3).
-  assert.equal(e[0].text, spaced('France')); assert.equal(e[0].minZoom, LABEL_MIN_ZOOM); assert.equal(e[1].minZoom, 2);
+  // Continents d'abord (niveaux 1 et 2), en capitales espacées.
+  const continents = e.filter((x) => x.kind === 'continent');
+  assert.ok(continents.some((x) => x.text === spaced('Europe')));
+  assert.ok(continents.every((x) => x.minZoom === LABEL_MIN_ZOOM && x.maxZoom === 2));
+  // Pays à partir du niveau 3 ; sans contour, aucun pays (il pourrait déborder).
+  assert.ok(e.filter((x) => x.kind === 'country').every((x) => x.minZoom === 3));
+  assert.equal(labelEntries({ countries: [{ text: 'Sans contour', lon: 0, lat: 0 }] }).filter((x) => x.kind === 'country').length, 0);
   // Niveaux des villes : métropole, grande ville, ville, petite ville ; apparition de plus en plus près.
   assert.deepEqual(cities.map(cityTier), [0, 1, 2, 3]);
   assert.deepEqual(e.filter((x) => x.kind === 'city').map((x) => x.minZoom), [3, 4, 6, 8]);
-  // Priorités : tout pays avant toute ville.
+  // Priorités : continents, puis pays, puis villes.
+  assert.ok(Math.max(...continents.map((x) => x.prio)) < Math.min(...e.filter((x) => x.kind === 'country').map((x) => x.prio)));
   assert.ok(Math.max(...e.filter((x) => x.kind === 'country').map((x) => x.prio)) < Math.min(...e.filter((x) => x.kind === 'city').map((x) => x.prio)));
+});
+
+test('noms à plat : un pays ne dépasse jamais ses frontières (taille réduite, ou attend un zoom plus proche)', () => {
+  const e = labelEntries({ countries });
+  for (const z of [3, 4, 5, 6, 7]) {
+    const [px, py] = worldPx(3, 48, z);
+    const kept = planGlobal(e, z, [px - 1024, py - 1024, px + 1024, py + 1024], { measure }).filter((x) => x.kind === 'country');
+    // Chaque pays gardé tient entier dans son contour.
+    for (const k of kept) assert.ok(boxInRing(k.box, ringPx(k.ring, k.lon, z)), `${k.text} au niveau ${z}`);
+    // La France a la place dès le niveau 4 ; la Belgique, petite, plus tard.
+    if (z >= 4) assert.ok(kept.some((k) => k.text === spaced('France')), `France au niveau ${z}`);
+    if (z === 3) assert.ok(!kept.some((k) => k.text === spaced('Belgique')));
+  }
 });
 
 test('noms à plat : aucun chevauchement, même choix pour toutes les tuiles (jamais coupés)', () => {
   const e = labelEntries({ countries, cities });
-  // Niveau 2 : seuls les pays ; France gagne contre Belgique si elles se chevauchent.
+  // Niveau 2 : seuls les continents.
   const z2 = planGlobal(e, 2, [0, 0, 1024, 1024], { measure });
-  assert.ok(z2.every((x) => x.kind === 'country'));
+  assert.ok(z2.length && z2.every((x) => x.kind === 'continent'));
   // Niveau 8 autour de Paris : aucune boîte ne chevauche une autre.
   const [px, py] = worldPx(2.35, 48.86, 8);
   const z8 = planGlobal(e, 8, [px - 512, py - 512, px + 512, py + 512], { measure });
@@ -78,10 +101,14 @@ test('source des noms à plat : version, tuile vide sans nom, texte écrit sinon
   assert.ok(src.ready); assert.ok(src.version > v0);
   // Tuile du milieu du Pacifique au niveau 3 : rien à écrire, canevas vide de 4 pixels.
   assert.equal((await src.loadImage({ z: 3, x: 0, y: 3 })).width, 4);
-  // Tuile de la France au niveau 2 : le nom du pays est écrit.
-  const [px, py] = worldPx(2.55, 46.7, 2);
-  const c = await src.loadImage({ z: 2, x: Math.floor(px / 256), y: Math.floor(py / 256) });
+  // Tuile de l'Europe au niveau 1 : le continent est écrit.
+  const [ex, ey] = worldPx(16, 53, 1);
+  const c = await src.loadImage({ z: 1, x: Math.floor(ex / 256), y: Math.floor(ey / 256) });
   assert.equal(c.width, 512);
+  assert.ok(calls.some((k) => k[0] === 'fillText' && k[1] === spaced('Europe')));
+  // Tuile de la France au niveau 5 : le pays est écrit.
+  const [px, py] = worldPx(2.55, 46.7, 5);
+  await src.loadImage({ z: 5, x: Math.floor(px / 256), y: Math.floor(py / 256) });
   assert.ok(calls.some((k) => k[0] === 'fillText' && k[1] === spaced('France')));
   // Pays masqués : nouvelle version, plus de pays.
   const v1 = src.version; src.setVisible({ countries: false }); assert.ok(src.version > v1);

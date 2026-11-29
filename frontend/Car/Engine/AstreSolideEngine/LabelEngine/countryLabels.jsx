@@ -338,6 +338,8 @@ export class CountryLabels {
       c.lat = part.lat;
       // Distance à la frontière.
       c.r = part.r;
+      // Contour du morceau (les noms à plat restent dedans).
+      c.ring = part.ring;
       // Repose le nom.
       this.place(c);
     // Fin de la boucle.
