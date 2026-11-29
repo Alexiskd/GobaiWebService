@@ -29,11 +29,11 @@ const REACH = 3;
 const FONT = '"Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /**
- * Style par type de nom : taille (pixels d'une tuile de 256), graisse, couleur. Pays en capitales espacées, plus
- * grands en zoomant. Villes : quatre niveaux, comme les étiquettes de l'app (0 métropole … 3 petite ville).
+ * Style par type de nom : taille (pixels d'une tuile de 256, avant l'échelle d'affichage), graisse, couleur. Pays en
+ * capitales espacées, taille fixe à l'écran. Villes : quatre niveaux, comme les étiquettes de l'app (0 métropole … 3 petite ville).
  */
 export const LABEL_STYLE = {
-  country: { size: (z) => Math.min(16, 9.5 + 1.1 * z), weight: 600, color: 'rgba(255,255,255,0.78)' },
+  country: { size: () => 13, weight: 600, color: 'rgba(255,255,255,0.78)' },
   city: [
     { size: 13, weight: 700, color: '#ffffff' },
     { size: 12, weight: 600, color: '#ffffff' },
@@ -42,6 +42,11 @@ export const LABEL_STYLE = {
   ],
   halo: 'rgba(0,0,0,0.6)',
 };
+/**
+ * Correction de taille mesurée sur téléphone : CesiumJS agrandit un pixel de tuile d'environ 1,45 fois plus que
+ * l'estimation des rues (roadDisplayScale) ; sans elle, un nom de 13 pixels s'affichait à près de 30 pixels.
+ */
+export const LABEL_SCALE = 0.69;
 /** Niveau d'apparition des villes de l'app selon leur niveau (métropole dès 3, petite ville dès 8). */
 const CITY_MIN_ZOOM = [3, 4, 6, 8];
 
@@ -241,7 +246,7 @@ export class LabelTileSource {
   /** Canevas de la tuile, ou un canevas vide de 4 pixels (rien à écrire). */
   async loadImage(coord) {
     const places = await this.placesFor(coord);
-    const labels = planLabelTile(this.entries, places, coord, { measure: (t, f, w) => this.measure(t, f, w), scale: this.displayScale });
+    const labels = planLabelTile(this.entries, places, coord, { measure: (t, f, w) => this.measure(t, f, w), scale: this.displayScale * LABEL_SCALE });
     if (!labels.length) return (this.blank ??= this.makeCanvas(4));
     const size = this.sizeFor(coord.z), s = size / 256, canvas = this.makeCanvas(size), ctx = canvas.getContext('2d');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = LABEL_STYLE.halo;
