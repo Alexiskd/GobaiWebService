@@ -52,6 +52,20 @@ export const cesiumResolutionScale = (dpr, deviceRatio) => {
 // Fin de cesiumResolutionScale.
 };
 
+/**
+ * Échelle de rendu à l'arrêt : au moins 2 pixels rendus par pixel CSS (net sur un écran Retina de téléphone, où la
+ * densité de l'app descend à 1,5 voire 1). Le globe ne redessine qu'au changement de vue : l'image nette à l'arrêt
+ * ne coûte rien en continu ; pendant le geste, l'échelle de l'app (cesiumResolutionScale) est gardée. Fonction pure.
+ */
+// Déclare et exporte restResolutionScale : la densité de l'app et celle de l'écran.
+export const restResolutionScale = (dpr, deviceRatio) => {
+  // Densité de l'écran (1 si illisible).
+  const dev = Number.isFinite(deviceRatio) && deviceRatio > 0 ? deviceRatio : 1;
+  // La plus fine des deux : celle de l'app, ou 2 pixels par pixel CSS (sans dépasser l'écran).
+  return Math.max(cesiumResolutionScale(dpr, dev), Math.round(Math.min(1, 2 / dev) * 100) / 100);
+// Fin de restResolutionScale.
+};
+
 // Déclare et exporte bodyEllipsoid : la bibliothèque et l'astre { id, radiusKm }.
 export function bodyEllipsoid(Cesium, { id, radiusKm }) {
   // La Terre : WGS84 ; un autre astre : sphère de son rayon, en mètres.
@@ -138,6 +152,8 @@ export async function createSolidViewer(container, body) {
   // Horloge du globe : l'heure de l'app, réglée à chaque image ; elle n'avance pas d'elle-même.
   viewer.clock.currentTime = Cesium.JulianDate.now(); viewer.clock.shouldAnimate = false;
   // Renvoie le globe, la bibliothèque et l'ellipsoïde.
+  // Anticrénelage FXAA : routes, littoraux et bords des tuiles sans marches d'escalier (coût minime, rendu à la demande).
+  if (viewer.scene.postProcessStages?.fxaa) viewer.scene.postProcessStages.fxaa.enabled = true;
   return { viewer, Cesium, ellipsoid };
 // Fin de createSolidViewer.
 }
