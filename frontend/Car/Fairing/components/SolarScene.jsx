@@ -29,6 +29,8 @@ import { NavballPilote } from './hud/NavballPilote/index.js';
 import { LidarFrame } from './hud/LidarFrame.jsx';
 // Importe le bandeau du haut.
 import { HudTop } from './hud/HudTop.jsx';
+// Trajet de la barre d'itinéraire tracé sur la carte : la caméra se cadre dessus quand il est demandé.
+import { routeFrame, subscribeRoute } from '@/engines/metro/route.store.js';
 // Importe la fenêtre des paramètres.
 import { Parametres } from './menus/Parametres/Parametres.jsx';
 // Importe la bande de navigation entre les astres.
@@ -378,6 +380,11 @@ export function SolarScene({ data, onSettled, covered = false }) {
   const { cityInfo, bordersInfo, worldCities } = useMapFeeds({ engine, push });
   // Commandes envoyées au moteur.
   const actions = useSceneActions({ engineRef, setAuto: camera.setAuto });
+  // Itinéraire calculé : la caméra va sur la Terre et cadre tout le trajet tracé.
+  useEffect(() => subscribeRoute((route, { focus }) => {
+    const frame = focus && routeFrame(route);
+    if (frame) actions.pickPlace({ name: 'Itinéraire', lat: frame.lat, lon: frame.lon, altitudeM: frame.altitudeM, fly: true });
+  }), [actions.pickPlace]);
   // Ma position : suivie en direct (point bleu) et zoom d'arrivée, depuis l'icône ⌖ de la navball ou les paramètres.
   // « Ma position » : suivi et zoom d'arrivée.
   const myPosition = useMyPosition({ showPosition: actions.showPosition, goPlace: actions.pickPlace, push });

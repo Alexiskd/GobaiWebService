@@ -4,12 +4,14 @@
 import { useEffect, useRef, useState } from 'react';
 // Importe les composants du kit d'interface (Tailwind CSS et Base UI).
 import { Alert, Button, CircularProgress, IconButton, Tooltip } from '@/Fairing/kit';
-import { fetchMetroNetwork, fetchMetroPassages, fetchMoonSites, fetchRoad } from '@/Computing/api';
+import { fetchMetroNetwork, fetchMetroPassages, fetchMoonSites, fetchRoad, prefetchMetroNetwork } from '@/Computing/api';
 // Façon de se déplacer (à pied et en transports, vélo ou trottinette, voiture ou moto) et trajet le plus court.
 import { VEHICLES, planDeplacement } from '@/engines/metro/deplacement.js';
 import { distKm } from '@/engines/metro/metro.routing.js';
 import { lineLabel } from '@/engines/metro/metro.motion.js';
 import { calcPassages, mergePassages, preparePatterns } from '@/engines/metro/metro.live.js';
+// Trajet tracé sur la carte (globe de la Terre).
+import { setRoute } from '@/engines/metro/route.store.js';
 import { formatDuration, formatKm, isPoint, pointLabel } from '@/Engine/shared/lib/app/trajet';
 import { SwapVertIcon } from '../../ui/icons.jsx';
 import { BilletsView } from './BilletsView.jsx';
@@ -77,6 +79,8 @@ export function TrajetContent({ open, autoFocus = false }) {
   const [showMap, setShowMap] = useState(false);
   const ctrlRef = useRef(null);
 
+  // Réseau des transports lu dès l'ouverture, pendant la saisie du départ et de l'arrivée.
+  useEffect(() => { if (open && vehicle === 'aucun') prefetchMetroNetwork(); }, [open, vehicle]);
   // Sites Apollo : lus à l'ouverture.
   useEffect(() => {
     if (!open || moonSites.length) return undefined;
@@ -102,6 +106,8 @@ export function TrajetContent({ open, autoFocus = false }) {
       const data = await planDeplacement(how, va, vb, { network: net, road: (profile) => fetchRoad(profile, va, vb, ctrl.signal), ms: Date.now() });
       if (ctrl.signal.aborted) return;
       setItin({ status: 'done', data });
+      // Tracé sur la carte, caméra cadrée sur le trajet.
+      setRoute(data, { focus: true });
       const board = data.segments.find((sg) => sg.mode === 'metro');
       if (net && board?.boardStation) {
         const sameLine = (it) => String(it.line).toLowerCase() === String(board.line).toLowerCase();
@@ -118,6 +124,7 @@ export function TrajetContent({ open, autoFocus = false }) {
   // Recalcul automatique à chaque départ, arrivée ou façon de se déplacer (deux lieux de la Terre).
   const sig = onEarth ? `${a.lat},${a.lon}|${b.lat},${b.lon}|${vehicle}` : '';
   useEffect(() => {
+    if (!sig) setRoute(null);
     if (!open || !sig) { ctrlRef.current?.abort(); setItin({ status: 'idle', data: null }); setPassages(null); return undefined; }
     const timer = setTimeout(() => plan(a, b, vehicle), RECALC_DELAY_MS);
     return () => clearTimeout(timer);
@@ -211,9 +218,13 @@ export function TrajetContent({ open, autoFocus = false }) {
               </div>
             )}
 
-            <Button variant="outlined" size="small" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap} className="self-start min-h-9 normal-case">
-              {showMap ? 'Masquer le trajet animé' : 'Voir le trajet animé'}
-            </Button>
+            <div className="flex flex-row gap-2 flex-wrap">
+              <Button variant="contained" size="small" onClick={() => setRoute(data, { focus: true })} className="min-h-9 normal-case">📍 Voir sur la carte</Button>
+              <Button variant="outlined" size="small" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap} className="min-h-9 normal-case">
+                {showMap ? 'Masquer le trajet animé' : 'Trajet animé'}
+              </Button>
+              <Button variant="text" size="small" onClick={() => { setA(null); setB(null); setRoute(null); }} className="min-h-9 normal-case">Effacer</Button>
+            </div>
             {showMap && <ItineraireView itinerary={{ ...data, summary: null }} />}
           </div>
         )}

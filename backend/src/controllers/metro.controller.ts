@@ -1,5 +1,6 @@
 // Routes du métro de Paris : réseau (lignes, tunnels, stations) et prochains passages en temps réel.
-import { BadRequestException, Controller, Get, Header, Param, Query, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Header, Param, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { ROAD_PROFILES, RoadProfile, parseLatLon } from '../services/locations/metro/road';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MetroService } from '../services/locations/metro/metro.service';
@@ -23,15 +24,26 @@ export class MetroController {
   }
 
   // Route GET /api/v1/metro/reseau : le réseau complet (gardé 24 h sur le serveur).
+  // Envoyé compressé (Brotli ou gzip, préparé une fois), avec une empreinte : une visite suivante reçoit « 304 ».
   @Get('reseau')
-  @Header('Cache-Control', 'public, max-age=3600')
-  @ApiOperation({ summary: 'Réseau du métro : lignes, missions (tracé 3D avec tunnels et viaducs, arrêts dans l’ordre), stations' })
-  async reseau() {
+  @ApiOperation({ summary: 'Réseau du métro, du RER et du Transilien : lignes, missions (tracé 3D avec tunnels et viaducs, arrêts dans l’ordre), stations' })
+  async reseau(@Req() req: Request, @Res() res: Response): Promise<void> {
+    let p: Awaited<ReturnType<MetroService['payload']>>;
     try {
-      return await this.metro.network();
+      p = await this.metro.payload();
     } catch {
       throw new ServiceUnavailableException('Réseau du métro momentanément indisponible');
     }
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.setHeader('ETag', p.etag);
+    res.setHeader('Vary', 'Accept-Encoding');
+    if (req.headers['if-none-match'] === p.etag) { res.status(304).end(); return; }
+    const accept = String(req.headers['accept-encoding'] ?? '');
+    const [body, encoding] = /\bbr\b/.test(accept) ? [p.br, 'br'] : /\bgzip\b/.test(accept) ? [p.gzip, 'gzip'] : [p.raw, null];
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    if (encoding) res.setHeader('Content-Encoding', encoding);
+    res.setHeader('Content-Length', String(body.length));
+    res.end(body);
   }
 
   // Route GET /api/v1/metro/passages/:station : prochains passages en direct d'une station (identifiant du réseau ou IDFM).

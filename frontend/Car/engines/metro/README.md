@@ -72,3 +72,12 @@ Les rames passent donc à la station aux heures annoncées. Le recalage dure 15 
 réelle (pas en simulation accélérée).
 
 Tests : `node --test metro.test.js`.
+
+**Tracé sur la carte** (`route.store.js`, `route.layer.js`) : le trajet calculé dans la barre d'itinéraire est tracé
+sur le globe de la Terre, une ligne par étape à la couleur de son moyen (ligne de transport, marche en pointillés,
+vélo, voiture), visible à travers le sol, avec les repères Départ et Arrivée ; la caméra se cadre sur tout le trajet.
+
+**Chargement rapide du réseau** : le serveur lit le réseau au démarrage (le premier visiteur n'attend pas Overpass),
+rend l'ancien réseau pendant qu'il lit le nouveau, et l'envoie allégé (sans les kilomètres des tracés, recalculés par
+l'app) et compressé une fois (Brotli ou gzip) avec une empreinte (ETag). L'app le garde 24 h dans le navigateur
+(Cache API), le demande dès l'ouverture de la barre d'itinéraire, et construit le graphe des trajets une seule fois.

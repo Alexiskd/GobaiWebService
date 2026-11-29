@@ -5,6 +5,7 @@ import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, lineLabel, lineMode,
 import { cameraOverMetro } from './metro.layer.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
 import { VEHICLES, planDeplacement } from './deplacement.js';
+import { getRoute, routeFrame, segmentPoints, setRoute, subscribeRoute } from './route.store.js';
 import { boardText, calcPassages, liveOffsets, mergePassages, sameTerminus, stationKey } from './metro.live.js';
 
 const P = PROFILES.standard;
@@ -199,4 +200,22 @@ test('façons de se déplacer : trajet le plus court, à pied sans gare proche, 
   const est = await planDeplacement('rapide', a, b, { road: () => Promise.reject(new Error('hors ligne')) });
   assert.ok(est.segments[0].estimated && est.segments[0].minutes >= 1);
   assert.deepEqual(VEHICLES.map((v) => v.id), ['aucun', 'leger', 'rapide']);
+});
+
+test('tracé sur la carte : magasin du trajet et cadrage de la caméra', () => {
+  const seen = [];
+  const off = subscribeRoute((r, o) => seen.push([r, o.focus]));
+  const it = { segments: [{ mode: 'marche', from: { lat: 48.85, lon: 2.35 }, to: { lat: 48.86, lon: 2.36 }, waypoints: [{ lat: 48.855, lon: 2.352 }] }] };
+  setRoute(it, { focus: true });
+  assert.equal(getRoute(), it);
+  assert.deepEqual(seen.at(-1), [it, true]);
+  assert.equal(segmentPoints(it.segments[0]).length, 3);
+  const f = routeFrame(it);
+  assert.ok(Math.abs(f.lat - 48.855) < 1e-9 && f.altitudeM >= 1500 && f.altitudeM < 10_000);
+  setRoute({ segments: [] });
+  assert.equal(getRoute(), null);
+  off();
+  setRoute(it);
+  assert.equal(seen.length, 2);
+  setRoute(null);
 });

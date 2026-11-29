@@ -32,6 +32,7 @@ import { createBodyTerrainProvider, createTerrainProvider } from './astre-solide
 import { GlobeOverlays } from './astre-solide.overlays.js';
 // Calque 3D du métro de Paris (tunnels, stations, rames qui roulent) : Terre seulement.
 import { MetroLayer } from '../metro/metro.layer.js';
+import { RouteLayer } from '../metro/route.layer.js';
 // Importe les profils de tuiles par astre (fond des océans en relief).
 import { roadDisplayScale, tileProfile } from './astre-solide.tiles.js';
 import { centeredCameraLonLat, cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
@@ -146,6 +147,8 @@ export class AstreSolideGlobe {
       this.overlays = new GlobeOverlays({ Cesium: this.Cesium, viewer: this.viewer, engine: this.engine, body, ellipsoid: this.ellipsoid });
       // Métro de Paris : allumé tout seul au-dessus de Paris (réseau demandé au serveur à la première approche).
       this.metro = body.id === 'earth' ? new MetroLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid, load: () => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroNetwork()), passages: (key) => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroPassages(key)) }) : null;
+      // Tracé de l'itinéraire de la barre d'itinéraire (Terre seulement).
+      this.route = body.id === 'earth' ? new RouteLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid }) : null;
       // À chaque mouvement : verrou du nord, HUD, et retour à la scène three.js si la caméra s'éloigne.
       this.viewer.camera.changed.addEventListener(() => this.onCameraChange());
       // Sensibilité du changement de caméra : 1 % (assez pour suivre le zoom).
@@ -180,7 +183,7 @@ export class AstreSolideGlobe {
   // destroyViewer : détruit le globe de l'astre en cours (début).
   destroyViewer() {
     // Paramètres de l'astre libérés avant le globe.
-    this.overlays?.destroy(); this.overlays = null; this.metro?.destroy(); this.metro = null; this.everLoaded = false;
+    this.overlays?.destroy(); this.overlays = null; this.metro?.destroy(); this.metro = null; this.route?.destroy(); this.route = null; this.everLoaded = false;
     // Globe détruit, s'il existe.
     if (this.viewer && !this.viewer.isDestroyed()) this.viewer.destroy();
     // Conteneur retiré.

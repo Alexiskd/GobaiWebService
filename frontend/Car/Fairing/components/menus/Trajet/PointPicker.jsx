@@ -41,7 +41,8 @@ export function PointPicker({ label, value, onChange, moonSites, dense = false, 
   // La position vient de l'extérieur (inversion A ↔ B) : l'astre affiché la suit, le lieu choisi aussi.
   useEffect(() => { if (value?.body) setBody(value.body); }, [value?.body]);
   useEffect(() => {
-    if (!value || value.body !== 'earth') { setPicked(null); return; }
+    if (!value) { setPicked(null); setInput(''); return; }
+    if (value.body !== 'earth') { setPicked(null); return; }
     setPicked((p) => (p && p.lat === value.lat && p.lon === value.lon ? p : { name: value.name ?? '', lat: value.lat, lon: value.lon }));
   }, [value]);
 

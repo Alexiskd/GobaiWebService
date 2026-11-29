@@ -66,7 +66,15 @@ class Heap {
  * Plus court trajet en temps de `a` à `b` ({ lat, lon, name? }) à l'instant `ms` (fréquences de cet instant).
  * Renvoie un itinéraire au format ItineraireEngine, ou null si aucun des deux lieux n'est près du métro.
  */
-export function routeMetro(network, a, b, ms = Date.now(), graph = buildGraph(network)) {
+/** Graphe d'un réseau, construit une seule fois (des milliers d'arcs avec le RER et le Transilien). */
+const GRAPHS = new WeakMap();
+export function graphOf(network) {
+  let g = GRAPHS.get(network);
+  if (!g) { g = buildGraph(network); GRAPHS.set(network, g); }
+  return g;
+}
+
+export function routeMetro(network, a, b, ms = Date.now(), graph = graphOf(network)) {
   const stations = network.stations;
   const starts = stations.map((s) => ({ s, km: distKm(a, s) })).filter((x) => x.km <= MAX_WALK_KM);
   const ends = new Map(stations.map((s) => [norm(s.name), distKm(s, b)]).filter(([, km]) => km <= MAX_WALK_KM));

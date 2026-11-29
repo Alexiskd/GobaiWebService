@@ -3,7 +3,9 @@
  * prochains passages en direct par l'API RATP communautaire, sans clé (métro et RER). Aucune clé d'API nulle part : sans
  * réponse en direct, l'app calcule elle-même les horaires de passage (metro.live.js).
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,8 +26,10 @@ const RATP = 'https://api-ratp.pierre-grimaud.fr/v4';
 const PASSAGES_TTL_MS = 30_000;
 
 @Injectable()
-export class MetroService {
+export class MetroService implements OnModuleInit {
   private cache: { at: number; data: MetroNetwork } | null = null;
+  /** Réseau prêt à envoyer : JSON allégé, compressé une fois (gzip et Brotli), avec son empreinte (ETag). */
+  private payloadCache: { data: MetroNetwork; etag: string; raw: Buffer; gzip: Buffer; br: Buffer } | null = null;
   private loading: Promise<MetroNetwork> | null = null;
   /** Trajets par la route récents (10 minutes), par profil et points arrondis. */
   private roadCache = new Map<string, { at: number; data: { km: number; minutes: number; path: [number, number][] } | null }>();
@@ -34,11 +38,46 @@ export class MetroService {
   /** Passages récents par station. */
   private passagesCache = new Map<string, { at: number; data: { source: string; items: Passage[] } | null }>();
 
-  /** Réseau du métro : en mémoire, sinon sur le disque, sinon lu dans Overpass. */
+  /**
+   * Préchargement au démarrage du serveur (quelques secondes après) : le premier visiteur n'attend pas Overpass
+   * (jusqu'à une ou deux minutes pour le métro, le RER et le Transilien). Pas pendant les tests.
+   */
+  onModuleInit(): void {
+    if (process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID) return;
+    const timer = setTimeout(() => { this.payload().catch(() => {}); }, 5_000);
+    timer.unref?.();
+  }
+
+  /**
+   * Réseau du métro, du RER et du Transilien : en mémoire, sinon sur le disque, sinon lu dans Overpass. Périmé
+   * (plus de 24 h) : l'ancien est rendu tout de suite et le nouveau est lu en arrière-plan.
+   */
   async network(): Promise<MetroNetwork> {
     if (this.cache && Date.now() - this.cache.at < TTL_MS) return this.cache.data;
     this.loading ??= this.load().finally(() => { this.loading = null; });
+    if (this.cache) { this.loading.catch(() => {}); return this.cache.data; }
     return this.loading;
+  }
+
+  /**
+   * Réseau prêt à envoyer : sans les kilomètres des tracés (recalculés par l'app), coordonnées arrondies au mètre,
+   * compressé une fois en gzip et en Brotli. Recalculé seulement quand le réseau change.
+   */
+  async payload(): Promise<{ etag: string; raw: Buffer; gzip: Buffer; br: Buffer }> {
+    const data = await this.network();
+    if (this.payloadCache?.data === data) return this.payloadCache;
+    const r5 = (x: number) => Math.round(x * 1e5) / 1e5;
+    const json = JSON.stringify(data, (key, value) => {
+      if (key === 'pathKm') return undefined;
+      if (key === 'path' && Array.isArray(value)) return value.map((p: number[]) => [r5(p[0]), r5(p[1]), p[2]]);
+      return value;
+    });
+    const raw = Buffer.from(json);
+    const gzip = gzipSync(raw, { level: 7 });
+    const br = brotliCompressSync(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 8, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length } });
+    const etag = `"m-${createHash('sha1').update(raw).digest('base64url').slice(0, 20)}"`;
+    this.payloadCache = { data, etag, raw, gzip, br };
+    return this.payloadCache;
   }
 
   private async load(): Promise<MetroNetwork> {
