@@ -43,7 +43,12 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
     // Crée le moteur de rendu WebGL, avec lissage et fond transparent.
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     // Densité de pixels : celle de l'écran, plafonnée à 2.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Téléphone (pointeur imprécis, sans souris) : densité 1,5 et 30 images par seconde ; ordinateur : 2 et ≈ 60.
+    // Sans plafond, ce second rendu 3D tournait au rythme de l'écran (120 Hz) en plus de la scène principale.
+    const handheld = Boolean(window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches);
+    // Durée d'une image du plateau.
+    const PLATEAU_FRAME_MS = handheld ? 1000 / 30 : 1000 / 64;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, handheld ? 1.5 : 2));
     // Couleurs de sortie en sRGB.
     renderer.outputEncoding = THREE.sRGBEncoding;
     // Ajoute le canvas au conteneur.
@@ -215,9 +220,13 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
 
     // ---------- Boucle ----------
     // Identifiant de l'image d'animation et instant de l'image précédente.
-    let raf, prev = performance.now();
+    let raf, prev = performance.now(), due = 0;
     // Déclare frame, appelée à chaque image.
     const frame = (now) => {
+      // Avant l'échéance : rappel sauté (rien n'est calculé ni dessiné), sauf échéance aberrante.
+      if (now + 1 < due && due - now < 4 * PLATEAU_FRAME_MS) { raf = requestAnimationFrame(frame); return; }
+      // Prochaine échéance : une image plus tard, jamais dans le passé.
+      due = Math.max(due + PLATEAU_FRAME_MS, now);
       // Temps écoulé, plafonné à 0,05 s ; mémorise l'instant.
       const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
       // Hors glisser.

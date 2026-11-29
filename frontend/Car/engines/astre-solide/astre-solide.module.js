@@ -341,7 +341,9 @@ export class AstreSolideGlobe {
     // Bibliothèque et caméra du globe.
     const { Cesium } = this, cam = this.viewer.camera;
     // Même position, même regard, même haut que la caméra three.js.
-    cam.setView({ destination: new Cesium.Cartesian3(v.position.x, v.position.y, v.position.z), orientation: { direction: new Cesium.Cartesian3(v.direction.x, v.direction.y, v.direction.z), up: new Cesium.Cartesian3(v.up.x, v.up.y, v.up.z) } });
+    // Vecteurs réutilisés d'une image à l'autre (aucune allocation par image, moins de pauses du ramasse-miettes).
+    const k = this.viewScratch || (this.viewScratch = { pos: new Cesium.Cartesian3(), dir: new Cesium.Cartesian3(), up: new Cesium.Cartesian3() });
+    cam.setView({ destination: Cesium.Cartesian3.fromElements(v.position.x, v.position.y, v.position.z, k.pos), orientation: { direction: Cesium.Cartesian3.fromElements(v.direction.x, v.direction.y, v.direction.z, k.dir), up: Cesium.Cartesian3.fromElements(v.up.x, v.up.y, v.up.z, k.up) } });
     // Même ouverture et mêmes proportions ; plans qui encadrent l'astre.
     cam.frustum.fov = v.fov; cam.frustum.aspectRatio = v.aspect; cam.frustum.near = v.near; cam.frustum.far = v.far;
     // Soleil de la scène three.js.
