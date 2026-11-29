@@ -32,22 +32,27 @@ const FONT = '"Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-
 /**
  * Niveaux des noms, du plus loin au plus près ; chaque catégorie a son niveau de tuile d'apparition (minZoom), deux
  * niveaux après la précédente, et reste ensuite (sauf continents, puis pays, qui s'effacent en zoomant) :
- *   continents 1-2 · pays 3-8 · capitales 5 · grandes agglomérations (≥ 1 million) 7 · villes (≥ 100 000) 9 ·
- *   petites villes 11 · villages 13 · hameaux et quartiers 15 · lieux-dits 17.
+ *   continents 1-2 · pays 3-8 · capitales et grandes agglomérations (≥ 1 million) 5 · villes (≥ 100 000) 7 ·
+ *   petites villes 9 · villages 11 · hameaux et quartiers 13 · lieux-dits 15.
+ * Chaque nom est écrit traduit en français ; au-dessus, en tout petit, son nom local (langue et écriture de la région).
  * Style : taille (pixels d'une tuile de 256, avant l'échelle d'affichage), graisse, couleur ; order : priorité de pose.
  */
 export const LEVELS = {
   continent: { order: 0, minZoom: 1, maxZoom: 2, size: 15, weight: 600, color: 'rgba(255,255,255,0.62)' },
   // Pays : taille la plus grande qui tient dans ses frontières, de 13 à 7.
   country: { order: 1, minZoom: 3, maxZoom: 8, size: 13, min: 7, weight: 600, color: 'rgba(255,255,255,0.78)' },
+  // Capitales et grandes agglomérations (≥ 1 million) : même niveau, même taille.
   capital: { order: 2, minZoom: 5, size: 13, weight: 700, color: '#ffffff' },
-  metro: { order: 3, minZoom: 7, size: 12, weight: 600, color: '#ffffff' },
-  city: { order: 4, minZoom: 9, size: 11, weight: 600, color: 'rgba(242,245,250,0.96)' },
-  town: { order: 5, minZoom: 11, size: 10, weight: 500, color: 'rgba(230,235,243,0.94)' },
-  village: { order: 6, minZoom: 13, size: 9.5, weight: 500, color: 'rgba(220,226,236,0.9)' },
-  hamlet: { order: 7, minZoom: 15, size: 9, weight: 500, color: 'rgba(210,218,230,0.86)' },
-  locality: { order: 8, minZoom: 17, size: 8.5, weight: 500, color: 'rgba(200,210,224,0.82)' },
+  metro: { order: 2, minZoom: 5, size: 13, weight: 700, color: '#ffffff' },
+  city: { order: 3, minZoom: 7, size: 11, weight: 600, color: 'rgba(242,245,250,0.96)' },
+  town: { order: 4, minZoom: 9, size: 10, weight: 500, color: 'rgba(230,235,243,0.94)' },
+  village: { order: 5, minZoom: 11, size: 9.5, weight: 500, color: 'rgba(220,226,236,0.9)' },
+  hamlet: { order: 6, minZoom: 13, size: 9, weight: 500, color: 'rgba(210,218,230,0.86)' },
+  locality: { order: 7, minZoom: 15, size: 8.5, weight: 500, color: 'rgba(200,210,224,0.82)' },
 };
+/** Nom local écrit en petit au-dessus du nom traduit : taille relative et couleur. */
+export const NATIVE_RATIO = 0.62;
+const NATIVE_COLOR = 'rgba(255,255,255,0.7)';
 /** Halo sombre de tous les noms. */
 export const LABEL_HALO = 'rgba(0,0,0,0.6)';
 /**
@@ -60,12 +65,12 @@ export const LABEL_SCALE = 0.69;
  * Continents, écrits seuls quand la Terre est vue de loin (niveaux 1 et 2) ; les pays prennent le relais au niveau 3.
  */
 export const CONTINENTS = [
-  // Nom dans la langue la plus parlée de chaque continent (langue maternelle) : mandarin, arabe, anglais, espagnol,
-  // russe ; Antarctique sans population : anglais (langue du traité).
-  { text: '亚洲', lon: 92, lat: 47, lang: 'zh' }, { text: 'أفريقيا', lon: 19, lat: 6, lang: 'ar' },
-  { text: 'North America', lon: -100, lat: 47, lang: 'en' }, { text: 'América del Sur', lon: -59, lat: -14, lang: 'es' },
-  { text: 'Европа', lon: 16, lat: 53, lang: 'ru' }, { text: 'Oceania', lon: 134, lat: -25, lang: 'en' },
-  { text: 'Antarctica', lon: 30, lat: -78, lang: 'en' },
+  // Nom français, et au-dessus le nom dans la langue la plus parlée du continent (langue maternelle) : mandarin,
+  // arabe, anglais, espagnol, russe ; Antarctique sans population : anglais (langue du traité).
+  { text: 'Asie', native: '亚洲', lon: 92, lat: 47 }, { text: 'Afrique', native: 'أفريقيا', lon: 19, lat: 6 },
+  { text: 'Amérique du Nord', native: 'North America', lon: -100, lat: 47 }, { text: 'Amérique du Sud', native: 'América del Sur', lon: -59, lat: -14 },
+  { text: 'Europe', native: 'Европа', lon: 16, lat: 53 }, { text: 'Océanie', native: 'Oceania', lon: 134, lat: -25 },
+  { text: 'Antarctique', native: 'Antarctica', lon: 30, lat: -78 },
 ];
 
 /** Position Web Mercator au niveau z, en pixels d'une tuile de 256 (x vers l'est, y vers le sud). */
@@ -95,19 +100,22 @@ export const cityLevel = (c) => {
  * population). Chaque nom : texte, position, catégorie (level), priorité (petite = posée d'abord : catégorie, puis
  * importance) et niveaux d'apparition de sa catégorie.
  */
+/** Nom local à écrire au-dessus : seulement s'il diffère du nom traduit (accents et majuscules ignorés). */
+const fold = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+export const nativeLine = (main, local) => (local && fold(local) !== fold(main) ? String(local).trim() : null);
 const entry = (level, fields, i) => ({ ...fields, level, kind: level, prio: LEVELS[level].order * 1e6 + i, minZoom: LEVELS[level].minZoom, maxZoom: LEVELS[level].maxZoom ?? LABEL_MAX_ZOOM });
 export function labelEntries({ countries = [], cities = [] } = {}) {
   const out = [];
-  CONTINENTS.forEach((c, i) => out.push(entry('continent', { text: spaced(c.text), lon: c.lon, lat: c.lat }, i)));
+  CONTINENTS.forEach((c, i) => out.push(entry('continent', { text: spaced(c.text), native: nativeLine(c.text, c.native), lon: c.lon, lat: c.lat }, i)));
   countries.forEach((c, i) => {
     // Sans contour (frontières pas encore reçues) : pas de nom, il pourrait déborder.
     if (!Number.isFinite(c?.lon) || !Number.isFinite(c?.lat) || !c.text || !Array.isArray(c.ring) || c.ring.length < 6) return;
-    out.push(entry('country', { text: spaced(c.text), lon: c.lon, lat: c.lat, ring: c.ring }, i));
+    out.push(entry('country', { text: spaced(c.text), native: nativeLine(c.text, c.native), lon: c.lon, lat: c.lat, ring: c.ring }, i));
   });
   cities.forEach((c, i) => {
     const text = c?.nameFr || c?.name;
     if (!Number.isFinite(c?.lon) || !Number.isFinite(c?.lat) || !text) return;
-    out.push(entry(cityLevel(c), { text, lon: c.lon, lat: c.lat }, i));
+    out.push(entry(cityLevel(c), { text, native: nativeLine(text, c.native || c.name), lon: c.lon, lat: c.lat }, i));
   });
   return out;
 }
@@ -117,8 +125,10 @@ export const styleOf = (e) => LEVELS[e.level] ?? LEVELS.town;
 
 /** Boîte d'un nom en pixels du niveau (centrée sur sa position), à une taille de police donnée. */
 function boxAt(e, px, py, font, weight, measure, scale) {
-  const hw = measure(e.text, font, weight) / 2 + 2 * scale, hh = font * 0.62;
-  return [px - hw, py - hh, px + hw, py + hh];
+  // Nom traduit, et nom local en petit au-dessus (sa hauteur s'ajoute en haut de la boîte).
+  const nf = font * NATIVE_RATIO, nw = e.native ? measure(e.native, nf, 500) : 0;
+  const hw = Math.max(measure(e.text, font, weight), nw) / 2 + 2 * scale, hh = font * 0.62, top = e.native ? nf * 1.2 : 0;
+  return [px - hw, py - hh - top, px + hw, py + hh];
 }
 
 /** Contour d'un pays en pixels du niveau z, longitudes ramenées à ±180° du nom (pays à cheval sur l'antiméridien). */
@@ -237,7 +247,7 @@ export function planPlaces(places, z, dataBounds, globalKept, { measure, scale =
   const kept = [];
   for (const p of list) {
     const [px, py] = worldPx(p.lon, p.lat, z);
-    const e = boxOf({ text: p.name, lon: p.lon, lat: p.lat, kind: p.level, level: p.level, prio: (LEVELS[p.level]?.order ?? 9) * 1e6 + p.order }, px, py, z, measure, scale);
+    const e = boxOf({ text: p.name, native: nativeLine(p.name, p.local), lon: p.lon, lat: p.lat, kind: p.level, level: p.level, prio: (LEVELS[p.level]?.order ?? 9) * 1e6 + p.order }, px, py, z, measure, scale);
     const b = e.box;
     if (b[0] < dataBounds[0] || b[1] < dataBounds[1] || b[2] > dataBounds[2] || b[3] > dataBounds[3]) continue;
     if (globalKept.some((g) => overlap(g.box, b)) || kept.some((k) => overlap(k.box, b))) continue;
@@ -262,7 +272,7 @@ export function planLabelTile(entries, places, { z, x, y }, { measure, scale = 1
   // Noms qui touchent la tuile, en pixels de la tuile.
   return [...global, ...placed]
     .filter((e) => intersects(e.box, t[0], t[1], t[2], t[3]))
-    .map((e) => ({ text: e.text, x: e.px - t[0], y: e.py - t[1], font: e.font, weight: e.weight, color: e.color, kind: e.kind }));
+    .map((e) => ({ text: e.text, native: e.native ?? null, x: e.px - t[0], y: e.py - t[1], font: e.font, weight: e.weight, color: e.color, kind: e.kind }));
 }
 
 /** Canevas du navigateur (OffscreenCanvas si disponible). */
@@ -336,11 +346,21 @@ export class LabelTileSource {
     const size = this.sizeFor(coord.z), s = size / 256, canvas = this.makeCanvas(size), ctx = canvas.getContext('2d');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = LABEL_HALO;
     for (const l of labels) {
+      // Nom traduit.
       ctx.font = `${l.weight} ${l.font * s}px ${FONT}`;
       ctx.lineWidth = l.font * s * 0.28;
       ctx.fillStyle = l.color;
       ctx.strokeText(l.text, l.x * s, l.y * s);
       ctx.fillText(l.text, l.x * s, l.y * s);
+      // Nom local, en tout petit juste au-dessus.
+      if (l.native) {
+        const nf = l.font * NATIVE_RATIO, ny = (l.y - l.font * 0.62 - nf * 0.6) * s;
+        ctx.font = `500 ${nf * s}px ${FONT}`;
+        ctx.lineWidth = nf * s * 0.3;
+        ctx.fillStyle = NATIVE_COLOR;
+        ctx.strokeText(l.native, l.x * s, ny);
+        ctx.fillText(l.native, l.x * s, ny);
+      }
     }
     return canvas;
   }

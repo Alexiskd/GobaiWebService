@@ -224,7 +224,7 @@ export class SolarEngine {
     // Noms à plat sur la carte (pays, villes, lieux) : tuiles transparentes posées sur le globe CesiumJS.
     this.labelTiles = new LabelTileSource({ getRoadSource: () => this.tiledById?.earth?.tiles?.overlay?.source });
     // Pays : leurs points d'ancrage tout de suite (milieux recalculés à l'arrivée des frontières).
-    this.labelTiles.setCountries(this.countryLabels.items.map((c) => ({ text: localCountryName(c.name), lon: c.lon, lat: c.lat, rank: c.rank, ring: c.ring })));
+    this.labelTiles.setCountries(this.countryLabels.items.map((c) => ({ text: c.name, native: localCountryName(c.name), lon: c.lon, lat: c.lat, rank: c.rank, ring: c.ring })));
     // Lieux habités des tuiles des rues (villes, villages, hameaux) : écrits comme les villes, une seule méthode.
     this.unsubscribePlaces = subscribePlaces((places) => this.worldLabels.setPlaces(places));
     // Crée la Lune en direct.
