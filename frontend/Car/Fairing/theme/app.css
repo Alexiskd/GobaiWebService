@@ -545,6 +545,30 @@
   }
   .hud-title-meta[data-faint] { color: var(--color-faint); }
 
+  /* Barre de recherche d'itinéraire, sous le bandeau du titre (ItineraireBar.jsx) : même habillage que le bandeau. */
+  .itin-bar { position: relative; box-sizing: border-box; width: 100%; min-width: 0; }
+  .itin-bar-field {
+    display: flex; align-items: center; gap: 9px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 8px 0 14px;
+    border: 1px solid var(--color-edge); border-radius: 18px; background-color: var(--color-panel); color: var(--color-soft);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font: inherit; font-size: 14px; cursor: text; text-align: left;
+    transition: border-color 150ms ease, background-color 150ms ease;
+  }
+  .itin-bar-field:hover { border-color: var(--color-line); background-color: var(--color-raised); }
+  .itin-bar-field:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .itin-bar-hint {
+    flex: none; padding: 4px 9px; border-radius: 10px; background-color: var(--color-raised); color: var(--color-ink);
+    font-size: 11.5px; font-weight: 650;
+  }
+  .itin-bar-card {
+    box-sizing: border-box; width: min(400px, 100%); max-height: min(calc(100dvh - 150px), 78dvh); overflow-y: auto; overscroll-behavior: contain;
+    padding: 10px 12px 12px; border: 1px solid var(--color-edge); border-radius: 18px; background-color: var(--color-panel);
+    color: var(--color-ink); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+  .itin-bar-card[hidden] { display: none; }
+  /* Téléphone : la carte dépliée prend toute la largeur et laisse la place au dock. */
+  .itin-bar[data-open] .itin-bar-card { width: 100%; }
+  @media (min-width: 700px) { .itin-bar[data-open] .itin-bar-card { width: max(100%, 380px); } }
+
   /* Barre d'outils : bouton d'action (pastille d'icône, bouton à libellé, tuile du téléphone). */
   .tb-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box;

@@ -115,7 +115,6 @@ import { MobileDock, MobileTopBar } from './ui/MobileZones.jsx';
 // La fenêtre des sources (Node).
 const Attribution = lazy(() => import('./hud/node/Attribution.jsx').then((m) => ({ default: m.Attribution })));
 // La fenêtre de temps de trajet entre deux positions (Terre, Lune).
-const Trajet = lazy(() => import('./menus/Trajet/Trajet.jsx').then((m) => ({ default: m.Trajet })));
 // La fenêtre Données (flux cognitif et théorie quantique).
 const Donnees = lazy(() => import('./menus/Donnees/Donnees.jsx').then((m) => ({ default: m.Donnees })));
 // Assistant et dons : chargés à leur première ouverture seulement (refonte, vitesse : moins de code au démarrage).
@@ -520,7 +519,10 @@ export function SolarScene({ data, onSettled, covered = false }) {
   // Éléments du HUD posés différemment selon l'écran : sur ordinateur, chacun à sa place fixe ; sur téléphone,
   // rangés dans les deux zones de l'écran (MobileTopBar, MobileDock), où rien ne se recouvre (voir theme/layout).
   // Le bandeau du haut (le moniteur de performance a été retiré de l'interface).
-  const hudTopEl = <HudTop hud={hud} />;
+  // Le bandeau du haut et, dessous, la barre de recherche d'itinéraire (panneau 'trip' : déplié ou replié).
+  const hudTopEl = (
+    <HudTop hud={hud} trip={{ open: panels.panel === 'trip', onOpen: () => panels.setPanel('trip'), onClose: panels.closePanel, onOpenAssistant: () => setAssistantOpen(true) }} />
+  );
   // Le panneau d'informations (début de la balise).
   const informationsEl = (
       <Informations
@@ -886,7 +888,6 @@ export function SolarScene({ data, onSettled, covered = false }) {
       {/* La fenêtre de don. */}
       <LazyWindow open={panels.panel === 'donate'}><Don open={panels.panel === 'donate'} onClose={panels.closePanel} /></LazyWindow>
       {/* La fenêtre de temps de trajet : se connecte à l'assistant (clé de l'utilisateur) pour les trajets hors Apollo. */}
-      <LazyWindow open={panels.panel === 'trip'}><Trajet open={panels.panel === 'trip'} onClose={panels.closePanel} onOpenAssistant={() => setAssistantOpen(true)} /></LazyWindow>
       {/* La galerie. */}
       <LazyWindow open={galleryOpen}><Donnees open={galleryOpen} onClose={() => setGalleryOpen(false)} /></LazyWindow>
 

@@ -1,15 +1,15 @@
-// Fenêtre « Trajet » : temps de trajet entre deux positions de la Terre ou de la Lune. Aucun tracé d'itinéraire.
+// Contenu de l'itinéraire : temps de trajet entre deux positions de la Terre ou de la Lune, itinéraire (modèle ou
+// métro de Paris), prochains passages et billets. Affiché dans la barre de recherche d'itinéraire sous le bandeau du
+// titre (ItineraireBar.jsx).
 import { useEffect, useRef, useState } from 'react';
 // Importe les composants du kit d'interface (Tailwind CSS et Base UI).
-import { Alert, Button, Chip, CircularProgress, Dialog, DialogContent, IconButton, Link, Tooltip } from '@/Fairing/kit';
+import { Alert, Button, Chip, CircularProgress, IconButton, Link, Tooltip } from '@/Fairing/kit';
 import { computeItinerary, computeTrip, fetchMetroNetwork, fetchMetroPassages, fetchMoonSites } from '@/Computing/api';
 // Itinéraire en métro calculé dans le navigateur (sans clé) : engines/metro.
 import { routeMetro } from '@/engines/metro/metro.routing.js';
 import { PROVIDERS } from '@/Engine/shared/lib/app/assistantSession';
 import { formatDuration, formatKm, isPoint, pointLabel, tripSignature } from '@/Engine/shared/lib/app/trajet';
 import { useAssistantSession } from '@/Fairing/hooks/useAssistantSession';
-import { useViewport } from '@/Fairing/hooks/useViewport';
-import { PanelHeader } from '../../ui/PanelHeader.jsx';
 import { RouteIcon, SwapVertIcon } from '../../ui/icons.jsx';
 import { BilletsView } from './BilletsView.jsx';
 import { ItineraireView } from './ItineraireView.jsx';
@@ -32,16 +32,16 @@ function describeError(error, session) {
 }
 
 /**
- * Fenêtre « Trajet » (même en-tête et même style que les autres fenêtres). Le départ (A) et l'arrivée (B) se posent
+ * Contenu de l'itinéraire (barre de recherche d'itinéraire). Le départ (A) et l'arrivée (B) se posent
  * sur la Terre (recherche, « Ma position ») ou sur la Lune (sites Apollo). Dès que les deux sont posés, et à chaque
  * changement, la durée est recalculée toute seule :
  *  - Terre → Lune : trajet au sol jusqu'au site de lancement le plus proche (estimé par le modèle), puis 3 jours de vol ;
  *  - Lune → Terre : 3 jours, fixés par le serveur ;
  *  - tout autre trajet : estimé par le modèle de l'utilisateur (Claude ou Mistral) avec sa clé, sans tracé.
- * `onOpenAssistant` : ouvre la connexion de l'assistant, où l'on saisit sa clé.
+ * `open` : barre dépliée (calculs actifs) ; `onClose` : la replie ; `onOpenAssistant` : ouvre la connexion de
+ * l'assistant, où l'on saisit sa clé ; `autoFocus` : curseur dans le champ d'arrivée à l'ouverture.
  */
-export function Trajet({ open, onClose, onOpenAssistant }) {
-  const { compact } = useViewport();
+export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = false }) {
   const session = useAssistantSession();
   const [a, setA] = useState(null);
   const [b, setB] = useState(null);
@@ -131,24 +131,24 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
   const itinFailure = itin.status === 'error' ? describeError(itin.error, session) : null;
 
   return (
-    <Dialog open={open} onClose={onClose} fullScreen={compact} maxWidth={itin.data ? 'sm' : 'xs'} fullWidth aria-label="Temps de trajet">
-      <PanelHeader kicker="Terre et Lune" title="Temps de trajet" onClose={onClose} />
-      <DialogContent>
-        <div className="flex flex-col gap-4">
-          <PointPicker label="Départ (A)" value={a} onChange={setA} moonSites={moonSites} />
-          <div className="flex justify-center">
+        <div className="flex flex-col gap-3">
+          {/* Départ et arrivée, l'un sous l'autre, avec l'inversion à droite. */}
+          <div className="flex flex-row gap-2 items-center">
+            <div className="flex-1 min-w-0 flex flex-col gap-2">
+              <PointPicker dense label="Départ" value={a} onChange={setA} moonSites={moonSites} />
+              <PointPicker dense label="Arrivée" value={b} onChange={setB} moonSites={moonSites} autoFocus={autoFocus} />
+            </div>
             <Tooltip title="Inverser le départ et l’arrivée">
               <span>
                 <IconButton onClick={swap} disabled={!a && !b} aria-label="Inverser le départ et l’arrivée" className="w-11 h-11"><SwapVertIcon /></IconButton>
               </span>
             </Tooltip>
           </div>
-          <PointPicker label="Arrivée (B)" value={b} onChange={setB} moonSites={moonSites} />
 
-          <div role="status" aria-live="polite" className="min-h-30 p-4 border border-line rounded-[16px]">
+          <div role="status" aria-live="polite" className="p-3 border border-line rounded-[14px]">
             {!ready && (
               <p className="t-body2 text-soft">
-                Choisissez un départ et une arrivée : la durée se calcule toute seule, sans tracé d’itinéraire. Terre → Lune : trajet jusqu’au site de lancement le plus proche, puis 3 jours de vol.
+                Choisissez un départ et une arrivée : la durée se calcule toute seule. Terre → Lune : trajet jusqu’au site de lancement le plus proche, puis 3 jours de vol.
               </p>
             )}
             {ready && trip.status === 'loading' && !data && (
@@ -159,7 +159,7 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
             {ready && data && !failure && (
               <div className={`flex flex-col gap-2 ${trip.status === 'loading' ? 'opacity-50' : 'opacity-100'} [transition:opacity_150ms]`}>
                 <span className="t-caption text-soft">{pointLabel(a)} → {pointLabel(b)}</span>
-                <p className="t-body1 text-[40px] font-bold leading-[1.1] tabular-nums">{formatDuration(data.durationMinutes)}</p>
+                <p className="t-body1 text-[32px] font-bold leading-[1.1] tabular-nums">{formatDuration(data.durationMinutes)}</p>
                 <div className="flex flex-row gap-2 flex-wrap gap-y-1">
                   <Chip size="small" color={data.source === 'fixe' ? 'default' : 'primary'} variant="outlined"
                     label={data.source === 'fixe' ? (data.legs ? 'Vol fixe : 3 j' : 'Valeur fixe Apollo') : `Calculé par ${PROVIDERS[data.provider]?.label ?? 'votre modèle'}`} />
@@ -237,7 +237,5 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
               : 'Les trajets hors Apollo sont calculés par votre modèle Claude ou Mistral : connectez-vous avec votre clé depuis le bouton Assistant.'}
           </span>
         </div>
-      </DialogContent>
-    </Dialog>
   );
 }

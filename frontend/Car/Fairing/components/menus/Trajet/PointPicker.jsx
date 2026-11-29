@@ -1,7 +1,7 @@
 // Choix d'une position (départ ou arrivée) : un lieu de la Terre (recherche ou « Ma position ») ou un site de la Lune.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 // Importe les composants du kit d'interface (Tailwind CSS et Base UI).
-import { Button, MenuItem, TextField, ToggleButton, ToggleButtonGroup } from '@/Fairing/kit';
+import { Button, IconButton, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Tooltip } from '@/Fairing/kit';
 import { searchPlaces } from '@/Computing/api';
 import { geolocationMessage, locate, placeFromPosition } from '@/Engine/shared/lib/device/homePlace';
 import { earthPoint, formatCoords, moonPoint } from '@/Engine/shared/lib/app/trajet';
@@ -16,8 +16,12 @@ const placeLabel = (p) => (p?.context ? `${p.name} — ${p.context}` : p?.name ?
 /**
  * Une position à choisir. `value` : { body, lat, lon, name? } ou null ; `onChange` reçoit la nouvelle position (ou
  * null quand on change d'astre). `moonSites` : les sites Apollo servis par le backend.
+ * `dense` : forme de barre de recherche (libellé dans le champ, « Ma position » en icône à côté, sans coordonnées) ;
+ * `autoFocus` : curseur dans le champ au montage.
  */
-export function PointPicker({ label, value, onChange, moonSites }) {
+export function PointPicker({ label, value, onChange, moonSites, dense = false, autoFocus = false }) {
+  const inputRef = useRef(null);
+  useEffect(() => { if (autoFocus) inputRef.current?.focus({ preventScroll: true }); }, [autoFocus]);
   // Astre choisi : celui de la position, la Terre au départ.
   const [body, setBody] = useState(value?.body ?? 'earth');
   // Lieu choisi dans la liste (ou « Ma position »), texte tapé et résultats de la recherche.
@@ -96,20 +100,21 @@ export function PointPicker({ label, value, onChange, moonSites }) {
 
   return (
     <div role="group" aria-label={label}>
-      <div className="flex flex-row gap-2 items-center justify-between mb-2">
-        <span className="t-overline text-soft leading-[1.6]">{label}</span>
+      <div className={`flex flex-row gap-2 items-center justify-between ${dense ? 'mb-1' : 'mb-2'}`}>
+        <span className={dense ? 't-caption text-soft' : 't-overline text-soft leading-[1.6]'}>{label}</span>
         <ToggleButtonGroup exclusive size="small" value={body} onChange={changeBody} aria-label={`Astre — ${label}`}>
-          <ToggleButton value="earth" className="min-h-9 px-3 normal-case">Terre</ToggleButton>
-          <ToggleButton value="moon" className="min-h-9 px-3 normal-case">Lune</ToggleButton>
+          <ToggleButton value="earth" className={`${dense ? 'min-h-7 px-2' : 'min-h-9 px-3'} normal-case`}>Terre</ToggleButton>
+          <ToggleButton value="moon" className={`${dense ? 'min-h-7 px-2' : 'min-h-9 px-3'} normal-case`}>Lune</ToggleButton>
         </ToggleButtonGroup>
       </div>
 
       {body === 'earth' ? (
-        <div className="flex flex-col gap-2">
+        <div className={dense ? 'flex flex-row gap-1 items-center' : 'flex flex-col gap-2'}>
           {/* Champ de recherche d'un lieu, avec ses suggestions en dessous (liste ancrée au champ). */}
-          <div className="relative">
+          <div className={dense ? 'relative flex-1 min-w-0' : 'relative'}>
             <TextField
-              size="small" value={input} placeholder="Ville ou lieu de la Terre"
+              size="small" value={input} inputRef={inputRef}
+              placeholder={dense ? (label === 'Départ' ? 'Départ : ville, adresse, lieu…' : 'Où allez-vous ?') : 'Ville ou lieu de la Terre'}
               onChange={(e) => { setInput(e.target.value); setListOpen(true); setActive(0); }}
               onFocus={() => setListOpen(true)}
               onBlur={() => { setListOpen(false); if (picked) setInput(placeLabel(picked)); }}
@@ -136,10 +141,18 @@ export function PointPicker({ label, value, onChange, moonSites }) {
               </ul>
             )}
           </div>
-          <Button onClick={useMyPosition} disabled={locating} startIcon={<MyLocationIcon />} className="min-h-11 normal-case self-start">
-            {locating ? 'Localisation…' : 'Ma position'}
-          </Button>
-          {notice && <span role="alert" className="t-caption text-error">{notice}</span>}
+          {dense ? (
+            <Tooltip title="Ma position">
+              <span>
+                <IconButton onClick={useMyPosition} disabled={locating} aria-label={`Ma position — ${label}`} className="w-10 h-10"><MyLocationIcon fontSize="small" /></IconButton>
+              </span>
+            </Tooltip>
+          ) : (
+            <Button onClick={useMyPosition} disabled={locating} startIcon={<MyLocationIcon />} className="min-h-11 normal-case self-start">
+              {locating ? 'Localisation…' : 'Ma position'}
+            </Button>
+          )}
+          {notice && !dense && <span role="alert" className="t-caption text-error">{notice}</span>}
         </div>
       ) : (
         <TextField
@@ -151,7 +164,8 @@ export function PointPicker({ label, value, onChange, moonSites }) {
         </TextField>
       )}
 
-      {value && <span className="t-caption text-soft block mt-1 tabular-nums">{formatCoords(value)}</span>}
+      {notice && dense && <span role="alert" className="t-caption text-error block mt-1">{notice}</span>}
+      {value && !dense && <span className="t-caption text-soft block mt-1 tabular-nums">{formatCoords(value)}</span>}
     </div>
   );
 }

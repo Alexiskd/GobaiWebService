@@ -15,6 +15,8 @@ import { safe } from '@/Fairing/theme/mediaQueries';
 // Importe le compteur d'images par seconde (forme en ligne, à la suite de la date).
 // Importe le badge « En direct ».
 import { LiveBadge } from '../ui/LiveBadge.jsx';
+// Barre de recherche d'itinéraire, posée sous le bandeau.
+import { ItineraireBar } from '../menus/Trajet/ItineraireBar.jsx';
 
 // Emblème dans /logo.webp (copie légère de /logo.png, 1379 × 752 px ramenés à 640 px de large) : rectangle réellement
 // dessiné, hors marges transparentes. Les mesures ci-dessous sont celles de l'image d'origine ; seuls leurs rapports servent.
@@ -23,8 +25,9 @@ import { LiveBadge } from '../ui/LiveBadge.jsx';
 // soit 308 px de part et d'autre. Le centre du cadre est donc exactement le centre de l'image.
 const LOGO = { fullW: 1379, x: 372, y: 68, w: 736, h: 616 };
 
-// Déclare et exporte le composant HudTop : reçoit le magasin du HUD.
-export function HudTop({ hud }) {
+// Déclare et exporte le composant HudTop : reçoit le magasin du HUD et l'itinéraire (`trip` : { open, onOpen, onClose,
+// onOpenAssistant }), dont la barre de recherche se place sous le bandeau et se déplace avec lui.
+export function HudTop({ hud, trip }) {
   // Lit le mode compact.
   const { compact } = useViewport();
   // Lit la date affichée.
@@ -38,9 +41,17 @@ export function HudTop({ hud }) {
   // garde exactement la même taille, ombre activée ou non.
   // Badge visible seulement en mode nuit (ombre activée).
   const live = useSyncExternalStore(subscribeDayNight, getDayNight, getDayNight) === NIGHT;
-  // Début du rendu.
+  // Début du rendu : le bandeau, puis la barre d'itinéraire dessous, dans un même bloc (déplacé d'un seul tenant).
   return (
-    // Le bandeau (début de la balise) : habillage commun dans la classe `hud-title` (theme/app.css).
+    <div
+      // Référence pour le déplacement (le bloc entier bouge ; seul le bandeau sert de poignée).
+      ref={drag.ref}
+      // Téléphone : pleine largeur dans la zone du titre. Ordinateur : position fixe, déplaçable.
+      className={compact ? 'flex flex-col gap-2 w-full min-w-0' : 'fixed z-[22] right-auto flex flex-col items-stretch gap-2 w-max'}
+      // Ordinateur : la position (déplaçable) et la largeur maximale.
+      style={compact ? undefined : { ...drag.style, top: edge('top', 12), left: edge('left', 14), maxWidth: `calc(100vw - ${safe('left')} - ${safe('right')} - 98px - ${PANEL_W})`, minWidth: 300 }}
+    >
+    {/* Le bandeau (début de la balise) : habillage commun dans la classe `hud-title` (theme/app.css). */}
     <header
       // Marqueur de l'élément d'interface « title ».
       data-hud="title"
@@ -48,14 +59,10 @@ export function HudTop({ hud }) {
       data-compact={compact ? '' : undefined}
       // Ligne de l'astre visé affichée : une rangée de plus, tuile du logo agrandie (sélecteur `[data-focus]`).
       data-focus={focusText && !compact ? '' : undefined}
-      // Référence pour le déplacement.
-      ref={drag.ref}
       // Propriétés de la poignée : tout le bandeau se saisit.
       {...drag.handleProps}
-      // Téléphone : rien de plus. Ordinateur : position fixe, curseur de saisie, déplaçable.
-      className={compact ? 'hud-title' : 'hud-title fixed z-[20] right-auto cursor-grab touch-none'}
-      // Ordinateur : la position (déplaçable) et la largeur maximale.
-      style={compact ? undefined : { ...drag.style, top: edge('top', 12), left: edge('left', 14), maxWidth: `calc(100vw - ${safe('left')} - ${safe('right')} - 98px - ${PANEL_W})` }}
+      // Téléphone : rien de plus. Ordinateur : curseur de saisie, déplaçable.
+      className={compact ? 'hud-title' : 'hud-title cursor-grab touch-none'}
     // Fin de la balise ouvrante.
     >
       {/* Tuile du logo (colonne 1, toutes les rangées) : à la taille maximale permise par le bandeau. */}
@@ -110,6 +117,9 @@ export function HudTop({ hud }) {
       {focusText && !compact && <span className="hud-title-meta" data-faint="">{focusText}</span>}
     {/* Fin du bandeau. */}
     </header>
+    {/* La barre de recherche d'itinéraire. */}
+    {trip && <ItineraireBar compact={compact} open={trip.open} onOpen={trip.onOpen} onClose={trip.onClose} onOpenAssistant={trip.onOpenAssistant} />}
+    </div>
   // Fin du rendu.
   );
 // Fin de HudTop.
