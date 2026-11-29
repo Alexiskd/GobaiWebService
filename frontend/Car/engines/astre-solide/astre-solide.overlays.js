@@ -115,12 +115,11 @@ export const OVERLAYS = [
   // Littoraux : découpage vectoriel net de loin (au-delà de nearKm) ; de près, le calque des rues trace les siens.
   { id: 'coasts', body: 'earth', kind: 'lines', ...LINES.coast,
     want: (e) => Boolean(e.coastsOn), data: (e) => e.borderData?.coastlines || null },
-  // Noms des pays (dessinés en WebGL par three.js).
-  { id: 'countries', body: 'earth', kind: 'labels',
-    want: (e) => Boolean(e.countryLabels?.enabled),
-    data: (e) => (e.countryLabels?.items || []).map((c, i) => ({ text: c.text, lon: c.lon, lat: c.lat, rank: i < 40 ? 0 : 30, kind: 'country' })) },
-  // Noms des villes : pas de calque CesiumJS ; les étiquettes HTML (LabelEngine/worldLabels.jsx) sont placées par
-  // le globe lui-même quand il a la main (astre-solide.module.js, updateCityLabels) : une seule façon de les écrire.
+  // Noms à plat (pays, villes, lieux habités) : tuiles transparentes au-dessus des rues (MapEngine/earth/labelTiles.jsx).
+  // Reconstruit quand ses données changent (version) ; une seule façon d'écrire les noms, de l'espace à la rue.
+  { id: 'labels', body: 'earth', kind: 'imagery',
+    want: (e) => Boolean(e.labelTiles?.ready),
+    data: (e) => (e.labelTiles ? Object.assign([e.labelTiles], { ref: `labels:${e.labelTiles.version}` }) : null) },
   // Lieux de la Lune (repères HTML de three.js).
   { id: 'moon-places', body: 'moon', kind: 'labels', html: true,
     want: (e) => (e.moonFeatureTypes?.size ?? 0) > 0, data: (e) => moonPlaces(e.moonFeatureTypes) },
