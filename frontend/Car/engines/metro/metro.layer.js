@@ -1,5 +1,5 @@
 /**
- * Calque 3D du métro sur le globe CesiumJS de la Terre (même style que les autres calques : couleurs des lignes,
+ * Calque 3D du métro, du RER et du Transilien sur le globe CesiumJS de la Terre (même style que les autres calques : couleurs des lignes,
  * traits fins, rien à cocher — il s'allume tout seul au-dessus de Paris).
  *
  *  - Tunnels : chaque ligne tracée à sa vraie profondeur (tunnels sous le sol, viaducs au-dessus) ; à travers le sol,
@@ -19,7 +19,7 @@ import { boardText, liveOffsets } from './metro.live.js';
 export const LIVE_REFRESH_MS = 30_000;
 
 /** Zone du métro (degrés) et altitude de la caméra sous laquelle le calque s'affiche (m). */
-export const METRO_BBOX = Object.freeze({ west: 1.95, south: 48.62, east: 2.75, north: 49.05 });
+export const METRO_BBOX = Object.freeze({ west: 1.4, south: 48.1, east: 3.6, north: 49.25 }); // Île-de-France (RER, Transilien)
 export const SHOW_BELOW_M = 120_000;
 /** Altitude sous laquelle les noms des stations apparaissent (m). */
 export const NAMES_BELOW_M = 6_000;
@@ -86,14 +86,17 @@ export class MetroLayer {
       // Une seule fois par tracé : les deux sens d'une mission empruntent les mêmes voies.
       const seen = new Set();
       const instances = [];
+      // RER et Transilien : trait plus épais que le métro.
+      const train = line.mode === 'rer' || line.mode === 'transilien';
       for (const pat of line.patterns) {
         const sig = [pat.from, pat.to].sort().join('|');
         if (seen.has(sig)) continue;
         seen.add(sig);
         const flat = [];
-        for (const p of pat.path) flat.push(p[0], p[1], p[2] + g);
+        // Voies au sol (RER, Transilien en banlieue) : 3 m au-dessus, pour ne pas se fondre dans le relief.
+        for (const p of pat.path) flat.push(p[0], p[1], p[2] + g + (p[2] === 0 ? 3 : 0));
         instances.push(new Cesium.GeometryInstance({
-          geometry: new Cesium.PolylineGeometry({ positions: Cesium.Cartesian3.fromDegreesArrayHeights(flat, ellipsoid), width: 4, vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT, arcType: Cesium.ArcType.NONE }),
+          geometry: new Cesium.PolylineGeometry({ positions: Cesium.Cartesian3.fromDegreesArrayHeights(flat, ellipsoid), width: train ? 5 : 4, vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT, arcType: Cesium.ArcType.NONE }),
         }));
       }
       if (!instances.length) continue;
@@ -122,7 +125,8 @@ export class MetroLayer {
     const patterns = [];
     for (const line of network.lines) {
       const p = profileOf(line.id), color = Cesium.Color.fromCssColorString(line.color);
-      for (const pat of line.patterns) patterns.push({ line: line.id, pat, tt: timetable(pat.stops, p), p, color });
+      const size = line.mode === 'rer' || line.mode === 'transilien' ? 11 : 9;
+      for (const pat of line.patterns) patterns.push({ line: line.id, pat, tt: timetable(pat.stops, p), p, color, size });
     }
     // Panneau des prochains passages de la station touchée.
     const board = scene.primitives.add(new Cesium.LabelCollection());
@@ -197,7 +201,7 @@ export class MetroLayer {
     let n = 0;
     const scratch = new Cesium.Cartesian3();
     const now = Date.now();
-    for (const { line, pat, tt, p, color } of b.patterns) {
+    for (const { line, pat, tt, p, color, size } of b.patterns) {
       const live = this.offsets.get(pat.id);
       // Recalage temps réel seulement à l'heure réelle (pas en simulation accélérée ou décalée) et tant qu'il est frais.
       const off = live && live.until > now && Math.abs(ms - now) < 120_000 ? live.offsetS : 0;
@@ -211,7 +215,8 @@ export class MetroLayer {
         }
         point.show = true;
         point.color = color;
-        point.position = Cesium.Cartesian3.fromDegrees(pt.lon, pt.lat, pt.h + g + 2, ellipsoid, scratch);
+        point.pixelSize = size;
+        point.position = Cesium.Cartesian3.fromDegrees(pt.lon, pt.lat, pt.h + g + (pt.h === 0 ? 5 : 2), ellipsoid, scratch);
         n++;
       }
     }

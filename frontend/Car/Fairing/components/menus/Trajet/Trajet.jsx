@@ -7,6 +7,7 @@ import { Alert, Button, Chip, CircularProgress, IconButton, Link, Tooltip } from
 import { computeItinerary, computeTrip, fetchMetroNetwork, fetchMetroPassages, fetchMoonSites } from '@/Computing/api';
 // Itinéraire en métro calculé dans le navigateur (sans clé) : engines/metro.
 import { routeMetro } from '@/engines/metro/metro.routing.js';
+import { lineLabel } from '@/engines/metro/metro.motion.js';
 import { PROVIDERS } from '@/Engine/shared/lib/app/assistantSession';
 import { formatDuration, formatKm, isPoint, pointLabel, tripSignature } from '@/Engine/shared/lib/app/trajet';
 import { useAssistantSession } from '@/Fairing/hooks/useAssistantSession';
@@ -100,7 +101,7 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
     );
   };
 
-  // Itinéraire en métro (Paris) : calculé ici, sans clé ni modèle, puis modélisé comme les autres étapes.
+  // Itinéraire en métro, RER et Transilien (Île-de-France) : calculé ici, sans clé ni modèle, puis modélisé comme les autres étapes.
   const planMetro = () => {
     itinCtrl.current?.abort();
     const ctrl = new AbortController();
@@ -110,7 +111,7 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
     fetchMetroNetwork(ctrl.signal).then((net) => {
       if (ctrl.signal.aborted) return;
       const data = routeMetro(net, a, b, Date.now());
-      if (!data) { setItin({ status: 'error', data: null, error: { message: 'Départ ou arrivée trop loin du métro (plus de 1,5 km d’une station).' } }); return; }
+      if (!data) { setItin({ status: 'error', data: null, error: { message: 'Départ ou arrivée trop loin d’une gare ou station (plus de 1,5 km).' } }); return; }
       setItin({ status: 'done', data, error: null });
       // Temps réel (PRIM si la clé est réglée sur le serveur, sinon RATP sans clé) : prochains passages au départ.
       const board = data.segments.find((sg) => sg.mode === 'metro');
@@ -204,8 +205,8 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
                 {itin.status === 'loading' ? 'Calcul de l’itinéraire…' : itin.data && itin.data.source !== 'metro-local' ? 'Recalculer l’itinéraire' : 'Itinéraire'}
               </Button>
               {/* Métro de Paris : calcul local (stations, lignes, correspondances, temps entre stations), sans clé. */}
-              <Button variant="outlined" onClick={planMetro} disabled={!onEarth || itin.status === 'loading'} className="min-h-11 normal-case" aria-label="Itinéraire en métro">
-                🚇 Métro
+              <Button variant="outlined" onClick={planMetro} disabled={!onEarth || itin.status === 'loading'} className="min-h-11 normal-case" aria-label="Itinéraire en métro, RER et Transilien">
+                🚇 Métro · RER
               </Button>
             </div>
             {ready && !onEarth && <span className="t-caption text-soft">L’itinéraire est disponible entre deux lieux de la Terre.</span>}
@@ -222,7 +223,7 @@ export function TrajetContent({ open, onClose, onOpenAssistant, autoFocus = fals
                 <span className="t-caption text-soft">Prochains passages à {passages.station} (temps réel) :</span>
                 {passages.items.slice(0, 4).map((p) => (
                   <Chip key={`${p.line}${p.at}${p.destination}`} size="small" variant="outlined"
-                    label={`${/^\d/.test(String(p.line)) ? `M${p.line} · ` : ''}${Math.max(0, Math.round((Date.parse(p.at) - Date.now()) / 60000))} min · ${p.destination}`} />
+                    label={`${p.line && !/^C\d/i.test(p.line) ? `${lineLabel(p.line)} · ` : ''}${Math.max(0, Math.round((Date.parse(p.at) - Date.now()) / 60000))} min · ${p.destination}`} />
                 ))}
               </div>
             )}

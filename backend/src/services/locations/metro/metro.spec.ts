@@ -1,5 +1,5 @@
 // Métro : lecture d'OpenStreetMap (tracés raccordés, tunnels, arrêts dans l'ordre), temps réel PRIM.
-import { joinWays, lineId, matchRatpStation, normColor, normName, parseOverpass, parsePassages, parseRatpSchedules, ratpLineCode, ratpMinutes, simplifyPath, tunnelDepthM, wayHeight } from './metro';
+import { joinWays, lineId, lineInfo, ratpLineType, matchRatpStation, normColor, normName, parseOverpass, parsePassages, parseRatpSchedules, ratpLineCode, ratpMinutes, simplifyPath, tunnelDepthM, wayHeight } from './metro';
 
 // Petit réseau : la ligne 4 sur trois voies (la 2e à l'envers), trois arrêts, la ligne 6 en viaduc.
 const SAMPLE = {
@@ -92,5 +92,29 @@ describe('métro', () => {
       { line: '1', destination: 'Chateau de Vincennes', at: '2026-11-29T20:01:00.000Z' },
       { line: '1', destination: 'La Defense', at: '2026-11-29T20:05:00.000Z' },
     ]);
+  });
+
+  it('reconnaît les lignes de RER et de Transilien, écarte les autres trains', () => {
+    expect(lineInfo({ route: 'train', ref: 'A', network: 'RER' })).toEqual({ id: 'rer-a', mode: 'rer', name: 'RER A' });
+    expect(lineInfo({ route: 'train', name: 'RER B : Robinson → Aéroport CDG 2' })?.id).toBe('rer-b');
+    expect(lineInfo({ route: 'train', ref: 'H', network: 'Transilien' })).toEqual({ id: 'tn-h', mode: 'transilien', name: 'Ligne H' });
+    expect(lineInfo({ route: 'train', name: 'Transilien ligne J' })?.id).toBe('tn-j');
+    expect(lineInfo({ route: 'train', name: 'TER Normandie', ref: 'K' })).toBeNull();
+    expect(lineInfo({ route: 'subway', ref: '14' })?.mode).toBe('metro');
+    expect(ratpLineCode('rer-b')).toBe('B');
+    expect(ratpLineType('rer-b')).toBe('rers');
+    expect(ratpLineType('tn-h')).toBeNull();
+    expect(ratpLineType('3bis')).toBe('metros');
+  });
+
+  it('range métro, RER et Transilien dans un même réseau, stations communes fusionnées', () => {
+    const net = parseOverpass({ elements: [
+      ...SAMPLE.elements,
+      { type: 'relation', id: 9, tags: { route: 'train', ref: 'A', network: 'RER' }, members: [{ type: 'node', ref: 11, role: 'stop' }, { type: 'node', ref: 13, role: 'stop' }, { type: 'way', ref: 200, role: '' }] },
+      { type: 'way', id: 200, tags: { railway: 'rail' }, geometry: [{ lat: 48.86, lon: 2.35 }, { lat: 48.87, lon: 2.36 }] },
+    ] } as any);
+    expect(net.lines.map((l) => l.id)).toEqual(['4', '6', 'rer-a']);
+    expect(net.lines.at(-1)!.mode).toBe('rer');
+    expect(net.stations.find((st) => st.name === 'Châtelet')!.lines).toEqual(['4', 'rer-a']);
   });
 });

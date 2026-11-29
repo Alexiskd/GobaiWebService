@@ -6,7 +6,7 @@
  * `metro`) : la fenêtre Trajet l'affiche et l'anime comme les autres.
  */
 import { stationKey } from './metro.live.js';
-import { headwayS, hopDistanceAt, hopTimeS, profileOf } from './metro.motion.js';
+import { headwayS, hopDistanceAt, hopTimeS, lineLabel, profileOf } from './metro.motion.js';
 
 /** Marche : 4,5 km/h, distances à vol d'oiseau allongées de 30 % (rues). */
 export const WALK_KMH = 4.5;
@@ -190,7 +190,7 @@ function rideSegment(index, line, ride, waitS, ms) {
   const minutes = (waitS + t) / 60;
   const n = stops.length - 1;
   return {
-    index, mode: 'metro', category: 'sol', modeLabel: `Métro ${line.id}`, color: line.color,
+    index, mode: 'metro', category: 'sol', modeLabel: line.mode === 'rer' || line.mode === 'transilien' ? (line.name || lineLabel(line.id)) : `Métro ${line.id}`, color: line.color,
     label: `${stops[0].name} → ${stops[stops.length - 1].name} · direction ${pat.to} · ${n} arrêt${n > 1 ? 's' : ''}${waitS ? ` · attente ≈ ${Math.round(waitS / 60)} min` : ''}`,
     from: { lat: stops[0].lat, lon: stops[0].lon }, to: { lat: stops[n].lat, lon: stops[n].lon },
     waypoints: pts.length >= 2 ? pts.slice(1, -1) : [],

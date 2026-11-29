@@ -1,5 +1,5 @@
 /**
- * Service du métro : réseau lu dans OpenStreetMap (Overpass, sans clé), gardé 24 heures en mémoire et sur le disque ;
+ * Service du métro, du RER et du Transilien : réseau lu dans OpenStreetMap (Overpass, sans clé), gardé 24 heures en mémoire et sur le disque ;
  * prochains passages en temps réel : API PRIM d'Île-de-France Mobilités si la clé PRIM_API_KEY est réglée, sinon (ou
  * si PRIM ne répond pas) l'API RATP communautaire, sans clé.
  */
@@ -7,7 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MetroNetwork, OVERPASS_QUERY, matchRatpStation, parseOverpass, parsePassages, parseRatpSchedules, ratpLineCode } from './metro';
+import { MetroNetwork, OVERPASS_QUERY, OVERPASS_TRAIN_QUERY, matchRatpStation, parseOverpass, parsePassages, parseRatpSchedules, ratpLineCode, ratpLineType } from './metro';
 
 export type Passage = { line: string; destination: string; at: string };
 
@@ -16,7 +16,7 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.k
 /** Garde du réseau : 24 heures. */
 const TTL_MS = 24 * 3600 * 1000;
 /** Fichier de garde sur le disque (survit aux redémarrages de l'instance tant que le disque reste). */
-const CACHE_FILE = join(tmpdir(), 'gobai-metro', 'reseau.json');
+const CACHE_FILE = join(tmpdir(), 'gobai-metro', 'reseau-v2.json');
 /** API PRIM : prochains passages (SIRI Lite). */
 const PRIM = 'https://prim.iledefrance-mobilites.fr/marketplace/stop-monitoring';
 /** API RATP communautaire (sans clé). */
@@ -47,25 +47,43 @@ export class MetroService {
       const age = Date.now() - Date.parse(saved.updatedAt);
       if (saved.lines?.length && age < TTL_MS) { this.cache = { at: Date.now() - age, data: saved }; return saved; }
     } catch { /* pas encore de garde */ }
+    // Métro d'abord (indispensable), puis RER et Transilien (facultatifs : sans eux, le métro reste affiché).
     let lastError: unknown = null;
-    for (const url of OVERPASS) {
-      try {
-        const res = await fetch(url, {
-          method: 'POST', body: new URLSearchParams({ data: OVERPASS_QUERY }),
-          headers: { 'User-Agent': 'GobaiSpace/1.0 (+https://www.gobaispace.com)' }, signal: AbortSignal.timeout(150_000),
-        });
-        if (!res.ok) { lastError = new Error(`Overpass ${res.status}`); continue; }
-        const data = parseOverpass(await res.json());
-        if (!data.lines.length) { lastError = new Error('Réseau vide'); continue; }
-        this.cache = { at: Date.now(), data };
+    const metro = await this.overpass(OVERPASS_QUERY).catch((e) => { lastError = e; return null; });
+    if (metro) {
+      const trains = await this.overpass(OVERPASS_TRAIN_QUERY).catch(() => null);
+      const data = parseOverpass({ elements: [...metro, ...(trains ?? [])] });
+      if (data.lines.length) {
+        // Sans RER ni Transilien (Overpass occupé) : nouvel essai dans une heure plutôt que dans 24 heures.
+        this.cache = { at: trains ? Date.now() : Date.now() - TTL_MS + 3600_000, data };
+        if (!trains) return data;
         await mkdir(join(tmpdir(), 'gobai-metro'), { recursive: true }).catch(() => {});
         await writeFile(CACHE_FILE, JSON.stringify(data)).catch(() => {});
         return data;
-      } catch (e) { lastError = e; }
+      }
+      lastError = new Error('Réseau vide');
     }
     // Ancienne version en mémoire plutôt que rien.
     if (this.cache) return this.cache.data;
     throw lastError instanceof Error ? lastError : new Error('Réseau du métro indisponible');
+  }
+
+  /** Éléments OSM d'une requête Overpass, en essayant les serveurs dans l'ordre. */
+  private async overpass(query: string): Promise<any[]> {
+    let lastError: unknown = null;
+    for (const url of OVERPASS) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST', body: new URLSearchParams({ data: query }),
+          headers: { 'User-Agent': 'GobaiSpace/1.0 (+https://www.gobaispace.com)' }, signal: AbortSignal.timeout(200_000),
+        });
+        if (!res.ok) { lastError = new Error(`Overpass ${res.status}`); continue; }
+        const json = await res.json();
+        if (Array.isArray(json?.elements) && json.elements.length) return json.elements;
+        lastError = new Error('Réponse Overpass vide');
+      } catch (e) { lastError = e; }
+    }
+    throw lastError instanceof Error ? lastError : new Error('Overpass injoignable');
   }
 
   /** Temps réel avec la clé PRIM (sinon : API RATP sans clé, au mieux). */
@@ -106,20 +124,21 @@ export class MetroService {
     return parsePassages(await res.json());
   }
 
-  /** Passages d'une ligne à une station par l'API RATP (les deux sens). */
+  /** Passages d'une ligne (métro ou RER) à une station par l'API RATP (les deux sens). Transilien : rien sans PRIM. */
   private async ratp(line: string, name: string): Promise<Passage[]> {
+    const type = ratpLineType(line);
     const code = ratpLineCode(line);
-    if (!/^[0-9]{1,2}b?$/.test(code)) return [];
-    let entry = this.ratpStations.get(code);
+    if (!type || !/^([0-9]{1,2}b?|[A-E])$/.test(code)) return [];
+    let entry = this.ratpStations.get(`${type}/${code}`);
     if (!entry || Date.now() - entry.at > TTL_MS) {
-      const res = await fetch(`${RATP}/stations/metros/${code}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8_000) });
+      const res = await fetch(`${RATP}/stations/${type}/${code}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8_000) });
       if (!res.ok) return [];
       entry = { at: Date.now(), list: (await res.json())?.result?.stations ?? [] };
-      this.ratpStations.set(code, entry);
+      this.ratpStations.set(`${type}/${code}`, entry);
     }
     const slug = matchRatpStation(name, entry.list);
     if (!slug || !/^[a-z0-9+'-]{1,80}$/i.test(slug)) return [];
-    const res = await fetch(`${RATP}/schedules/metros/${code}/${slug}/A+R`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8_000) });
+    const res = await fetch(`${RATP}/schedules/${type}/${code}/${slug}/A+R`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return [];
     return parseRatpSchedules(await res.json(), line, Date.now());
   }
