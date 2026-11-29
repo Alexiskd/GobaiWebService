@@ -145,8 +145,8 @@ export class AstreSolideGlobe {
       this.syncTerrain();
       // Paramètres de l'astre de la scène three.js, redessinés sur le globe (voir astre-solide.overlays.js).
       this.overlays = new GlobeOverlays({ Cesium: this.Cesium, viewer: this.viewer, engine: this.engine, body, ellipsoid: this.ellipsoid });
-      // Métro de Paris : allumé tout seul au-dessus de Paris (réseau demandé au serveur à la première approche).
-      this.metro = body.id === 'earth' ? new MetroLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid, load: () => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroNetwork()), passages: (key) => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroPassages(key)) }) : null;
+      // Métro, RER et Transilien : lignes de l'itinéraire en transports seulement, rames en 3D (metro.layer.js).
+      this.metro = body.id === 'earth' ? new MetroLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid, load: () => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroNetwork()) }) : null;
       // Tracé de l'itinéraire de la barre d'itinéraire (Terre seulement).
       this.route = body.id === 'earth' ? new RouteLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid }) : null;
       // À chaque mouvement : verrou du nord, HUD, et retour à la scène three.js si la caméra s'éloigne.

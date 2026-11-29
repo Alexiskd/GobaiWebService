@@ -6,7 +6,7 @@
  * `metro`) : la fenêtre Trajet l'affiche et l'anime comme les autres.
  */
 import { stationKey } from './metro.live.js';
-import { headwayS, hopDistanceAt, hopTimeS, lineLabel, profileOf } from './metro.motion.js';
+import { dwellAt, headwayS, hopDistanceAt, hopTimeS, lineLabel, profileOf, stationLinesOf } from './metro.motion.js';
 
 /** Marche : 4,5 km/h, distances à vol d'oiseau allongées de 30 % (rues). */
 export const WALK_KMH = 4.5;
@@ -35,12 +35,14 @@ export function buildGraph(network) {
   const edges = new Map(); // clé de nœud « station|ligne » → [{ to, s, pattern, i }]
   const add = (k, e) => { const l = edges.get(k); if (l) l.push(e); else edges.set(k, [e]); };
   const key = (name, line) => `${norm(name)}|${line}`;
+  const linesAt = stationLinesOf(network);
   for (const line of network.lines) {
     const p = profileOf(line.id);
     for (const pat of line.patterns) {
       for (let i = 0; i < pat.stops.length - 1; i++) {
         const a = pat.stops[i], b = pat.stops[i + 1];
-        const s = hopTimeS(Math.max(0, (b.km - a.km) * 1000), p) + p.dwellS;
+        // Roulage, puis arrêt à la station d'arrivée (plus long dans les grandes correspondances).
+        const s = hopTimeS(Math.max(0, (b.km - a.km) * 1000), p) + dwellAt(b, p, linesAt);
         add(key(a.name, line.id), { to: key(b.name, line.id), s, line: line.id, pattern: pat, i });
       }
     }
@@ -147,7 +149,7 @@ export function routeMetro(network, a, b, ms = Date.now(), graph = graphOf(netwo
     if (r.transfer) { waitNext = true; continue; }
     const line = network.lines.find((l) => l.id === r.line);
     const wait = waitNext ? headwayS(r.line, ms) / 2 : 0;
-    segments.push(rideSegment(segments.length, line, r, wait, ms));
+    segments.push(rideSegment(segments.length, line, r, wait, ms, stationLinesOf(network)));
     if (waitNext && segments.length > 2) segments[segments.length - 1].transferBefore = true;
     waitNext = false;
   }
@@ -173,7 +175,7 @@ function walkSegment(index, from, to, label, km = distKm(from, to)) {
  * Étape en métro : tracé réel de la mission entre les deux stations, arrêts intermédiaires, durée (attente + roulage
  * + arrêts), et courbe temps → distance (`ease`) pour que l'animation accélère et freine à chaque station.
  */
-function rideSegment(index, line, ride, waitS, ms) {
+function rideSegment(index, line, ride, waitS, ms, linesAt = null) {
   const p = profileOf(line.id), pat = ride.pattern;
   const stops = pat.stops.slice(ride.fromIndex, ride.toIndex + 1);
   const k0 = stops[0].km, k1 = stops[stops.length - 1].km;
@@ -192,7 +194,7 @@ function rideSegment(index, line, ride, waitS, ms) {
       marks.push([t + tt, (stops[i].km - k0 + hopDistanceAt(dM, tt, p) / 1000) / lenKm]);
     }
     t += T;
-    if (i < stops.length - 2) { t += p.dwellS; marks.push([t, (stops[i + 1].km - k0) / lenKm]); }
+    if (i < stops.length - 2) { t += dwellAt(stops[i + 1], p, linesAt); marks.push([t, (stops[i + 1].km - k0) / lenKm]); }
   }
   const ease = marks.map(([tm, d]) => [tm / t, Math.min(1, Math.max(0, d))]);
   const minutes = (waitS + t) / 60;

@@ -27,7 +27,6 @@ export const API_GROUPS = [
       { name: 'Light Pollution Atlas', host: 'djlorenz.github.io', use: 'Tuiles de pollution lumineuse 2025.', kind: 'tiles' },
       { name: 'Overpass (OpenStreetMap)', host: 'overpass-api.de', use: 'Réseau du métro de Paris : lignes, tunnels, viaducs et stations, lus par le serveur et gardés 24 h.', kind: 'api' },
       { name: 'OSRM (FOSSGIS, OpenStreetMap)', host: 'routing.openstreetmap.de', use: 'Trajet le plus rapide par la route à pied, à vélo ou en voiture, sans clé, lu par le serveur (gardé 10 min).', kind: 'api' },
-      { name: 'API RATP (communautaire)', host: 'api-ratp.pierre-grimaud.fr', use: 'Prochains passages en direct du métro et du RER, sans clé, lus par le serveur (gardés 30 s) ; sinon horaires calculés par l’app.', kind: 'api' },
     ],
   },
   {

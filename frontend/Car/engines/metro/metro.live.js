@@ -10,7 +10,7 @@
  * théorique jusqu'à cette station), puis on décale toute la grille des départs de la mission d'autant : les rames
  * de cette mission passent alors à la station aux heures annoncées. Le recalage expire au bout de 15 minutes.
  */
-import { headwayS, lineLabel, profileOf, serviceDay, timetable } from './metro.motion.js';
+import { headwayS, lineLabel, profileOf, serviceDay, stationLinesOf, timetable } from './metro.motion.js';
 
 /** Durée de validité d'un recalage (ms). */
 export const LIVE_TTL_MS = 15 * 60_000;
@@ -60,9 +60,10 @@ export function preparePatterns(network) {
   let list = PREPARED.get(network);
   if (!list) {
     list = [];
+    const linesAt = stationLinesOf(network);
     for (const line of network?.lines ?? []) {
       const p = profileOf(line.id);
-      for (const pat of line.patterns) list.push({ line: line.id, pat, tt: timetable(pat.stops, p) });
+      for (const pat of line.patterns) list.push({ line: line.id, pat, tt: timetable(pat.stops, p, linesAt) });
     }
     PREPARED.set(network, list);
   }

@@ -4,12 +4,12 @@
 import { useEffect, useRef, useState } from 'react';
 // Importe les composants du kit d'interface (Tailwind CSS et Base UI).
 import { Alert, Button, CircularProgress, IconButton, Tooltip } from '@/Fairing/kit';
-import { fetchMetroNetwork, fetchMetroPassages, fetchMoonSites, fetchRoad, prefetchMetroNetwork } from '@/Computing/api';
+import { fetchMetroNetwork, fetchMoonSites, fetchRoad, prefetchMetroNetwork } from '@/Computing/api';
 // Façon de se déplacer (à pied et en transports, vélo ou trottinette, voiture ou moto) et trajet le plus court.
 import { VEHICLES, planDeplacement } from '@/engines/metro/deplacement.js';
 import { distKm } from '@/engines/metro/metro.routing.js';
 import { lineLabel } from '@/engines/metro/metro.motion.js';
-import { calcPassages, mergePassages, preparePatterns } from '@/engines/metro/metro.live.js';
+import { calcPassages, preparePatterns } from '@/engines/metro/metro.live.js';
 // Trajet tracé sur la carte (globe de la Terre).
 import { setRoute } from '@/engines/metro/route.store.js';
 import { formatDuration, formatKm, isPoint, pointLabel } from '@/Engine/shared/lib/app/trajet';
@@ -73,7 +73,7 @@ export function TrajetContent({ open, autoFocus = false }) {
   useEffect(() => { try { globalThis.localStorage?.setItem(VEHICLE_KEY, vehicle); } catch { /* stockage refusé */ } }, [vehicle]);
   // Trajet : 'idle' | 'loading' | 'done' | 'error'.
   const [itin, setItin] = useState({ status: 'idle', data: null });
-  // Prochains passages à la station de départ (calculés, et en direct si l'API RATP répond).
+  // Prochains passages à la station de départ (calculés, sans API).
   const [passages, setPassages] = useState(null);
   // Trajet animé (2D/3D) déplié ou non.
   const [showMap, setShowMap] = useState(false);
@@ -113,10 +113,6 @@ export function TrajetContent({ open, autoFocus = false }) {
         const sameLine = (it) => String(it.line).toLowerCase() === String(board.line).toLowerCase();
         const calc = calcPassages(preparePatterns(net), board.boardStation, Date.now(), { max: 12 }).filter(sameLine);
         if (calc.length) setPassages({ station: board.boardName, line: board.line, color: board.color, items: calc });
-        fetchMetroPassages(board.boardStation, ctrl.signal).then((r) => {
-          const live = (r?.items ?? []).filter(sameLine);
-          if (live.length) setPassages({ station: board.boardName, line: board.line, color: board.color, items: mergePassages(live, calc) });
-        }, () => {});
       }
     }).catch(() => { if (!ctrl.signal.aborted) setItin({ status: 'error', data: null }); });
   };
@@ -202,7 +198,7 @@ export function TrajetContent({ open, autoFocus = false }) {
             {passages && (
               <div className="flex flex-col gap-1.5" aria-label="Prochains passages">
                 <span className="t-caption text-soft">
-                  Prochains passages à {passages.station} {passages.items.some((p) => !p.calc) ? '(en direct)' : '(calculés)'}
+                  Prochains passages à {passages.station} (calculés)
                 </span>
                 <div className="flex flex-row gap-1.5 flex-wrap">
                   {passages.items.slice(0, 4).map((p) => {

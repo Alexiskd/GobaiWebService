@@ -58,18 +58,14 @@ requête Overpass à part : si elle échoue, le métro reste et le serveur rées
 140 km/h), intervalles par mission (branche). Les gares communes avec le métro (même nom) servent de
 correspondances dans l'itinéraire.
 
-**Horaires de passage, sans aucune clé d'API** (`metro.live.js`) : toucher une station sur le globe affiche ses
-prochains passages pour toutes les lignes (métro, RER, Transilien), rafraîchis toutes les 30 s. Ils sont **calculés**
-dans l'app (`calcPassages`) : grille de départs de chaque mission selon la fréquence de l'heure, plus le temps de
-parcours théorique jusqu'à la station (profil de marche et arrêts) ; marqués « ≈ ». Quand l'API RATP communautaire
-répond (métro et RER, `GET /api/v1/metro/passages/:station`, sans clé), ces lignes prennent les heures annoncées
-(`mergePassages`). La fenêtre Trajet fait de même pour la station de départ.
+**Horaires de passage, sans aucune API** (`metro.live.js`) : toucher une station affiche ses prochains passages,
+**calculés** dans l'app (`calcPassages`) : grille de départs de chaque mission selon la fréquence de sa ligne à
+l'heure (`METRO_HEADWAYS`, RER et Transilien par branche), plus le temps de parcours jusqu'à la station (profil de
+marche, arrêts plus longs dans les grandes correspondances : `dwellAt`) ; marqués « ≈ ».
 
-**Recalage des rames** : la RATP ne publie pas la position GPS des rames. Pour chaque mission qui passe à la station
-touchée, l'heure d'arrivée annoncée moins le temps de parcours théorique depuis le terminus donne l'heure de départ
-de la rame ; toute la grille de départs de la mission est décalée d'autant (`trainsOnPattern(tt, ms, line, offsetS)`).
-Les rames passent donc à la station aux heures annoncées. Le recalage dure 15 minutes et ne s'applique qu'à l'heure
-réelle (pas en simulation accélérée).
+**Affichage seulement avec un itinéraire** (`metro.layer.js`) : sans itinéraire en transports, rien n'est dessiné.
+Avec un itinéraire, seules ses lignes apparaissent (tracé, stations) et leurs rames roulent **en 3D** : une boîte à la
+taille réelle de la rame (`trainSize`), orientée le long de la voie, translucide en tunnel ; de loin, un point.
 
 Tests : `node --test metro.test.js`.
 

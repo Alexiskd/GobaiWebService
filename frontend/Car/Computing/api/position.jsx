@@ -81,7 +81,5 @@ export const fetchMetroNetwork = (signal) => (metroNetwork ??= (async () => {
 })().catch((e) => { metroNetwork = null; throw e; }));
 /** Lance la lecture du réseau en arrière-plan (barre d'itinéraire ouverte, approche de Paris). */
 export const prefetchMetroNetwork = () => { fetchMetroNetwork().catch(() => {}); };
-/** Prochains passages en temps réel d'une station (identifiant IDFM) : { realtime, items: [{ line, destination, at }] }. */
-export const fetchMetroPassages = (ref, signal) => get(`/metro/passages/${encodeURIComponent(ref)}`, { signal });
 /** Trajet le plus rapide par la route (profil 'pied', 'velo' ou 'voiture'), via le serveur (OSRM, sans clé). */
 export const fetchRoad = (profile, a, b, signal) => get(`/metro/trajet?mode=${encodeURIComponent(profile)}&de=${a.lat.toFixed(6)},${a.lon.toFixed(6)}&a=${b.lat.toFixed(6)},${b.lon.toFixed(6)}`, { signal });

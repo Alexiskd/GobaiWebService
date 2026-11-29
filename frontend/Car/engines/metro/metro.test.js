@@ -1,8 +1,8 @@
 // Tests du moteur du métro : node --test metro.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, lineLabel, lineMode, pointAtKm, profileOf, serviceDay, timetable, trainsOnPattern } from './metro.motion.js';
-import { cameraOverMetro } from './metro.layer.js';
+import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, dwellAt, lineLabel, lineMode, pointAtKm, profileOf, serviceDay, stationLinesOf, timetable, trainsOnPattern } from './metro.motion.js';
+import { cameraOverMetro, routeLines, trainSize } from './metro.layer.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
 import { VEHICLES, planDeplacement } from './deplacement.js';
 import { getRoute, routeFrame, segmentPoints, setRoute, splitUnderground, subscribeRoute } from './route.store.js';
@@ -226,4 +226,23 @@ test('tracé : parties en tunnel séparées des parties au sol, sans trou', () =
   assert.deepEqual(runs.map((r) => [r.under, r.pts.length]), [[true, 2], [false, 3], [true, 2]]);
   assert.equal(runs[1].pts[0], pts[1]);
   assert.deepEqual(splitUnderground([{ lat: 0, lon: 0 }, { lat: 1, lon: 1 }]).map((r) => r.under), [false]);
+});
+
+test('calque : lignes de l’itinéraire seulement, gabarit des rames, arrêts plus longs en correspondance', () => {
+  assert.deepEqual([...routeLines({ segments: [{ mode: 'marche' }, { mode: 'metro', line: '4' }, { mode: 'metro', line: 'rer-b' }] })], ['4', 'rer-b']);
+  assert.equal(routeLines(null).size, 0);
+  assert.equal(trainSize('1').length, 90);
+  assert.equal(trainSize('8').length, 75);
+  assert.equal(trainSize('3bis').length, 45);
+  assert.ok(trainSize('rer-a').length > 200 && trainSize('rer-a').height > 4);
+  const net = { stations: [{ name: 'Châtelet', lines: ['1', '4', '7', '11', '14', 'rer-a'] }, { name: 'Odéon', lines: ['4', '10'] }, { name: 'Cité', lines: ['4'] }] };
+  const at = stationLinesOf(net);
+  assert.equal(dwellAt({ name: 'Châtelet' }, P, at), P.dwellS + 25);
+  assert.equal(dwellAt({ name: 'Odéon' }, P, at), P.dwellS + 8);
+  assert.equal(dwellAt({ name: 'Cité' }, P, at), P.dwellS);
+  assert.equal(dwellAt({ name: 'Cité' }, P), P.dwellS);
+  // Fréquences par ligne : ligne 14 plus fréquente que la 10 en pointe ; branches de la 13 à deux fois le tronc.
+  const peak = Date.parse('2026-12-01T07:30:00Z');
+  assert.ok(headwayS('14', peak) < headwayS('10', peak));
+  assert.equal(headwayS('13', peak), 240);
 });
