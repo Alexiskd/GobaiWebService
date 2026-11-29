@@ -3,9 +3,9 @@
  * sur le globe CesiumJS (comme les rues). Ils tournent avec la Terre, se couchent en vue 3/4 et restent visibles
  * depuis l'espace (continents dès le niveau 1).
  *
- * Ordre d'apparition selon le zoom : les continents de loin (niveaux 1-2), les pays (dès 3, chacun à la plus grande
- * taille qui tient dans ses frontières), puis les métropoles, les grandes villes, les villes, et les
- * lieux habités des tuiles OpenFreeMap (villes, villages, hameaux) de plus en plus près.
+ * Ordre d'apparition selon le zoom (voir LEVELS) : continents (dans la langue la plus parlée du continent), pays
+ * (dans leur langue et leur écriture, à la plus grande taille qui tient dans leurs frontières), capitales, grandes
+ * agglomérations, villes, petites villes, villages, hameaux, lieux-dits : deux niveaux de zoom entre chaque catégorie.
  *
  * Sans chevauchement et jamais coupés entre deux tuiles : le choix des noms est déterministe. Pays et villes : grille
  * de cases au niveau de zoom (le plus important de chaque case, refusé si une case voisine en garde un plus
@@ -13,7 +13,7 @@
  * dans leur tuile de données, entiers dedans, sans chevaucher un pays ou une ville gardés.
  */
 // Lieux habités d'une tuile de données, réglages par type et clé de comparaison des noms.
-import { PLACE_CLASSES, placeKey, placesFromTile } from './roadStyle.jsx';
+import { placeKey, placesFromTile } from './roadStyle.jsx';
 // Latitude maximale du Web Mercator.
 import { MAX_LATITUDE } from '../mercator.jsx';
 
@@ -30,39 +30,43 @@ const REACH = 4;
 const FONT = '"Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /**
- * Style par type de nom : taille (pixels d'une tuile de 256, avant l'échelle d'affichage), graisse, couleur. Pays en
- * capitales espacées, taille fixe à l'écran. Villes : quatre niveaux, comme les étiquettes de l'app (0 métropole … 3 petite ville).
+ * Niveaux des noms, du plus loin au plus près ; chaque catégorie a son niveau de tuile d'apparition (minZoom), deux
+ * niveaux après la précédente, et reste ensuite (sauf continents, puis pays, qui s'effacent en zoomant) :
+ *   continents 1-2 · pays 3-8 · capitales 5 · grandes agglomérations (≥ 1 million) 7 · villes (≥ 100 000) 9 ·
+ *   petites villes 11 · villages 13 · hameaux et quartiers 15 · lieux-dits 17.
+ * Style : taille (pixels d'une tuile de 256, avant l'échelle d'affichage), graisse, couleur ; order : priorité de pose.
  */
-export const LABEL_STYLE = {
-  continent: { size: () => 15, weight: 600, color: 'rgba(255,255,255,0.62)' },
-  // Pays : taille la plus grande qui tient dans ses frontières, entre min et max (13).
-  country: { size: () => 13, min: 7, weight: 600, color: 'rgba(255,255,255,0.78)' },
-  city: [
-    { size: 13, weight: 700, color: '#ffffff' },
-    { size: 12, weight: 600, color: '#ffffff' },
-    { size: 11, weight: 600, color: 'rgba(242,245,250,0.96)' },
-    { size: 10, weight: 500, color: 'rgba(225,231,240,0.92)' },
-  ],
-  halo: 'rgba(0,0,0,0.6)',
+export const LEVELS = {
+  continent: { order: 0, minZoom: 1, maxZoom: 2, size: 15, weight: 600, color: 'rgba(255,255,255,0.62)' },
+  // Pays : taille la plus grande qui tient dans ses frontières, de 13 à 7.
+  country: { order: 1, minZoom: 3, maxZoom: 8, size: 13, min: 7, weight: 600, color: 'rgba(255,255,255,0.78)' },
+  capital: { order: 2, minZoom: 5, size: 13, weight: 700, color: '#ffffff' },
+  metro: { order: 3, minZoom: 7, size: 12, weight: 600, color: '#ffffff' },
+  city: { order: 4, minZoom: 9, size: 11, weight: 600, color: 'rgba(242,245,250,0.96)' },
+  town: { order: 5, minZoom: 11, size: 10, weight: 500, color: 'rgba(230,235,243,0.94)' },
+  village: { order: 6, minZoom: 13, size: 9.5, weight: 500, color: 'rgba(220,226,236,0.9)' },
+  hamlet: { order: 7, minZoom: 15, size: 9, weight: 500, color: 'rgba(210,218,230,0.86)' },
+  locality: { order: 8, minZoom: 17, size: 8.5, weight: 500, color: 'rgba(200,210,224,0.82)' },
 };
+/** Halo sombre de tous les noms. */
+export const LABEL_HALO = 'rgba(0,0,0,0.6)';
 /**
  * Correction de taille mesurée sur téléphone : CesiumJS agrandit un pixel de tuile d'environ 1,45 fois plus que
  * l'estimation des rues (roadDisplayScale) ; sans elle, un nom de 13 pixels s'affichait à près de 30 pixels.
  */
 export const LABEL_SCALE = 0.69;
-/** Niveau d'apparition des villes de l'app selon leur niveau (métropole dès 3, petite ville dès 8). */
-const CITY_MIN_ZOOM = [3, 4, 6, 8];
 
 /**
  * Continents, écrits seuls quand la Terre est vue de loin (niveaux 1 et 2) ; les pays prennent le relais au niveau 3.
  */
 export const CONTINENTS = [
-  { text: 'Asie', lon: 92, lat: 47 }, { text: 'Afrique', lon: 19, lat: 6 }, { text: 'Amérique du Nord', lon: -100, lat: 47 },
-  { text: 'Amérique du Sud', lon: -59, lat: -14 }, { text: 'Europe', lon: 16, lat: 53 }, { text: 'Océanie', lon: 134, lat: -25 },
-  { text: 'Antarctique', lon: 30, lat: -78 },
+  // Nom dans la langue la plus parlée de chaque continent (langue maternelle) : mandarin, arabe, anglais, espagnol,
+  // russe ; Antarctique sans population : anglais (langue du traité).
+  { text: '亚洲', lon: 92, lat: 47, lang: 'zh' }, { text: 'أفريقيا', lon: 19, lat: 6, lang: 'ar' },
+  { text: 'North America', lon: -100, lat: 47, lang: 'en' }, { text: 'América del Sur', lon: -59, lat: -14, lang: 'es' },
+  { text: 'Европа', lon: 16, lat: 53, lang: 'ru' }, { text: 'Oceania', lon: 134, lat: -25, lang: 'en' },
+  { text: 'Antarctica', lon: 30, lat: -78, lang: 'en' },
 ];
-/** Niveaux : continents jusqu'à 2, pays de 3 à 7. */
-const CONTINENT_MAX_ZOOM = 2, COUNTRY_MIN_ZOOM = 3, COUNTRY_MAX_ZOOM = 7;
 
 /** Position Web Mercator au niveau z, en pixels d'une tuile de 256 (x vers l'est, y vers le sud). */
 export function worldPx(lon, lat, z) {
@@ -71,40 +75,45 @@ export function worldPx(lon, lat, z) {
 }
 
 /** Capitales espacées (espaces fines entre les lettres), pour les pays. */
-export const spaced = (text) => [...String(text).toLocaleUpperCase('fr')].join(' ');
+export const spaced = (text) => {
+  const t = String(text);
+  // Écritures latine, grecque et cyrillique : capitales espacées ; les autres (chinois, arabe, indiennes…) restent
+  // telles quelles (pas de capitales, et des espaces casseraient les liaisons entre lettres).
+  if (!/^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\s\p{P}\p{N}]+$/u.test(t)) return t;
+  return [...t.toLocaleUpperCase('fr')].join(' ');
+};
 
-/** Niveau d'une ville de l'app : 0 métropole (8 M), 1 grande ville (2 M) ou capitale, 2 ville (300 000), 3 sinon. */
-export const cityTier = (c) => {
+/** Catégorie d'une ville de l'app : capitale, grande agglomération (≥ 1 million), ville (≥ 100 000), petite ville. */
+export const cityLevel = (c) => {
+  if (c?.capital) return 'capital';
   const pop = c?.pop || 0;
-  if (pop >= 8e6) return 0;
-  if (pop >= 2e6 || c?.capital) return 1;
-  return pop >= 3e5 ? 2 : 3;
+  return pop >= 1e6 ? 'metro' : pop >= 1e5 ? 'city' : 'town';
 };
 
 /**
- * Noms à poser : pays (dans leur ordre d'importance, du niveau 1 au niveau 7 selon leur rang) puis villes de l'app
- * (triées par population, dès le niveau 3 à 8 selon leur taille). Chaque nom : texte, position, type, niveau de
- * style, priorité (petite = posée d'abord) et niveaux d'apparition.
+ * Noms à poser : continents, pays (dans leur ordre d'importance, avec leur contour), puis villes de l'app (triées par
+ * population). Chaque nom : texte, position, catégorie (level), priorité (petite = posée d'abord : catégorie, puis
+ * importance) et niveaux d'apparition de sa catégorie.
  */
+const entry = (level, fields, i) => ({ ...fields, level, kind: level, prio: LEVELS[level].order * 1e6 + i, minZoom: LEVELS[level].minZoom, maxZoom: LEVELS[level].maxZoom ?? LABEL_MAX_ZOOM });
 export function labelEntries({ countries = [], cities = [] } = {}) {
   const out = [];
-  CONTINENTS.forEach((c, i) => out.push({ text: spaced(c.text), lon: c.lon, lat: c.lat, kind: 'continent', prio: -100 + i, minZoom: LABEL_MIN_ZOOM, maxZoom: CONTINENT_MAX_ZOOM }));
+  CONTINENTS.forEach((c, i) => out.push(entry('continent', { text: spaced(c.text), lon: c.lon, lat: c.lat }, i)));
   countries.forEach((c, i) => {
     // Sans contour (frontières pas encore reçues) : pas de nom, il pourrait déborder.
     if (!Number.isFinite(c?.lon) || !Number.isFinite(c?.lat) || !c.text || !Array.isArray(c.ring) || c.ring.length < 6) return;
-    out.push({ text: spaced(c.text), lon: c.lon, lat: c.lat, ring: c.ring, kind: 'country', prio: i, minZoom: COUNTRY_MIN_ZOOM, maxZoom: COUNTRY_MAX_ZOOM });
+    out.push(entry('country', { text: spaced(c.text), lon: c.lon, lat: c.lat, ring: c.ring }, i));
   });
   cities.forEach((c, i) => {
     const text = c?.nameFr || c?.name;
     if (!Number.isFinite(c?.lon) || !Number.isFinite(c?.lat) || !text) return;
-    const tier = cityTier(c);
-    out.push({ text, lon: c.lon, lat: c.lat, kind: 'city', tier, prio: 100000 + tier * 100000 + i, minZoom: CITY_MIN_ZOOM[tier], maxZoom: LABEL_MAX_ZOOM });
+    out.push(entry(cityLevel(c), { text, lon: c.lon, lat: c.lat }, i));
   });
   return out;
 }
 
 /** Style d'un nom (pays, ou ville et lieu selon leur niveau). */
-export const styleOf = (e, z) => (e.kind === 'country' || e.kind === 'continent' ? { ...LABEL_STYLE[e.kind], size: LABEL_STYLE[e.kind].size(z) } : LABEL_STYLE.city[Math.max(0, Math.min(3, e.tier ?? 3))]);
+export const styleOf = (e) => LEVELS[e.level] ?? LEVELS.town;
 
 /** Boîte d'un nom en pixels du niveau (centrée sur sa position), à une taille de police donnée. */
 function boxAt(e, px, py, font, weight, measure, scale) {
@@ -222,13 +231,13 @@ export function planPlaces(places, z, dataBounds, globalKept, { measure, scale =
   const near = new Map();
   for (const g of globalKept) { const k = placeKey(g.text); (near.get(k) || near.set(k, []).get(k)).push(g); }
   const list = places
-    .filter((p) => (PLACE_CLASSES[p.place]?.minZoom ?? 99) <= z)
+    .filter((p) => (LEVELS[p.level]?.minZoom ?? 99) <= z)
     .filter((p) => !(near.get(placeKey(p.name)) || []).some((g) => Math.abs(g.lon - p.lon) < 0.3 && Math.abs(g.lat - p.lat) < 0.3))
-    .sort((a, b) => a.order - b.order);
+    .sort((a, b) => (LEVELS[a.level]?.order ?? 9) - (LEVELS[b.level]?.order ?? 9) || a.order - b.order);
   const kept = [];
   for (const p of list) {
     const [px, py] = worldPx(p.lon, p.lat, z);
-    const e = boxOf({ text: p.name, lon: p.lon, lat: p.lat, kind: 'place', tier: p.tier, prio: p.order }, px, py, z, measure, scale);
+    const e = boxOf({ text: p.name, lon: p.lon, lat: p.lat, kind: p.level, level: p.level, prio: (LEVELS[p.level]?.order ?? 9) * 1e6 + p.order }, px, py, z, measure, scale);
     const b = e.box;
     if (b[0] < dataBounds[0] || b[1] < dataBounds[1] || b[2] > dataBounds[2] || b[3] > dataBounds[3]) continue;
     if (globalKept.some((g) => overlap(g.box, b)) || kept.some((k) => overlap(k.box, b))) continue;
@@ -325,7 +334,7 @@ export class LabelTileSource {
     const labels = planLabelTile(this.entries, places, coord, { measure: (t, f, w) => this.measure(t, f, w), scale: this.displayScale * LABEL_SCALE });
     if (!labels.length) return (this.blank ??= this.makeCanvas(4));
     const size = this.sizeFor(coord.z), s = size / 256, canvas = this.makeCanvas(size), ctx = canvas.getContext('2d');
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = LABEL_STYLE.halo;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = LABEL_HALO;
     for (const l of labels) {
       ctx.font = `${l.weight} ${l.font * s}px ${FONT}`;
       ctx.lineWidth = l.font * s * 0.28;

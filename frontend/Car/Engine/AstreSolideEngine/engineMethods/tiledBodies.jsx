@@ -16,6 +16,7 @@ import { isKindHidden } from '../BodyEngine/bodyKinds.jsx';
 import { sitesFromRegions } from '../../EruptionEngine/sunSurfaceMath.jsx';
 import { pickSystem } from '../../SystemeEngine/PerivolumeEngine/systemPick.js';
 import { WELL_LINE_OPACITY, MODEL_POLAR_LIMIT, AMBIENT_SHADED, SUN_LIGHT, SHADE_FADE_MS, ORBIT_POINTS } from './constants.jsx';
+import { localCountryName } from '../LabelEngine/countryNativeNames.jsx';
 
 // Méthodes : astres tuilés (modèle commun).
 
@@ -506,7 +507,7 @@ export const tiledBodyMethods = {
     // Milieu de chaque pays calculé depuis ses frontières : les noms s'y posent.
     this.countryLabels.setCountries(countries);
     // Mêmes milieux pour les noms à plat.
-    this.labelTiles?.setCountries(this.countryLabels.items.map((c) => ({ text: c.text, lon: c.lon, lat: c.lat, rank: c.rank, ring: c.ring })));
+    this.labelTiles?.setCountries(this.countryLabels.items.map((c) => ({ text: localCountryName(c.name), lon: c.lon, lat: c.lat, rank: c.rank, ring: c.ring })));
     // Applique la visibilité.
     this.applyBorders();
   // Fin de setBorders.
