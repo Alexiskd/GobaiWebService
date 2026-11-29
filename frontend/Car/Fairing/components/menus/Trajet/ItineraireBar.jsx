@@ -8,11 +8,11 @@ const TrajetContent = lazy(() => import('./Trajet.jsx').then((m) => ({ default: 
 
 /**
  * Repliée : un champ « Où allez-vous ? » de la largeur du bandeau. Touchée (ou bouton Trajet de la barre d'outils,
- * adresse /trajet) : elle se déplie sous le bandeau avec le départ, l'arrivée, la durée, l'itinéraire (modèle ou
- * métro de Paris), les prochains passages et les billets. Échap ou × la replie ; le départ et l'arrivée restent.
+ * adresse /trajet) : elle se déplie sous le bandeau avec la façon de se déplacer, le départ, l'arrivée, le trajet le
+ * plus court, les prochains passages et les billets. Échap ou × la replie ; le départ et l'arrivée restent.
  * `open` / `onOpen` / `onClose` : état déplié, tenu par la scène (panneau 'trip') ; `compact` : téléphone.
  */
-export function ItineraireBar({ open, onOpen, onClose, onOpenAssistant, compact = false }) {
+export function ItineraireBar({ open, onOpen, onClose, compact = false }) {
   // Le contenu (recherche, calculs, métro, billets) n'est chargé qu'à la première ouverture.
   const [loaded, setLoaded] = useState(open);
   useEffect(() => { if (open) setLoaded(true); }, [open]);
@@ -39,7 +39,7 @@ export function ItineraireBar({ open, onOpen, onClose, onOpenAssistant, compact 
             </Tooltip>
           </div>
           <Suspense fallback={<div className="flex flex-row gap-3 items-center p-2"><CircularProgress size={18} /><span className="t-body2">Chargement…</span></div>}>
-            <TrajetContent open={open} onClose={onClose} onOpenAssistant={onOpenAssistant} autoFocus={open} />
+            <TrajetContent open={open} autoFocus={open} />
           </Suspense>
         </section>
       )}
