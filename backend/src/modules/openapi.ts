@@ -25,6 +25,7 @@ const TAGS: [string, string][] = [
   ['World Atlas', 'Pays en TopoJSON, source des frontières.'],
   ['Villes', 'Villes du globe avec recherche.'],
   ['Lieux', 'Recherche de lieux et noms de villes.'],
+  ['Métro', 'Métro de Paris : lignes, tunnels, stations dans l’ordre (OpenStreetMap) et prochains passages en temps réel (PRIM).'],
   ['Position', 'Position GPS sur la Terre ou la Lune, temps de trajet (durée seule) et itinéraire par étapes (un moyen de locomotion par étape).'],
   // Le site.
   ['Contributions', 'Placements LiDAR proposés par les visiteurs, comptes et votes.'],

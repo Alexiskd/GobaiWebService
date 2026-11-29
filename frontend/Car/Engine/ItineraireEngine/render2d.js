@@ -4,7 +4,7 @@
  * Les étapes aériennes, dans la vue d'ensemble, sont tracées en arc pointillé léger : leur modélisation 3D a sa propre vue.
  */
 import { fitProjection, pointAt, unwrapLongitudes } from './geo.js';
-import { locate } from './modes.js';
+import { easeAt, locate } from './modes.js';
 
 /** Couleurs du rendu, reprises du thème de l'interface par l'appelant. */
 const DEFAULT_COLORS = { background: '#0b1220', grid: 'rgba(255,255,255,.08)', text: '#e8eefc', start: '#43a047', end: '#e53935' };
@@ -56,7 +56,7 @@ export function createRenderer2D(canvas) {
     const spot = options.highlight != null ? { track: tracks[options.highlight], local: u, index: options.highlight } : locate(tracks, u);
     if (spot) {
       const pts = flat[spot.index].pts;
-      const p = pointAt(pts, spot.local);
+      const p = pointAt(pts, easeAt(spot.track, spot.local));
       drawVehicle(ctx, project(p), spot.track);
     }
   }

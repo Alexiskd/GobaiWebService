@@ -31,3 +31,9 @@ export const computeItinerary = (provider, key, a, b, signal) => callWithKey('po
  * { status: 'ok', offers, source, note? } ou { status: 'non-configure' | 'aucun' | 'erreur', message, source }.
  */
 export const fetchTickets = (a, b, date, signal) => post('/position/billets', { a, b, ...(date ? { date } : {}) }, { signal });
+
+/** Réseau du métro de Paris (lignes, tracés avec tunnels, stations dans l'ordre) : gardé pour la session. */
+let metroNetwork = null;
+export const fetchMetroNetwork = (signal) => (metroNetwork ??= get('/metro/reseau', { signal }).catch((e) => { metroNetwork = null; throw e; }));
+/** Prochains passages en temps réel d'une station (identifiant IDFM) : { realtime, items: [{ line, destination, at }] }. */
+export const fetchMetroPassages = (ref, signal) => get(`/metro/passages/${encodeURIComponent(ref)}`, { signal });

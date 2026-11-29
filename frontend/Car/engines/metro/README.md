@@ -1,0 +1,58 @@
+# Engine `metro` — métro de Paris en 3D
+
+Calque du globe CesiumJS de la Terre. Il s'allume tout seul au-dessus de Paris, sous 120 km d'altitude, sans rien à
+cocher. On y voit :
+- **les tunnels** : chaque ligne à sa vraie profondeur, d'après OpenStreetMap (`tunnel`, `layer`). Les viaducs
+  aériens des lignes 2 et 6 sont au-dessus du sol. À travers le sol, les tunnels restent visibles en pointillés de la
+  couleur de la ligne ;
+- **les stations** : un point, et leur nom sous 6 km d'altitude ;
+- **les rames** : elles roulent entre les stations à l'heure de l'app.
+
+Données : `GET /api/v1/metro/reseau` (backend `services/locations/metro`). OpenStreetMap via Overpass, sans clé,
+gardé 24 h sur le serveur.
+
+## Temps entre deux stations (`metro.motion.js`)
+
+Profil trapézoïdal, d'après la distance `D` entre les stations, mesurée le long du tracé :
+
+```
+D ≥ vmax²/2a + vmax²/2d :  t = vmax/a + vmax/d + (D − vmax²/2a − vmax²/2d) / vmax   (accélère, roule, freine)
+sinon                    :  v = √(2·D·a·d/(a+d)),  t = v/a + v/d                    (accélère puis freine)
+```
+
+Ensuite, arrêt en station (`dwellS`). Les profils par ligne :
+
+| Lignes | a = d | vmax | arrêt |
+|---|---|---|---|
+| classiques | 1,0 m/s² | 70 km/h | 25 s |
+| automatiques 1 et 4 | 1,2 m/s² | 70 km/h | 20 s |
+| 14 et Grand Paris Express | 1,3 m/s² | 80 km/h | 22 s |
+
+`hopDistanceAt(D, t)` donne la distance parcourue au bout de `t` secondes : c'est ce qui fait rouler les rames, avec
+accélération, vitesse de pointe, freinage et arrêt.
+
+**Fréquences (horaires théoriques, heure de Paris)** :
+- en pointe en semaine : 1 min 45 sur les lignes automatiques, 2 min 30 sur les autres ;
+- en journée : 3 à 5 min ;
+- en soirée : 4 à 6 min ;
+- après 23 h : 6 à 8 min ;
+- les lignes 3bis et 7bis passent deux fois moins souvent ;
+- service de 5 h 30 à 1 h 15, et jusqu'à 2 h 15 les nuits du vendredi et du samedi.
+
+## Itinéraire (`metro.routing.js`)
+
+Plus court chemin en temps (Dijkstra sur les couples station-ligne) :
+1. marche jusqu'à une station à moins de 1,5 km (4,5 km/h, distance à vol d'oiseau allongée de 30 % pour les rues) ;
+2. attente d'une demi-fréquence ;
+3. roulage et arrêts en station ;
+4. correspondances (4 min plus l'attente) ;
+5. marche jusqu'à l'arrivée.
+
+Le résultat a la forme d'un itinéraire de `Engine/ItineraireEngine`, avec deux types d'étapes, `marche` et `metro`.
+Chaque étape `metro` porte la couleur de sa ligne, les stations desservies et la courbe temps → distance (`ease`).
+Dans la fenêtre Trajet, la rame de l'animation accélère donc, freine et s'arrête à chaque station.
+
+**Temps réel (facultatif)** : la clé `PRIM_API_KEY` d'Île-de-France Mobilités, réglée sur le serveur, ajoute les
+prochains passages à la station de départ (`GET /api/v1/metro/passages/:ref`).
+
+Tests : `node --test metro.test.js`.

@@ -25,7 +25,8 @@ export function createGroundEngine(spec) {
         lengthKm, minutes: segment.minutes,
         points: sampleAlong(smooth, samples).map((p) => ({ ...p, alt: 0 })),
         // Arrêts : les points intermédiaires fournis par le modèle (gares, arrêts), seulement pour les moyens à arrêts.
-        stops: spec.stops ? (segment.waypoints ?? []).map((w) => ({ lat: w.lat, lon: w.lon })) : [],
+        // (Métro : les stations fournies par l'étape, distinctes des points du tracé.)
+        stops: spec.stops ? (segment.stops ?? segment.waypoints ?? []).map((w) => ({ lat: w.lat, lon: w.lon })) : [],
         from: segment.from, to: segment.to,
       };
     },

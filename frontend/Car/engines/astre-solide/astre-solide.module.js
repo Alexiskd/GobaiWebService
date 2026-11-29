@@ -30,6 +30,8 @@ import { createBodyTerrainProvider, createTerrainProvider } from './astre-solide
 // Importe le tangage de la vue 3/4, les réglages de l'ombre, la vue three.js traduite et le passage des repères.
 // Importe les paramètres de l'astre redessinés sur le globe (rues, frontières, noms, lieux et pays de la Lune).
 import { GlobeOverlays } from './astre-solide.overlays.js';
+// Calque 3D du métro de Paris (tunnels, stations, rames qui roulent) : Terre seulement.
+import { MetroLayer } from '../metro/metro.layer.js';
 // Importe les profils de tuiles par astre (fond des océans en relief).
 import { roadDisplayScale, tileProfile } from './astre-solide.tiles.js';
 import { centeredCameraLonLat, cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
@@ -142,6 +144,8 @@ export class AstreSolideGlobe {
       this.syncTerrain();
       // Paramètres de l'astre de la scène three.js, redessinés sur le globe (voir astre-solide.overlays.js).
       this.overlays = new GlobeOverlays({ Cesium: this.Cesium, viewer: this.viewer, engine: this.engine, body, ellipsoid: this.ellipsoid });
+      // Métro de Paris : allumé tout seul au-dessus de Paris (réseau demandé au serveur à la première approche).
+      this.metro = body.id === 'earth' ? new MetroLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid, load: () => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroNetwork()) }) : null;
       // À chaque mouvement : verrou du nord, HUD, et retour à la scène three.js si la caméra s'éloigne.
       this.viewer.camera.changed.addEventListener(() => this.onCameraChange());
       // Sensibilité du changement de caméra : 1 % (assez pour suivre le zoom).
@@ -176,7 +180,7 @@ export class AstreSolideGlobe {
   // destroyViewer : détruit le globe de l'astre en cours (début).
   destroyViewer() {
     // Paramètres de l'astre libérés avant le globe.
-    this.overlays?.destroy(); this.overlays = null; this.everLoaded = false;
+    this.overlays?.destroy(); this.overlays = null; this.metro?.destroy(); this.metro = null; this.everLoaded = false;
     // Globe détruit, s'il existe.
     if (this.viewer && !this.viewer.isDestroyed()) this.viewer.destroy();
     // Conteneur retiré.
@@ -512,6 +516,8 @@ export class AstreSolideGlobe {
     this.applyShade(); this.syncSun(); this.syncImagery(); this.syncResolution();
     // Paramètres de l'astre de près : tous les calques (repères HTML de three.js masqués).
     this.overlays?.sync(true);
+    // Métro de Paris : tunnels, stations et rames à l'heure de l'app.
+    this.metro?.update(e.simMs);
     // Rotation automatique, hors glisser.
     if (e.autoRotate && !e.drag) this.camera.autoRotate(dt);
   // Fin de tick.

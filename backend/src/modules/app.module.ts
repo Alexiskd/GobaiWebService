@@ -41,6 +41,8 @@ import { MarsModule } from './mars.module';
 import { MercuryModule } from './mercury.module';
 // Module du Soleil : point sous-solaire et activité solaire.
 import { SunModule } from './sun.module';
+// Module du métro de Paris (réseau, tunnels, temps réel).
+import { MetroModule } from './metro.module';
 // Module du blocage des API externes : liste des API déconnectées.
 import { ApisModule } from './apis.module';
 // Module des contributions : comptes, placements LiDAR et votes.
@@ -87,6 +89,7 @@ import { AuthenticiteModule } from './authenticite.module';
     MercuryModule,
     // Routes du Soleil.
     SunModule,
+    MetroModule,
     // World Atlas (pays en TopoJSON), source des frontières : /api/v1/world-atlas
     // Routes de World Atlas, importé avant les frontières qui s'en servent.
     WorldAtlasModule,

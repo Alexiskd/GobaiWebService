@@ -1,0 +1,119 @@
+// Tests du moteur du métro : node --test metro.test.js
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, pointAtKm, serviceDay, timetable, trainsOnPattern } from './metro.motion.js';
+import { cameraOverMetro } from './metro.layer.js';
+import { nearMetro, routeMetro } from './metro.routing.js';
+
+const P = PROFILES.standard;
+
+test('temps entre deux stations : profil trapézoïdal, triangulaire si l’interstation est courte', () => {
+  // 560 m (interstation moyenne) : ≈ 48 s de roulage à 70 km/h de pointe.
+  const t = hopTimeS(560, P);
+  assert.ok(t > 40 && t < 55, `560 m → ${t.toFixed(1)} s`);
+  // Longue interstation : la vitesse moyenne approche la vitesse de pointe.
+  assert.ok(2000 / hopTimeS(2000, P) * 3.6 > 55);
+  // Très courte : triangle (jamais la vitesse de pointe).
+  const short = hopTimeS(150, P);
+  assert.ok(Math.abs(short - 2 * Math.sqrt(150 / P.accel)) < 1e-6);
+  assert.equal(hopTimeS(0, P), 0);
+});
+
+test('distance parcourue : continue, croissante, de 0 à la longueur de l’interstation', () => {
+  for (const d of [150, 560, 1800]) {
+    const T = hopTimeS(d, P);
+    let prev = -1;
+    for (let k = 0; k <= 50; k++) {
+      const s = hopDistanceAt(d, (T * k) / 50, P);
+      assert.ok(s >= prev - 1e-9);
+      prev = s;
+    }
+    assert.ok(Math.abs(hopDistanceAt(d, T, P) - d) < 1e-6);
+    assert.ok(Math.abs(hopDistanceAt(d, T / 2, P) - d / 2) < 1e-6, 'symétrique : moitié du temps = moitié de la distance');
+  }
+});
+
+const STOPS = [{ km: 0 }, { km: 0.6 }, { km: 1.1 }, { km: 2.0 }];
+test('horaire et position : à quai pendant l’arrêt, puis en route', () => {
+  const tt = timetable(STOPS, P);
+  assert.equal(tt.dep[1] - tt.arr[1], P.dwellS);
+  assert.equal(kmAt(STOPS, tt, tt.arr[1] + 5, P).stop, 1);
+  const mid = kmAt(STOPS, tt, (tt.dep[1] + tt.arr[2]) / 2, P);
+  assert.equal(mid.stop, -1);
+  assert.ok(mid.km > 0.6 && mid.km < 1.1);
+  assert.equal(kmAt(STOPS, tt, tt.total + 10, P).km, 2.0);
+});
+
+test('point sur le tracé au kilomètre', () => {
+  const path = [[2.3, 48.8, -18], [2.31, 48.8, -18], [2.32, 48.8, 8]];
+  const km = [0, 0.73, 1.46];
+  const p = pointAtKm(path, km, 1.095);
+  assert.ok(Math.abs(p.lon - 2.315) < 1e-9);
+  assert.ok(p.h > -18 && p.h < 8);
+  assert.ok(Math.abs(p.heading - 90) < 1);
+});
+
+test('service et fréquences à l’heure de Paris', () => {
+  // Mardi 1er décembre 2026, 8 h 30 à Paris (UTC+1) : pointe.
+  const peak = Date.parse('2026-12-01T07:30:00Z');
+  assert.equal(headwayS('4', peak), 105);
+  assert.equal(headwayS('8', peak), 150);
+  assert.equal(headwayS('3bis', peak), 300);
+  // 3 h du matin un mercredi : service fermé (la veille finissait à 1 h 15).
+  assert.equal(serviceDay(Date.parse('2026-12-02T02:00:00Z')).open, false);
+  // Samedi 1 h 45 : encore ouvert (nuit du vendredi au samedi, jusqu'à 2 h 15).
+  assert.equal(serviceDay(Date.parse('2026-12-05T00:45:00Z')).open, true);
+});
+
+test('rames d’une mission : environ durée / fréquence, aucune à 4 h du matin', () => {
+  const tt = timetable(Array.from({ length: 25 }, (_, i) => ({ km: i * 0.6 })), P);
+  const noon = Date.parse('2026-12-01T11:00:00Z');
+  const n = trainsOnPattern(tt, noon, '8').length;
+  const expected = tt.total / headwayS('8', noon);
+  assert.ok(Math.abs(n - expected) <= 1.01, `${n} rames, ${expected.toFixed(1)} attendues`);
+  assert.equal(trainsOnPattern(tt, Date.parse('2026-12-02T03:00:00Z'), '8').length, 0);
+});
+
+// Petit réseau : ligne 1 (A–B–C, ouest-est), ligne 4 (D–B–E, nord-sud), correspondance à B.
+const mk = (line, stops) => {
+  const path = stops.map((s) => [s.lon, s.lat, -18]);
+  const pathKm = [0]; for (let i = 1; i < stops.length; i++) pathKm.push(pathKm[i - 1] + 1.0);
+  return { id: `${line}-${stops[0].name}`, line, from: stops[0].name, to: stops.at(-1).name, path, pathKm, stops: stops.map((s, i) => ({ ...s, km: pathKm[i], h: -18 })) };
+};
+const S = { A: { name: 'A', lat: 48.86, lon: 2.30 }, B: { name: 'B', lat: 48.86, lon: 2.3137 }, C: { name: 'C', lat: 48.86, lon: 2.3274 }, D: { name: 'D', lat: 48.869, lon: 2.3137 }, E: { name: 'E', lat: 48.851, lon: 2.3137 } };
+const NET = {
+  lines: [
+    { id: '1', color: '#FFCE00', patterns: [mk('1', [S.A, S.B, S.C]), mk('1', [S.C, S.B, S.A])] },
+    { id: '4', color: '#C04191', patterns: [mk('4', [S.D, S.B, S.E]), mk('4', [S.E, S.B, S.D])] },
+  ],
+  stations: [
+    { ...S.A, lines: ['1'] }, { ...S.B, lines: ['1', '4'] }, { ...S.C, lines: ['1'] }, { ...S.D, lines: ['4'] }, { ...S.E, lines: ['4'] },
+  ],
+};
+
+test('itinéraire : marche, deux lignes avec correspondance, marche ; animation qui accélère et s’arrête', () => {
+  const noon = Date.parse('2026-12-01T11:00:00Z');
+  const r = routeMetro(NET, { lat: 48.8601, lon: 2.2995 }, { lat: 48.8509, lon: 2.3138 }, noon);
+  assert.deepEqual(r.segments.map((s) => s.mode), ['marche', 'metro', 'metro', 'marche']);
+  assert.equal(r.segments[1].line, '1');
+  assert.equal(r.segments[2].line, '4');
+  assert.equal(r.segments[1].color, '#FFCE00');
+  const ease = r.segments[1].ease;
+  assert.deepEqual(ease[0], [0, 0]);
+  assert.ok(Math.abs(ease.at(-1)[0] - 1) < 1e-9 && Math.abs(ease.at(-1)[1] - 1) < 1e-9);
+  for (let i = 1; i < ease.length; i++) assert.ok(ease[i][0] >= ease[i - 1][0] && ease[i][1] >= ease[i - 1][1] - 1e-9);
+  assert.match(r.summary, /2 lignes, 1 correspondance/);
+});
+
+test('itinéraire : à pied si c’est plus court, rien loin du métro', () => {
+  const near = routeMetro(NET, { lat: 48.86, lon: 2.3001 }, { lat: 48.8601, lon: 2.3008 }, Date.parse('2026-12-01T11:00:00Z'));
+  assert.deepEqual(near.segments.map((s) => s.mode), ['marche']);
+  assert.equal(routeMetro(NET, { lat: 45.76, lon: 4.83 }, S.C), null);
+  assert.equal(nearMetro(NET, { lat: 45.76, lon: 4.83 }), false);
+});
+
+test('calque : visible au-dessus de Paris, sous 120 km d’altitude', () => {
+  assert.equal(cameraOverMetro(2.35, 48.86, 5_000), true);
+  assert.equal(cameraOverMetro(2.35, 48.86, 500_000), false);
+  assert.equal(cameraOverMetro(4.83, 45.76, 5_000), false);
+});
