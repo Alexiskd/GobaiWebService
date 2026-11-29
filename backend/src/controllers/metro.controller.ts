@@ -1,5 +1,5 @@
 // Routes du métro de Paris : réseau (lignes, tunnels, stations) et prochains passages en temps réel.
-import { Controller, Get, Header, NotFoundException, Param, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Header, Param, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MetroService } from '../services/locations/metro/metro.service';
 
@@ -16,9 +16,9 @@ export class MetroController {
     return {
       module: 'metro',
       description: 'Réseau du métro de Paris (lignes, tracés, tunnels, stations dans l’ordre) et prochains passages.',
-      source: 'OpenStreetMap (ODbL) via Overpass, sans clé ; temps réel : API PRIM d’Île-de-France Mobilités (clé PRIM_API_KEY).',
-      realtime: this.metro.realtime,
-      endpoints: { reseau: '/api/v1/metro/reseau', passages: '/api/v1/metro/passages/:ref' },
+      source: 'OpenStreetMap (ODbL) via Overpass, sans clé ; temps réel : API PRIM d’Île-de-France Mobilités (clé PRIM_API_KEY) ou, sans clé, API RATP communautaire (api-ratp.pierre-grimaud.fr).',
+      prim: this.metro.realtime,
+      endpoints: { reseau: '/api/v1/metro/reseau', passages: '/api/v1/metro/passages/:station' },
     };
   }
 
@@ -34,14 +34,12 @@ export class MetroController {
     }
   }
 
-  // Route GET /api/v1/metro/passages/:ref : prochains passages d'une station (temps réel, clé PRIM).
-  @Get('passages/:ref')
+  // Route GET /api/v1/metro/passages/:station : prochains passages en direct d'une station (identifiant du réseau ou IDFM).
+  @Get('passages/:station')
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Prochains passages en temps réel d’une station (identifiant IDFM), si la clé PRIM est réglée' })
-  async passages(@Param('ref') ref: string) {
-    if (!this.metro.realtime) return { realtime: false, items: [] };
-    const items = await this.metro.passages(ref).catch(() => null);
-    if (items === null) throw new NotFoundException('Pas de passages pour cette station');
-    return { realtime: true, items };
+  @ApiOperation({ summary: 'Prochains passages en temps réel d’une station (PRIM si la clé est réglée, sinon API RATP sans clé)' })
+  async passages(@Param('station') station: string) {
+    const r = await this.metro.passages(station).catch(() => null);
+    return r ? { realtime: true, source: r.source, items: r.items } : { realtime: false, source: null, items: [] };
   }
 }

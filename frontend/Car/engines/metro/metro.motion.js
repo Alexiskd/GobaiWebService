@@ -159,20 +159,22 @@ export function headwayS(line, ms) {
 
 /**
  * Rames d'une mission à cet instant (horaires théoriques) : une rame part du terminus toutes les `headwayS`
- * secondes depuis l'ouverture ; renvoie pour chacune le temps écoulé depuis son départ. Aucune nouvelle rame après
- * la fin du service ; les rames déjà parties terminent leur course.
+ * secondes depuis l'ouverture, décalées de `offsetS` (recalage sur le temps réel : metro.live.js) ; renvoie pour
+ * chacune le temps écoulé depuis son départ. Aucune nouvelle rame après la fin du service ; les rames déjà parties
+ * terminent leur course.
  */
-export function trainsOnPattern(tt, ms, line) {
+export function trainsOnPattern(tt, ms, line, offsetS = 0) {
   const svc = serviceDay(ms);
   const h = headwayS(line, ms);
   const out = [];
   if (svc.serviceS < 0) return out;
-  // Départ le plus récent (multiple de h), puis les rames parties avant, tant qu'elles roulent.
-  const lastDep = Math.min(svc.serviceS, svc.endS) - (Math.min(svc.serviceS, svc.endS) % h);
-  for (let dep = lastDep; dep >= 0; dep -= h) {
+  const off = ((offsetS % h) + h) % h;
+  // Départ le plus récent (off + multiple de h), puis les rames parties avant, tant qu'elles roulent.
+  const last = Math.min(svc.serviceS, svc.endS);
+  for (let dep = off + Math.floor((last - off) / h) * h; dep >= 0; dep -= h) {
     const tau = svc.serviceS - dep;
     if (tau > tt.total) break;
-    out.push(tau);
+    if (tau >= 0) out.push(tau);
   }
   return out;
 }

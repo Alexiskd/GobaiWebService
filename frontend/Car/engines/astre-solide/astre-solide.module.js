@@ -145,7 +145,7 @@ export class AstreSolideGlobe {
       // Paramètres de l'astre de la scène three.js, redessinés sur le globe (voir astre-solide.overlays.js).
       this.overlays = new GlobeOverlays({ Cesium: this.Cesium, viewer: this.viewer, engine: this.engine, body, ellipsoid: this.ellipsoid });
       // Métro de Paris : allumé tout seul au-dessus de Paris (réseau demandé au serveur à la première approche).
-      this.metro = body.id === 'earth' ? new MetroLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid, load: () => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroNetwork()) }) : null;
+      this.metro = body.id === 'earth' ? new MetroLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid, load: () => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroNetwork()), passages: (key) => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroPassages(key)) }) : null;
       // À chaque mouvement : verrou du nord, HUD, et retour à la scène three.js si la caméra s'éloigne.
       this.viewer.camera.changed.addEventListener(() => this.onCameraChange());
       // Sensibilité du changement de caméra : 1 % (assez pour suivre le zoom).

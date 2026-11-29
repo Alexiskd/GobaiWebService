@@ -52,7 +52,7 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
   const [nonce, setNonce] = useState(0);
   // Itinéraire demandé par le bouton « Itinéraire » : 'idle' | 'loading' | 'done' | 'error'.
   const [itin, setItin] = useState({ status: 'idle', data: null, error: null });
-  // Prochains passages en temps réel à la station de départ de l'itinéraire en métro (clé PRIM sur le serveur).
+  // Prochains passages en temps réel à la station de départ de l'itinéraire en métro (PRIM ou RATP, sans clé).
   const [passages, setPassages] = useState(null);
   const provider = session?.provider ?? DEFAULT_PROVIDER;
   const signature = tripSignature(a, b, provider);
@@ -112,10 +112,10 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
       const data = routeMetro(net, a, b, Date.now());
       if (!data) { setItin({ status: 'error', data: null, error: { message: 'Départ ou arrivée trop loin du métro (plus de 1,5 km d’une station).' } }); return; }
       setItin({ status: 'done', data, error: null });
-      // Temps réel (clé PRIM sur le serveur) : prochains passages à la station de départ.
+      // Temps réel (PRIM si la clé est réglée sur le serveur, sinon RATP sans clé) : prochains passages au départ.
       const board = data.segments.find((sg) => sg.mode === 'metro');
-      if (board?.boardRef) {
-        fetchMetroPassages(board.boardRef, ctrl.signal).then((r) => {
+      if (board?.boardStation) {
+        fetchMetroPassages(board.boardStation, ctrl.signal).then((r) => {
           if (r?.realtime && r.items?.length) setPassages({ station: board.boardName, items: r.items });
         }, () => {});
       }
@@ -221,8 +221,8 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
               <div className="flex flex-row gap-1.5 flex-wrap items-center" aria-label="Prochains passages">
                 <span className="t-caption text-soft">Prochains passages à {passages.station} (temps réel) :</span>
                 {passages.items.slice(0, 4).map((p) => (
-                  <Chip key={`${p.at}${p.destination}`} size="small" variant="outlined"
-                    label={`${Math.max(0, Math.round((Date.parse(p.at) - Date.now()) / 60000))} min · ${p.destination}`} />
+                  <Chip key={`${p.line}${p.at}${p.destination}`} size="small" variant="outlined"
+                    label={`${/^\d/.test(String(p.line)) ? `M${p.line} · ` : ''}${Math.max(0, Math.round((Date.parse(p.at) - Date.now()) / 60000))} min · ${p.destination}`} />
                 ))}
               </div>
             )}

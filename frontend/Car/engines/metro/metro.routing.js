@@ -5,6 +5,7 @@
  * couples (station, ligne). Le résultat a la forme d'un itinéraire de Engine/ItineraireEngine (étapes `marche` et
  * `metro`) : la fenêtre Trajet l'affiche et l'anime comme les autres.
  */
+import { stationKey } from './metro.live.js';
 import { headwayS, hopDistanceAt, hopTimeS, profileOf } from './metro.motion.js';
 
 /** Marche : 4,5 km/h, distances à vol d'oiseau allongées de 30 % (rues). */
@@ -194,7 +195,7 @@ function rideSegment(index, line, ride, waitS, ms) {
     from: { lat: stops[0].lat, lon: stops[0].lon }, to: { lat: stops[n].lat, lon: stops[n].lon },
     waypoints: pts.length >= 2 ? pts.slice(1, -1) : [],
     stops: stops.map((s) => ({ lat: s.lat, lon: s.lon, name: s.name })),
-    boardRef: stops[0].ref ?? null, boardName: stops[0].name, line: line.id,
+    boardStation: stationKey(stops[0].name), boardName: stops[0].name, line: line.id,
     minutes, km: k1 - k0, ease,
     speedKmh: Math.round(((k1 - k0) / (t / 3600)) * 10) / 10,
   };
