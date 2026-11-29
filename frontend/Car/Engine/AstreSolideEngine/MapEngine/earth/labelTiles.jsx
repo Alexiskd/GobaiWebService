@@ -16,6 +16,8 @@
 import { placeKey, placesFromTile } from './roadStyle.jsx';
 // Latitude maximale du Web Mercator.
 import { MAX_LATITUDE } from '../mercator.jsx';
+// Masque des terres : les continents ne dépassent jamais des littoraux.
+import { continentLands } from './landMask.jsx';
 
 /** Niveaux couverts : dès le niveau 1 (la Terre entière), jusqu'au niveau le plus fin des rues. */
 export const LABEL_MIN_ZOOM = 1;
@@ -38,7 +40,8 @@ const FONT = '"Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-
  * Style : taille (pixels d'une tuile de 256, avant l'échelle d'affichage), graisse, couleur ; order : priorité de pose.
  */
 export const LEVELS = {
-  continent: { order: 0, minZoom: 1, maxZoom: 2, size: 15, weight: 600, color: 'rgba(255,255,255,0.62)' },
+  // Continents : centrés dans leurs terres, à la plus grande taille qui tient sans dépasser des littoraux (15 à 6).
+  continent: { order: 0, minZoom: 1, maxZoom: 2, size: 15, min: 6, weight: 600, color: 'rgba(255,255,255,0.62)' },
   // Pays : taille la plus grande qui tient dans ses frontières, de 13 à 7.
   country: { order: 1, minZoom: 3, maxZoom: 8, size: 13, min: 7, weight: 600, color: 'rgba(255,255,255,0.78)' },
   // Capitales et grandes agglomérations (≥ 1 million) : même niveau, même taille.
@@ -63,14 +66,16 @@ export const LABEL_SCALE = 0.69;
 
 /**
  * Continents, écrits seuls quand la Terre est vue de loin (niveaux 1 et 2) ; les pays prennent le relais au niveau 3.
+ * id : ses terres (landMask.continentOf) ; lon, lat : son centre, qui départage deux places aussi centrées.
  */
 export const CONTINENTS = [
   // Nom français, et au-dessus le nom dans la langue la plus parlée du continent (langue maternelle) : mandarin,
   // arabe, anglais, espagnol, russe ; Antarctique sans population : anglais (langue du traité).
-  { text: 'Asie', native: '亚洲', lon: 92, lat: 47 }, { text: 'Afrique', native: 'أفريقيا', lon: 19, lat: 6 },
-  { text: 'Amérique du Nord', native: 'North America', lon: -100, lat: 47 }, { text: 'Amérique du Sud', native: 'América del Sur', lon: -59, lat: -14 },
-  { text: 'Europe', native: 'Европа', lon: 16, lat: 53 }, { text: 'Océanie', native: 'Oceania', lon: 134, lat: -25 },
-  { text: 'Antarctique', native: 'Antarctica', lon: 30, lat: -78 },
+  { id: 'asia', text: 'Asie', native: '亚洲', lon: 92, lat: 47 }, { id: 'africa', text: 'Afrique', native: 'أفريقيا', lon: 19, lat: 6 },
+  { id: 'north-america', text: 'Amérique du Nord', native: 'North America', lon: -100, lat: 47 },
+  { id: 'south-america', text: 'Amérique du Sud', native: 'América del Sur', lon: -59, lat: -14 },
+  { id: 'europe', text: 'Europe', native: 'Европа', lon: 16, lat: 53 }, { id: 'oceania', text: 'Océanie', native: 'Oceania', lon: 134, lat: -25 },
+  { id: 'antarctica', text: 'Antarctique', native: 'Antarctica', lon: 30, lat: -78 },
 ];
 
 /** Position Web Mercator au niveau z, en pixels d'une tuile de 256 (x vers l'est, y vers le sud). */
@@ -106,7 +111,7 @@ export const nativeLine = (main, local) => (local && fold(local) !== fold(main) 
 const entry = (level, fields, i) => ({ ...fields, level, kind: level, prio: LEVELS[level].order * 1e6 + i, minZoom: LEVELS[level].minZoom, maxZoom: LEVELS[level].maxZoom ?? LABEL_MAX_ZOOM });
 export function labelEntries({ countries = [], cities = [] } = {}) {
   const out = [];
-  CONTINENTS.forEach((c, i) => out.push(entry('continent', { text: spaced(c.text), native: nativeLine(c.text, c.native), lon: c.lon, lat: c.lat }, i)));
+  CONTINENTS.forEach((c, i) => out.push(entry('continent', { id: c.id, text: spaced(c.text), compact: c.text.toLocaleUpperCase('fr'), native: nativeLine(c.text, c.native), lon: c.lon, lat: c.lat }, i)));
   countries.forEach((c, i) => {
     // Sans contour (frontières pas encore reçues) : pas de nom, il pourrait déborder.
     if (!Number.isFinite(c?.lon) || !Number.isFinite(c?.lat) || !c.text || !Array.isArray(c.ring) || c.ring.length < 6) return;
@@ -192,6 +197,57 @@ function boxOf(e, px, py, z, measure, scale) {
   const font = st.size * scale;
   return { ...e, px, py, font, weight: st.weight, color: st.color, box: boxAt(e, px, py, font, st.weight, measure, scale) };
 }
+/** Marge sur terre voulue autour d'un nom de continent (part de sa taille de police) : il ne frôle pas les côtes. */
+const CONTINENT_MARGIN = 0.5;
+/** Rayon autour du centre de gravité (part de l'emprise du continent) où un nom reste « centré ». */
+const CONTINENT_NEAR = 0.2;
+
+/**
+ * Place d'un nom de continent au niveau z, dans ses propres terres (`land` : son masque, landMask.jsx) : la plus
+ * grande taille (de 15 à 6) à laquelle il tient entièrement sur terre, avec une marge, près du centre de gravité du
+ * continent (sa surface réelle sur le globe), en capitales espacées puis serrées ; à cette taille, la place la plus
+ * proche de ce centre. Si rien ne tient près du centre : la place la plus proche qui tient, sans marge. Aucune : null
+ * (jamais de nom qui dépasse des littoraux).
+ */
+export function placeContinent(e, z, land, measure, scale) {
+  const area = land?.ready ? land.bounds(z) : null;
+  if (!area) return null;
+  const st = LEVELS.continent, [cx, cy] = land.center(z) ?? worldPx(e.lon, e.lat, z), coarse = 2 ** z;
+  // Le bloc des deux lignes est centré sur le centre de gravité. Rayon « centré » : un cinquième de l'emprise du continent autour de son centre de gravité.
+  const near = (CONTINENT_NEAR * Math.max(area[2] - area[0], area[3] - area[1])) ** 2;
+  const variants = [e.text, e.compact].filter((t, i, a) => t && a.indexOf(t) === i);
+  const clear = (b, g) => land.boxOnLand([b[0] - g, b[1] - g, b[2] + g, b[3] + g], z);
+  // Plus proche place du centre où le nom tient (avec la marge `g`, et dans le rayon centré si demandé), ou null.
+  const nearest = (rel, g, centered) => {
+    let best = null;
+    // Centre du bloc (nom et nom local au-dessus) par rapport au point de pose.
+    const ox = (rel[0] + rel[2]) / 2, oy = (rel[1] + rel[3]) / 2;
+    const tryAt = (px, py) => {
+      const d = (px + ox - cx) ** 2 + (py + oy - cy) ** 2;
+      if ((centered && d > near) || (best && d >= best.d)) return;
+      const box = [px + rel[0], py + rel[1], px + rel[2], py + rel[3]];
+      if (clear(box, g)) best = { px, py, box, d };
+    };
+    for (let py = area[1] - rel[1]; py <= area[3] - rel[3]; py += coarse) {
+      for (let px = area[0] - rel[0]; px <= area[2] - rel[2]; px += coarse) tryAt(px, py);
+    }
+    // Affinée au pixel autour de la place trouvée.
+    if (best) { const c = best; for (let dy = 1 - coarse; dy < coarse; dy++) for (let dx = 1 - coarse; dx < coarse; dx++) tryAt(c.px + dx, c.py + dy); }
+    return best;
+  };
+  // D'abord centré avec sa marge (taille réduite plutôt que décentrée), sinon la place la plus proche qui tient.
+  for (const centered of [true, false]) {
+    for (let size = st.size; size >= st.min; size *= 0.9) {
+      const font = size * scale, g = centered ? Math.max(1, Math.round(font * CONTINENT_MARGIN)) : 1;
+      for (const text of variants) {
+        const b = nearest(boxAt({ ...e, text }, 0, 0, font, st.weight, measure, scale), g, centered);
+        if (b) return { ...e, text, px: b.px, py: b.py, font, weight: st.weight, color: st.color, box: b.box };
+      }
+    }
+  }
+  return null;
+}
+
 const overlap = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 const intersects = (box, x0, y0, x1, y1) => box[0] < x1 && box[2] > x0 && box[1] < y1 && box[3] > y0;
 
@@ -200,19 +256,27 @@ const intersects = (box, x0, y0, x1, y1) => box[0] < x1 && box[2] > x0 && box[1]
  * refusé si une case voisine garde un nom plus important qui le chevauche. Déterministe : chaque tuile qui calcule
  * la même zone garde les mêmes noms (aucun nom coupé entre deux tuiles).
  */
-export function planGlobal(entries, z, [x0, y0, x1, y1], { measure, scale = 1 }) {
+export function planGlobal(entries, z, [x0, y0, x1, y1], { measure, scale = 1, land = null, cache = null }) {
   // Zone élargie : les cases voisines des cases de la zone.
   const m = (REACH + 1) * CELL, ex0 = x0 - m, ey0 = y0 - m, ex1 = x1 + m, ey1 = y1 + m;
   // Le plus important de chaque case (un pays qui ne tient pas dans ses frontières n'occupe pas de case).
   const boxed = new Map();
   for (const e of entries) {
     if (z < e.minZoom || z > e.maxZoom) continue;
-    const [px, py] = worldPx(e.lon, e.lat, z);
+    // Continent : place calculée une fois par niveau (centrée dans ses terres), ou aucune.
+    let placed = null;
+    if (e.kind === 'continent') {
+      const key = `${z}|${scale}|${e.text}`;
+      placed = cache?.has(key) ? cache.get(key) : placeContinent(e, z, land?.[e.id], measure, scale);
+      cache?.set(key, placed);
+      if (!placed) continue;
+    }
+    const [px, py] = placed ? [placed.px, placed.py] : worldPx(e.lon, e.lat, z);
     if (px < ex0 || px > ex1 || py < ey0 || py > ey1) continue;
     const k = `${Math.floor(px / CELL)},${Math.floor(py / CELL)}`;
     const w = boxed.get(k);
     if (w && w.prio <= e.prio) continue;
-    const b = boxOf(e, px, py, z, measure, scale);
+    const b = placed || boxOf(e, px, py, z, measure, scale);
     if (b) boxed.set(k, b);
   }
   // Gardés : aucun gagnant voisin plus important qui chevauche.
@@ -260,14 +324,14 @@ export function planPlaces(places, z, dataBounds, globalKept, { measure, scale =
  * Noms à écrire dans la tuile (z, x, y) : pays et villes gardés, plus les lieux de sa tuile de données ; positions
  * en pixels de la tuile de 256 (centre du nom). `places` : lieux de la tuile de données (placesFromTile), ou vide.
  */
-export function planLabelTile(entries, places, { z, x, y }, { measure, scale = 1 }) {
+export function planLabelTile(entries, places, { z, x, y }, { measure, scale = 1, land = null, cache = null }) {
   const t = [x * 256, y * 256, (x + 1) * 256, (y + 1) * 256];
   // Tuile de données des lieux, en pixels du niveau z.
   const dz = Math.min(z, DATA_MAX_ZOOM), f = 2 ** (z - dz), span = 256 * f;
   const dx = Math.floor(x / f), dy = Math.floor(y / f), data = [dx * span, dy * span, (dx + 1) * span, (dy + 1) * span];
   // Pays et villes gardés autour de la tuile et de sa tuile de données (même résultat pour toutes ses tuiles).
   const zone = [Math.min(t[0], data[0]), Math.min(t[1], data[1]), Math.max(t[2], data[2]), Math.max(t[3], data[3])];
-  const global = planGlobal(entries, z, zone, { measure, scale });
+  const global = planGlobal(entries, z, zone, { measure, scale, land, cache });
   const placed = places?.length ? planPlaces(places, z, data, global, { measure, scale }) : [];
   // Noms qui touchent la tuile, en pixels de la tuile.
   return [...global, ...placed]
@@ -299,12 +363,20 @@ export class LabelTileSource {
     // Échelle d'affichage (tuile agrandie à l'écran sur téléphone), comme les rues.
     this.displayScale = 1;
     this.measureCtx = null;
+    // Terres de chaque continent (contours des pays) et places des continents déjà calculées.
+    this.land = {};
+    this.continentCache = new Map();
   }
 
   /** Prête quand au moins un pays ou une ville est connu. */
   get ready() { return this.entries.length > 0; }
 
   setCountries(countries) { this.countries = Array.isArray(countries) ? countries : []; this.rebuild(); }
+  /** Pays de GET /borders (tous leurs morceaux) : les terres de chaque continent, où poser son nom. */
+  setLand(countries) {
+    this.land = continentLands(countries);
+    this.rebuild();
+  }
   setCities(cities) { this.cities = Array.isArray(cities) ? cities : []; this.rebuild(); }
   setVisible({ countries = this.showCountries, cities = this.showCities } = {}) {
     if (countries === this.showCountries && cities === this.showCities) return;
@@ -313,10 +385,11 @@ export class LabelTileSource {
   setDisplayScale(k) {
     if (!(Number.isFinite(k) && k > 0)) return;
     const next = Math.min(1, Math.max(0.35, k));
-    if (next !== this.displayScale) { this.displayScale = next; this.version++; }
+    if (next !== this.displayScale) { this.displayScale = next; this.continentCache.clear(); this.version++; }
   }
   rebuild() {
     this.entries = labelEntries({ countries: this.showCountries ? this.countries : [], cities: this.showCities ? this.cities : [] });
+    this.continentCache.clear();
     this.version++;
   }
 
@@ -341,7 +414,7 @@ export class LabelTileSource {
   /** Canevas de la tuile, ou un canevas vide de 4 pixels (rien à écrire). */
   async loadImage(coord) {
     const places = await this.placesFor(coord);
-    const labels = planLabelTile(this.entries, places, coord, { measure: (t, f, w) => this.measure(t, f, w), scale: this.displayScale * LABEL_SCALE });
+    const labels = planLabelTile(this.entries, places, coord, { measure: (t, f, w) => this.measure(t, f, w), scale: this.displayScale * LABEL_SCALE, land: this.land, cache: this.continentCache });
     if (!labels.length) return (this.blank ??= this.makeCanvas(4));
     const size = this.sizeFor(coord.z), s = size / 256, canvas = this.makeCanvas(size), ctx = canvas.getContext('2d');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = LABEL_HALO;
