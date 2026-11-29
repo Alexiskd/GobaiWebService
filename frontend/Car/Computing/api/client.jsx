@@ -85,7 +85,8 @@ const GET_CACHE_MS = 20_000;
 const GET_CACHE_MAX = 200;
 // Descriptions de couches : leur modèle d'adresse porte un jeton qui expire ; leur mémoire est gérée par
 // TileSource (expiration comprise). Ici, elles sont seulement partagées en cours de route, jamais resservies.
-const NO_CACHE_PREFIXES = ['/tiles/layers/'];
+// Réseau des transports : gardé à part (fetchMetroNetwork, Cache API) ; passages et trajets : toujours frais.
+const NO_CACHE_PREFIXES = ['/tiles/layers/', '/metro/'];
 // Réponses réussies récentes : clé (chemin + paramètres) → { until, value }.
 const getCache = new Map();
 // Lectures en cours : clé → promesse partagée.
@@ -131,7 +132,7 @@ function untilAborted(promise, signal) {
 
 // GET appelle l'API ; sans API joignable, il renvoie les données locales de repli (le site reste utilisable seul).
 // Une vraie erreur de l'API (JSON, code 4xx/5xx) remonte en ApiError : c'est une réponse, pas une absence.
-export async function get(path, { signal, query } = {}) {
+export async function get(path, { signal, query, noCopy = false } = {}) {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   const key = `${path}${queryString(query)}`;
   const cacheable = !NO_CACHE_PREFIXES.some((p) => path.startsWith(p));
@@ -158,7 +159,8 @@ export async function get(path, { signal, query } = {}) {
     ).finally(() => { if (getInflight.get(key) === shared) getInflight.delete(key); });
   }
   // Chaque appelant reçoit sa propre copie : une réponse partagée modifiée par un composant ne change pas les autres.
-  return untilAborted(shared, signal).then(({ value }) => copyOf(value));
+  // `noCopy` : grosse réponse lue une seule fois (réseau des transports), rendue telle quelle, sans copie profonde.
+  return untilAborted(shared, signal).then(({ value }) => (noCopy ? value : copyOf(value)));
 }
 
 // Copie profonde d'une réponse JSON.
