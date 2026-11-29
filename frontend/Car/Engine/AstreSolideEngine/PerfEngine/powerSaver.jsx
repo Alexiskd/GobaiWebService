@@ -1,7 +1,7 @@
 // Importe la gamme de l'appareil et la lecture des informations du navigateur.
 import { currentDeviceInfo, deviceTier } from './deviceTier.jsx';
 // Rythme d'images et économie d'énergie, selon l'appareil.
-// Ordinateur : qualité complète, densité de pixels jusqu'à 2, aucun plafond logiciel d'images.
+// Ordinateur : qualité complète, densité de pixels jusqu'à 2, environ 60 images par seconde en mouvement, 30 au repos.
 // Appareil tenu en main (tous les smartphones, voir deviceTier.jsx) : profil de sa gamme (HANDHELD_TIERS) —
 // 30 images par seconde en mouvement (24 en gamme basse), 20 / 15 / 10 au repos, densité 1,5 / 1,25 / 1,
 // shaders allégés (QUALITY_TIERS). Un téléphone n'a pas de ventilateur : c'est ce qui évite la surchauffe.
@@ -24,10 +24,22 @@ export const TARGET_FPS = 50;
 // Déclare et exporte la durée d'une image à ce rythme : 20 ms.
 export const TARGET_FRAME_MS = 1000 / TARGET_FPS;
 
+/**
+ * Plafond d'un ordinateur : environ 60 images par seconde, quelle que soit la fréquence de l'écran (120, 144, 165 Hz…).
+ * Sans plafond, un écran à 144 Hz faisait dessiner 144 images par seconde : 2,4 fois plus de travail pour la carte
+ * graphique, donc de chaleur et de bruit de ventilateur, pour une différence invisible sur une scène spatiale.
+ * 64 plutôt que 60 : un écran à 60 Hz n'est jamais ralenti à 30 par une petite irrégularité des rappels du navigateur.
+ */
+// Déclare et exporte la durée d'une image d'ordinateur en mouvement : 1/64 de seconde.
+export const DESKTOP_FRAME_MS = 1000 / 64;
+/** Ordinateur au repos (aucun geste depuis IDLE_AFTER_MS, caméra arrivée) : 30 images par seconde suffisent. */
+// Déclare et exporte la durée d'une image d'ordinateur au repos : 1/30 de seconde.
+export const DESKTOP_IDLE_FRAME_MS = 1000 / 30;
+
 // Déclare et exporte le profil d'un ordinateur : densité de pixels plafonnée à 2 dès le départ, plancher de la
 // résolution adaptative à 0,75, anticrénelage, anisotropie de 8 (16 pour les tuiles des cartes : vues rasantes nettes,
-// toujours bornée par la carte graphique). Aucun plafond logiciel d'images : 60 par seconde et plus.
-export const DESKTOP_PROFILE = { handheld: false, tier: 'desktop', dprMax: 2, dprStart: 2, dprMin: 0.75, frameMs: 0, antialias: true, anisotropy: 8, tileAnisotropy: 16 };
+// toujours bornée par la carte graphique). Environ 60 images par seconde en mouvement, 30 au repos.
+export const DESKTOP_PROFILE = { handheld: false, tier: 'desktop', dprMax: 2, dprStart: 2, dprMin: 0.75, frameMs: DESKTOP_FRAME_MS, idleFrameMs: DESKTOP_IDLE_FRAME_MS, antialias: true, anisotropy: 8, tileAnisotropy: 16 };
 
 /** Rythme d'un téléphone en mouvement : 30 images par seconde (haut et milieu de gamme), 24 en gamme basse. */
 // Déclare et exporte le rythme d'un téléphone en mouvement.
@@ -80,8 +92,9 @@ export function targetFrameMs(profile, { covered = false, saving = false, idle =
   if (covered) return COVERED_FRAME_MS;
   // Économie d'énergie : la durée d'une image au repos.
   if (saving) return IDLE_FRAME_MS;
-  // Appareil tenu en main au repos, hors du système d'une planète : la plus longue des deux durées, celle du profil ou celle du repos.
-  if (profile.handheld && idle && !profile.system) return Math.max(profile.frameMs, profile.idleFrameMs ?? IDLE_FRAME_MS);
+  // Au repos, hors du système d'une planète (téléphone) : la plus longue des deux durées, celle du profil ou celle du
+  // repos. Un ordinateur a aussi son rythme de repos (idleFrameMs) ; un profil sans rythme de repos n'en a pas.
+  if (idle && !profile.system && (profile.handheld || profile.idleFrameMs > 0)) return Math.max(profile.frameMs, profile.idleFrameMs ?? IDLE_FRAME_MS);
   // Sinon : la durée du profil.
   return profile.frameMs;
 // Fin de targetFrameMs.
@@ -183,8 +196,9 @@ export function uploadShare(avgNormalizedMs) {
 /** Durée d'image ramenée à l'échelle « 60 images par seconde », pour juger la fluidité quel que soit le rythme visé. */
 // Déclare et exporte normalizedFrameMs : la durée brute et la durée visée.
 export function normalizedFrameMs(rawDt, frameMs) {
-  // Avec une durée visée : la durée brute multipliée par le rapport entre 16,7 ms et cette durée ; sinon la durée brute.
-  return frameMs > 0 ? rawDt * (FULL_FRAME_MS / frameMs) : rawDt;
+  // Durée visée plus longue qu'une image à 60 par seconde : la durée brute multipliée par le rapport entre 16,7 ms et
+  // cette durée ; sinon (plafond de l'ordinateur à 1/64 s, ou sans limite) la durée brute, jugée à l'échelle 60.
+  return frameMs > FULL_FRAME_MS ? rawDt * (FULL_FRAME_MS / frameMs) : rawDt;
 // Fin de normalizedFrameMs.
 }
 

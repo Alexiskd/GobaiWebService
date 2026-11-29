@@ -48,7 +48,7 @@ test('profils téléphone : 30 images par seconde en mouvement, densité et anti
   // Le téléphone de référence est le haut de gamme, à 30 images par seconde.
   assert.equal(HANDHELD_PROFILE, HANDHELD_TIERS.high); assert.equal(HANDHELD_FPS, 30);
   // L'ordinateur : densité 2, plancher 0,75, aucune limite logicielle, anticrénelage.
-  assert.deepEqual([DESKTOP_PROFILE.dprMax, DESKTOP_PROFILE.dprMin, DESKTOP_PROFILE.frameMs, DESKTOP_PROFILE.antialias], [2, 0.75, 0, true]);
+  assert.deepEqual([DESKTOP_PROFILE.dprMax, DESKTOP_PROFILE.dprMin, Math.round(1000 / DESKTOP_PROFILE.frameMs), DESKTOP_PROFILE.antialias], [2, 0.75, 64, true]);
   // Rythme visé commun du cadenceur : 50 images par seconde (inchangé).
   assert.equal(TARGET_FPS, 50);
 // Fin du test.
@@ -217,7 +217,7 @@ test('rythme visé : 30 en mouvement et 20 au repos sur téléphone, 20 en mode 
   // Gamme basse au repos : 10 images par seconde.
   assert.equal(targetFrameMs(HANDHELD_TIERS.low, { idle: true }), 100);
   // Ordinateur au repos : jamais ralenti seul, aucune limite logicielle.
-  assert.equal(targetFrameMs(DESKTOP_PROFILE, { idle: true }), 0);
+  assert.equal(targetFrameMs(DESKTOP_PROFILE, { idle: true }), 1000 / 30);       // ordinateur au repos : 30 images par seconde
   // Ordinateur en mode économie : la durée de repos.
   assert.equal(targetFrameMs(DESKTOP_PROFILE, { saving: true }), IDLE_FRAME_MS);        // mode économie : partout
   // Mode économie et scène recouverte : la durée sous l'écran de chargement.
