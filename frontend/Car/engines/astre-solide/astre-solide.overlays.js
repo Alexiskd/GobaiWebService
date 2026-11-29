@@ -20,8 +20,8 @@
 import { tileSourceImageryProvider } from './astre-solide.imagery.js';
 // Importe les lieux de la Lune (mêmes données que les repères three.js).
 import { MOON_FEATURES } from '../../Engine/AstreSolideEngine/MoonEngine/moonFeatures.jsx';
-// Importe les pays de la Lune : frontières et noms d'après les alunissages.
-import { countryLabels, moonBorders } from '../../Engine/AstreSolideEngine/MoonEngine/moonCountries.jsx';
+// Importe les pays et les continents de la Lune : frontières lissées et noms.
+import { continentLabels, countryLabels, moonBorders, moonContinentBorders } from '../../Engine/AstreSolideEngine/MoonEngine/moonCountries.jsx';
 // Importe l'identifiant du calque des rues de la Terre.
 import { ROADS_LAYER_ID } from '../../Engine/AstreSolideEngine/MapEngine/earth/roadSource.jsx';
 
@@ -84,12 +84,35 @@ export function moonPlaces(types, features = MOON_FEATURES) {
 // Fin de moonPlaces.
 }
 
-/** Pays de la Lune, calculés une seule fois (données figées). */
-// memo : une fonction de calcul (début).
-const memo = (fn) => { let v = null; return () => (v ??= fn()); };
-// Frontières et noms des pays de la Lune, gardés.
-const MOON_BORDERS = memo(() => Object.assign(moonBorders(), { ref: 'pays-lune' }));
-const MOON_COUNTRY_LABELS = memo(() => Object.assign(countryLabels().map((c) => ({ ...c, rank: 0, kind: 'country', color: moonCountryColor(c.id) })), { ref: 'pays-lune' }));
+/**
+ * Calcul fait une seule fois, en différé : la première demande lance le calcul au prochain moment libre du navigateur
+ * (le découpage de la Lune prend une centaine de millisecondes, jamais pendant une image) et renvoie null ; les
+ * demandes suivantes (sync est appelé à chaque image) reçoivent le résultat dès qu'il est prêt.
+ */
+// deferred : une fonction de calcul (début).
+export const deferred = (fn) => {
+  // Résultat et calcul lancé.
+  let v = null, queued = false;
+  // Lance le calcul au prochain moment libre (requestIdleCallback, sinon setTimeout).
+  const run = () => { v = fn(); };
+  return () => {
+    if (v || queued) return v;
+    queued = true;
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 500 }); else setTimeout(run, 0);
+    return null;
+  };
+// Fin de deferred.
+};
+/**
+ * Fondus des noms de la Lune selon la distance (en rayons) : de loin les continents, de près les pays, en fondu
+ * enchaîné entre 0,9 et 1,5 rayon. [proche, opacité proche, loin, opacité loin].
+ */
+export const MOON_LABEL_FADES = Object.freeze({ continent: [0.9, 0, 1.5, 1], country: [0.9, 1, 1.5, 0] });
+// Frontières et noms des pays et des continents de la Lune, calculés une fois en différé.
+const MOON_BORDERS = deferred(() => Object.assign(moonBorders(), { ref: 'pays-lune' }));
+const MOON_CONTINENT_BORDERS = deferred(() => Object.assign(moonContinentBorders(), { ref: 'continents-lune' }));
+const MOON_COUNTRY_LABELS = deferred(() => Object.assign(countryLabels().map((c) => ({ ...c, rank: 0, kind: 'country', color: moonCountryColor(c.id), fade: MOON_LABEL_FADES.country })), { ref: 'pays-lune' }));
+const MOON_CONTINENT_LABELS = deferred(() => Object.assign(continentLabels().map((c) => ({ ...c, rank: 0, kind: 'continent', fade: MOON_LABEL_FADES.continent })), { ref: 'continents-lune' }));
 
 /** Signature d'un jeu de données : change quand les données changent (nouvelle liste ou autre longueur). */
 // sig : les données (début).
@@ -123,10 +146,16 @@ export const OVERLAYS = [
   // Lieux de la Lune (repères HTML de three.js).
   { id: 'moon-places', body: 'moon', kind: 'labels', html: true,
     want: (e) => (e.moonFeatureTypes?.size ?? 0) > 0, data: (e) => moonPlaces(e.moonFeatureTypes) },
+  // Continents de la Lune : leurs frontières (traits plus marqués), sous celles des pays.
+  { id: 'moon-continent-borders', body: 'moon', kind: 'lines', ...LINES.moonContinent,
+    want: (e) => Boolean(e.moonCountriesOn), data: () => MOON_CONTINENT_BORDERS() },
   // Pays de la Lune : frontières entre les territoires des alunissages de chaque nation.
   { id: 'moon-borders', body: 'moon', kind: 'lines', ...LINES.moonBorder,
     want: (e) => Boolean(e.moonCountriesOn), data: () => MOON_BORDERS() },
-  // Pays de la Lune : leurs noms, sur leur capitale.
+  // Continents de la Lune : leurs noms, visibles de loin.
+  { id: 'moon-continents', body: 'moon', kind: 'labels',
+    want: (e) => Boolean(e.moonCountriesOn), data: () => MOON_CONTINENT_LABELS() },
+  // Pays de la Lune : leurs noms, sur leur capitale, visibles de près.
   { id: 'moon-countries', body: 'moon', kind: 'labels',
     want: (e) => Boolean(e.moonCountriesOn), data: () => MOON_COUNTRY_LABELS() },
 // Fin de la table.
@@ -225,12 +254,14 @@ export class GlobeOverlays {
       const position = Cesium.Cartesian3.fromDegrees(p.lon, p.lat, 50, ellipsoid);
       // Distance d'effacement d'après son rang, en rayons de l'astre.
       const far = fadeRadii(p.rank) * R;
+      // Fondu propre au nom (noms de la Lune : continents de loin, pays de près), sinon effacé au-delà de sa distance.
+      const translucencyByDistance = p.fade ? new Cesium.NearFarScalar(p.fade[0] * R, p.fade[1], p.fade[2] * R, p.fade[3]) : new Cesium.NearFarScalar(far * 0.6, 1, far, 0);
       // Le nom : visible de près, effacé au-delà de sa distance ; avancé vers l'œil (pas mangé par le relief).
       labels.add({
         position, text: labelText(p.text, p.kind), font: labelFont(p.kind), fillColor: p.color ? Cesium.Color.fromCssColorString(p.color) : fill, outlineColor: outline, outlineWidth: LABEL_INK.haloWidth,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE, verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
         pixelOffset: new Cesium.Cartesian2(0, points ? -8 : 0), eyeOffset: new Cesium.Cartesian3(0, 0, -1000),
-        translucencyByDistance: new Cesium.NearFarScalar(far * 0.6, 1, far, 0),
+        translucencyByDistance,
       });
       // Repère : un point.
       if (points) points.add({ position, pixelSize: 6, color: Cesium.Color.fromCssColorString(d.color), outlineColor: outline, outlineWidth: 1 });

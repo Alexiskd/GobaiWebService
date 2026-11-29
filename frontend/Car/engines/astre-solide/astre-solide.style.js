@@ -17,13 +17,17 @@ export const LINES = Object.freeze({
   border: { color: MAP_GRAYS.g80, alpha: 0.75, width: 1 },
   // Littoraux : trait blanc fin et discret, de loin seulement (nearKm) ; de près, ceux des tuiles des rues prennent le relais.
   coast: { color: MAP_GRAYS.g100, alpha: 0.5, width: 1, nearKm: 350 },
-  moonBorder: { color: NIGHT.primaryLight, alpha: 0.6, width: 1 },
+  // Lune : frontières des pays fines, frontières des continents plus larges et plus claires (nacre).
+  moonBorder: { color: NIGHT.primaryLight, alpha: 0.65, width: 1 },
+  moonContinent: { color: NIGHT.pearl, alpha: 0.8, width: 2 },
   orbit: { alpha: 0.35, width: 1 },
 });
 
-/** Noms : trois tailles (px), en majuscules espacées pour les pays. */
+/** Noms : quatre tailles (px), en majuscules espacées pour les continents et les pays. */
 // Déclare et exporte le style des noms.
 export const LABELS = Object.freeze({
+  // Continents (Lune) : 18 px, majuscules espacées, graisse moyenne.
+  continent: { size: 18, weight: 500, upper: true },
   // Pays (Terre et Lune) : 15 px, majuscules espacées.
   country: { size: 15, weight: 600, upper: true },
   // Grandes villes, capitales, sites de référence : 13 px.

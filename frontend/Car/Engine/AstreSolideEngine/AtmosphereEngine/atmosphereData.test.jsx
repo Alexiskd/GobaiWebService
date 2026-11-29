@@ -3,7 +3,7 @@ import test from 'node:test';
 // Importe assert en mode strict, pour les vérifications.
 import assert from 'node:assert/strict';
 // Importe les tables et les fonctions testées des atmosphères.
-import { ATMOSPHERES, ATMOSPHERE_THICKNESS, atmosphereThickness, cloudRadiusFactor, scatterParams, underCloudFloorRadii, simCloudFade, verticalOpticalDepth } from './atmosphereData.jsx';
+import { ATMOSPHERES, ATMOSPHERE_THICKNESS, atmosphereThickness, cloudRadiusFactor, scatterParams, underCloudFloorRadii, simCloudFade, verticalOpticalDepth, atmosphereZoomFade } from './atmosphereData.jsx';
 
 // Test : la liste des astres dont l'atmosphère est modélisée.
 test('atmosphères : Vénus, la Terre et Mars sont modélisées, pas Mercure ni la Lune', () => {
@@ -136,4 +136,15 @@ test('épaisseur optique verticale de la Terre : Rayleigh + Mie, bien plus forte
   // Astre inconnu : null.
   assert.equal(verticalOpticalDepth('inconnu'), null);
 // Fin du test.
+});
+
+test('Vénus : atmosphère et nuages effacés au zoom pour voir les tuiles Venus Trek', () => {
+  // De loin : entière ; de près : effacée ; entre les deux : fondu.
+  assert.equal(atmosphereZoomFade('venus', 20000), 1);
+  assert.equal(atmosphereZoomFade('venus', 6000), 1);
+  assert.equal(atmosphereZoomFade('venus', 1500), 0);
+  assert.equal(atmosphereZoomFade('venus', 50), 0);
+  const mid = atmosphereZoomFade('venus', 3750); assert.ok(mid > 0 && mid < 1);
+  // Autres astres : atmosphère toujours entière.
+  assert.equal(atmosphereZoomFade('earth', 10), 1); assert.equal(atmosphereZoomFade('mars', 10), 1);
 });

@@ -4,15 +4,14 @@ import assert from 'node:assert/strict';
 import { TILE_PROFILES, profileCacheOptions, profileScreenError, roadDisplayScale, tileProfile } from './astre-solide.tiles.js';
 
 test('profils : finesse et mémoire par astre et par appareil', () => {
-  // Terre : valeurs d'avant la refonte (ordinateur 2, téléphone 3/4/6, mémoire 400 et 150/90/50).
-  assert.equal(profileScreenError({ bodyId: 'earth' }), 2);
-  assert.equal(profileScreenError({ bodyId: 'earth', touch: true, tier: 'low', moving: true }), 8);
-  assert.equal(profileCacheOptions({ bodyId: 'earth' }).tileCacheSize, 400);
-  // Vénus (données au niveau 5) : plus grossière, moins de mémoire.
-  assert.ok(profileScreenError({ bodyId: 'venus' }) > profileScreenError({ bodyId: 'earth' }));
-  assert.ok(profileCacheOptions({ bodyId: 'venus', touch: true }).tileCacheSize < profileCacheOptions({ bodyId: 'earth', touch: true }).tileCacheSize);
-  // Astre inconnu : profil de la Terre ; gamme inconnue : haut de gamme.
-  assert.equal(tileProfile('pluton'), TILE_PROFILES.earth);
+  // Terre : qualité relevée (ordinateur 1,5, téléphone 2,5/3,5/5, mémoire 600 et 220/130/70).
+  assert.equal(profileScreenError({ bodyId: 'earth' }), 1.5);
+  assert.equal(profileScreenError({ bodyId: 'earth', touch: true, tier: 'low', moving: true }), 6.5);
+  assert.equal(profileCacheOptions({ bodyId: 'earth' }).tileCacheSize, 600);
+  // Astres solides (Lune, Mars, Mercure, Vénus) : plus fins que la Terre.
+  for (const id of ['moon', 'mars', 'mercury', 'venus']) assert.ok(profileScreenError({ bodyId: id }) < profileScreenError({ bodyId: 'earth' }));
+  // Astre inconnu (satellite à carte) : profil générique des astres solides ; gamme inconnue : haut de gamme.
+  assert.equal(tileProfile('pluton'), TILE_PROFILES.solid);
   assert.equal(profileScreenError({ bodyId: 'moon', touch: true, tier: '?' }), TILE_PROFILES.moon.sse.high);
   // Fond des océans en relief : la Terre seule.
   assert.deepEqual(Object.entries(TILE_PROFILES).filter(([, p]) => p.oceanFloor).map(([id]) => id), ['earth']);

@@ -27,8 +27,8 @@ export const cloudVertexShader = [
 export const venusCloudFragmentShader = [
   // Inclusion de three.js : déclarations de la profondeur logarithmique.
   '#include <logdepthbuf_pars_fragment>',
-  // Variables uniformes : la direction du Soleil et le réglage de l'ombre.
-  'uniform vec3 sunV;uniform float shade;',
+  // Variables uniformes : la direction du Soleil, le réglage de l'ombre et l'effacement au zoom (1 : opaques).
+  'uniform vec3 sunV;uniform float shade;uniform float fade;',
   // Variables reçues du shader de sommets.
   'varying vec3 vN;varying vec3 vV;varying vec3 vP;',
   // Le code GLSL du motif des nuages de Vénus.
@@ -45,8 +45,9 @@ export const venusCloudFragmentShader = [
   'float d=dot(N,sunV);float day=smoothstep(-.2,.3,d);',
   // Couleur de jour, de 42 % à 112 % selon l'éclairement, et couleur de nuit, très sombre.
   'vec3 lit=c*(.42+.7*max(d,0.));vec3 night=c*vec3(.04,.036,.03);',
-  // Couleur finale : sans ombre la couleur brute, avec ombre le mélange nuit/jour ; opaque. Fin de la fonction principale.
-  'gl_FragColor=vec4(mix(c,mix(night,lit,day),shade),1.);}',
+  // Couleur finale : sans ombre la couleur brute, avec ombre le mélange nuit/jour ; opacité = effacement au zoom
+  // (1 de loin : opaques ; vers 0 en zoomant : les tuiles du sol apparaissent). Fin de la fonction principale.
+  'gl_FragColor=vec4(mix(c,mix(night,lit,day),shade),fade);}',
 // Fin : les lignes sont jointes par des retours à la ligne.
 ].join('\n');
 
@@ -154,6 +155,8 @@ export const shellFragmentShader = [
   // Variable uniforme : 1 quand la coquille est dessinée sur la couche posée au-dessus du globe CesiumJS (canevas
   // transparent, composé par le navigateur en alpha prémultiplié : le fond y est gardé selon 1 − opacité).
   'uniform float overlay;',
+  // Variable uniforme : effacement au zoom (Vénus, 1 = atmosphère entière, 0 = effacée).
+  'uniform float fade;',
   // Variables reçues du shader de sommets.
   'varying vec3 vP;varying vec3 vC;',
   // Le code GLSL de la diffusion.
@@ -166,6 +169,8 @@ export const shellFragmentShader = [
   'float tv;vec3 c=atmoScatter(-vC/planetR,normalize(vP),normalize(sunV),tv)*(1.-lightView);',
   // Couche au-dessus du globe CesiumJS : opacité 1 − part transmise (perspective aérienne) ou 0 (additif), pour que
   // le sol du globe soit gardé selon la part qui traverse l'air, et non assombri sous la caméra.
+  // Effacement au zoom : lumière diffusée et voile réduits d'autant (la part transmise remonte vers 1).
+  'c*=fade;tv=mix(1.,tv,fade);',
   'if(overlay>.5){gl_FragColor=vec4(c,aerial>.5?1.-tv:0.);return;}',
   // Fin de la fonction principale.
   'gl_FragColor=vec4(c,aerial>.5?tv:1.);}',

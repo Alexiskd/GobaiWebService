@@ -11,30 +11,37 @@
 /**
  * Profils. sse : erreur d'écran au repos (ordinateur, puis téléphone par gamme) ; cache : tuiles gardées en mémoire ;
  * oceanFloor : fond des océans en relief (Terre : bathymétrie des tuiles AWS, GEBCO / ETOPO).
+ *
+ * Qualité relevée (nov. 2026) : erreur d'écran plus basse partout (tuiles plus fines chargées plus tôt) et mémoire
+ * plus grande (moins de tuiles rechargées). Astres solides autres que la Terre (Lune, Mars, Mercure, Vénus, satellites
+ * à carte) : sous un pixel et demi sur ordinateur. Vénus suit désormais les autres astres : ses tuiles Venus Trek se
+ * voient de près, l'atmosphère s'effaçant au zoom (AtmosphereEngine, atmosphereZoomFade).
  */
 // Déclare et exporte les profils (début).
 export const TILE_PROFILES = Object.freeze({
-  earth: { sse: { desktop: 2, high: 3, mid: 4, low: 6 }, cache: { desktop: 400, high: 150, mid: 90, low: 50 }, oceanFloor: true },
-  moon: { sse: { desktop: 2, high: 3, mid: 4, low: 6 }, cache: { desktop: 300, high: 120, mid: 80, low: 50 }, oceanFloor: false },
-  mars: { sse: { desktop: 2, high: 4, mid: 5, low: 6 }, cache: { desktop: 200, high: 90, mid: 70, low: 50 }, oceanFloor: false },
-  mercury: { sse: { desktop: 2, high: 4, mid: 5, low: 6 }, cache: { desktop: 150, high: 80, mid: 60, low: 50 }, oceanFloor: false },
-  venus: { sse: { desktop: 3, high: 5, mid: 6, low: 6 }, cache: { desktop: 120, high: 60, mid: 50, low: 40 }, oceanFloor: false },
+  earth: { sse: { desktop: 1.5, high: 2.5, mid: 3.5, low: 5 }, cache: { desktop: 600, high: 220, mid: 130, low: 70 }, oceanFloor: true },
+  moon: { sse: { desktop: 1.25, high: 2, mid: 3, low: 4 }, cache: { desktop: 500, high: 200, mid: 120, low: 70 }, oceanFloor: false },
+  mars: { sse: { desktop: 1.25, high: 2, mid: 3, low: 4 }, cache: { desktop: 400, high: 160, mid: 100, low: 60 }, oceanFloor: false },
+  mercury: { sse: { desktop: 1.25, high: 2, mid: 3, low: 4 }, cache: { desktop: 300, high: 140, mid: 90, low: 60 }, oceanFloor: false },
+  venus: { sse: { desktop: 1.25, high: 2, mid: 3, low: 4 }, cache: { desktop: 300, high: 140, mid: 90, low: 60 }, oceanFloor: false },
+  // Autres astres solides (satellites naturels à carte : Io, Europe, Titan…).
+  solid: { sse: { desktop: 1.25, high: 2, mid: 3, low: 4 }, cache: { desktop: 250, high: 120, mid: 80, low: 50 }, oceanFloor: false },
 // Fin des profils.
 });
 
-/** Profil d'un astre (celui de la Terre pour un astre sans profil). */
+/** Profil d'un astre (profil générique des astres solides pour un astre sans profil propre). */
 // Déclare et exporte tileProfile : l'identifiant de l'astre.
-export const tileProfile = (bodyId) => TILE_PROFILES[bodyId] ?? TILE_PROFILES.earth;
+export const tileProfile = (bodyId) => TILE_PROFILES[bodyId] ?? TILE_PROFILES.solid;
 
 /** Clé de l'appareil dans un profil : « desktop », ou la gamme du téléphone. */
 // deviceKey : écran tactile et gamme.
 const deviceKey = (touch, tier) => (touch ? (['high', 'mid', 'low'].includes(tier) ? tier : 'high') : 'desktop');
 
-/** Erreur d'écran tolérée (pixels) : celle du profil au repos, + 2 en mouvement (moins de tuiles pendant le geste). */
+/** Erreur d'écran tolérée (pixels) : celle du profil au repos, + 1,5 en mouvement (moins de tuiles pendant le geste). */
 // Déclare et exporte profileScreenError (début).
 export function profileScreenError({ bodyId = 'earth', moving = false, touch = false, tier = 'high' } = {}) {
   // Repos selon l'astre et l'appareil, plus le surcoût du mouvement.
-  return tileProfile(bodyId).sse[deviceKey(touch, tier)] + (moving ? 2 : 0);
+  return tileProfile(bodyId).sse[deviceKey(touch, tier)] + (moving ? 1.5 : 0);
 // Fin de profileScreenError.
 }
 
