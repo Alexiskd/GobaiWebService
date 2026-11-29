@@ -172,6 +172,10 @@ export class WorldLabels {
   // Fin de prepare.
   }
 
+  /** Noms cachés le temps que le globe CesiumJS les écrive à plat (MapEngine/earth/labelTiles.jsx). */
+  // suspend : cache les étiquettes et la fiche.
+  suspend() { this.hideFrom(0); this.tooltip?.hide(); }
+
   // setVisible : affiche ou masque les étiquettes (début).
   setVisible(on) {
     // Garde l'état.

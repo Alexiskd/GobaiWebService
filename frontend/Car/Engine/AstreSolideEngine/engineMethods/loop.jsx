@@ -107,7 +107,10 @@ export const loopMethods = {
     // Soulèvement du sol dessiné (m), sur une carte à plat.
     const groundLiftM = groundLayer ? (tileRadius(groundLevel, groundLayer.gap) - 1) * EARTH_RADIUS_M : 0;
     // Met à jour les noms des pays.
-    if (this.shouldUpdateCoreEngine('earthLabels', 'earth')) this.countryLabels.update({ cam: this.cam, W: this.W, H: this.H, earthMesh: this.earth.mesh });
+    // Globe CesiumJS dessinant la Terre : les noms sont à plat dans ses tuiles (labelTiles) ; ceux de three.js se taisent.
+    const flatNames = Boolean(this.cesiumOverlayOn && this.solidGlobe?.bodyId === 'earth' && this.labelTiles?.ready);
+    if (flatNames) this.countryLabels.root.visible = false;
+    else if (this.shouldUpdateCoreEngine('earthLabels', 'earth')) this.countryLabels.update({ cam: this.cam, W: this.W, H: this.H, earthMesh: this.earth.mesh });
     // Moteur de chargement planétaire : pixels par unité de scène à une unité de distance.
     const pxScale = pixelScale(this.H, this.cam.fov * D);
     // Satellites : dessinés seulement quand leur orbite se détache de leur planète à l'écran.
@@ -149,7 +152,8 @@ export const loopMethods = {
     // Met à jour le style des orbites : épaisseur à l'écran, orbite mise en avant, traînées.
     this.updateOrbitStyle(now);
     // Met à jour les noms des villes.
-    if (this.shouldUpdateCoreEngine('earthLabels', 'earth')) this.worldLabels.update({ cam: this.cam, W: this.W, H: this.H, earthMesh: this.earth.mesh });
+    if (flatNames) this.worldLabels.suspend();
+    else if (this.shouldUpdateCoreEngine('earthLabels', 'earth')) this.worldLabels.update({ cam: this.cam, W: this.W, H: this.H, earthMesh: this.earth.mesh });
     // Met à jour le point de l'utilisateur.
     if (this.shouldUpdateCoreEngine('earthLabels', 'earth')) this.userMarker.update({ cam: this.cam, W: this.W, H: this.H, earthMesh: this.earth.mesh, hidden: Boolean(this.earth.hidden) });
     // Met à jour les noms des lieux de la Lune.

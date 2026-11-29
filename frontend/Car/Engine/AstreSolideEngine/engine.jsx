@@ -12,6 +12,7 @@ import { SharedResourcePool } from '../SystemeEngine/core/system/SharedResourceP
 import { VIEW_DISTANCE, START_DISTANCE } from './engineMethods/constants.jsx';
 import { installMethods } from './engineMethods/install.jsx';
 import { subscribePlaces } from './MapEngine/earth/roadSource.jsx';
+import { LabelTileSource } from './MapEngine/earth/labelTiles.jsx';
 import { setupMethods } from './engineMethods/setup.jsx';
 import { commandMethods } from './engineMethods/commands.jsx';
 import { compassMethods } from './engineMethods/compass.jsx';
@@ -219,6 +220,10 @@ export class SolarEngine {
       tooltip: this.cityCard,
     // Fin des noms de villes.
     });
+    // Noms à plat sur la carte (pays, villes, lieux) : tuiles transparentes posées sur le globe CesiumJS.
+    this.labelTiles = new LabelTileSource({ getRoadSource: () => this.tiledById?.earth?.tiles?.overlay?.source });
+    // Pays : leurs points d'ancrage tout de suite (milieux recalculés à l'arrivée des frontières).
+    this.labelTiles.setCountries(this.countryLabels.items.map((c) => ({ text: c.text, lon: c.lon, lat: c.lat, rank: c.rank })));
     // Lieux habités des tuiles des rues (villes, villages, hameaux) : écrits comme les villes, une seule méthode.
     this.unsubscribePlaces = subscribePlaces((places) => this.worldLabels.setPlaces(places));
     // Crée la Lune en direct.

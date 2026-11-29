@@ -505,6 +505,8 @@ export const tiledBodyMethods = {
     this.coasts = build(this.coasts, coastlines, COAST_STYLE);
     // Milieu de chaque pays calculé depuis ses frontières : les noms s'y posent.
     this.countryLabels.setCountries(countries);
+    // Mêmes milieux pour les noms à plat.
+    this.labelTiles?.setCountries(this.countryLabels.items.map((c) => ({ text: c.text, lon: c.lon, lat: c.lat, rank: c.rank })));
     // Applique la visibilité.
     this.applyBorders();
   // Fin de setBorders.
@@ -514,11 +516,11 @@ export const tiledBodyMethods = {
   /** Noms des villes du monde : [{ name, lon, lat, pop, capital }] triés par population. */
   // setCityLabels : reçoit les villes du monde.
   // Gardées aussi pour le nom du lieu sous la caméra du globe de près (HUD).
-  setCityLabels(cities) { this.worldCities = Array.isArray(cities) ? cities : []; this.worldLabels.setCities(cities); },
+  setCityLabels(cities) { this.worldCities = Array.isArray(cities) ? cities : []; this.worldLabels.setCities(cities); this.labelTiles?.setCities(this.worldCities); },
   // setCityLabelsVisible : affiche ou masque les noms des villes.
-  setCityLabelsVisible(on) { this.worldLabels.setVisible(on); },
+  setCityLabelsVisible(on) { this.worldLabels.setVisible(on); this.labelTiles?.setVisible({ cities: Boolean(on) }); },
   // setCountryLabelsVisible : affiche ou masque les noms des pays.
-  setCountryLabelsVisible(on) { this.countryLabels.setVisible(on); },
+  setCountryLabelsVisible(on) { this.countryLabels.setVisible(on); this.labelTiles?.setVisible({ countries: Boolean(on) }); },
   /** Lignes d'orbite (planètes et Lune). */
   // setOrbitsVisible : affiche ou masque les orbites.
   setOrbitsVisible(on) { this.orbitsOn = Boolean(on); },

@@ -35,10 +35,7 @@ import { roadDisplayScale, tileProfile } from './astre-solide.tiles.js';
 import { centeredCameraLonLat, cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
 
 // Règle CSS : globe de près, les repères HTML de la scène three.js (noms, carte de ville, position) sont masqués.
-// Exception : les noms des villes de la Terre (.l.map-label hors Lune), placés par le globe lui-même (htmlLabelView).
-const HIDE_LABELS_CSS = '[data-astre-solide="on"] > .l:not(.map-label), [data-astre-solide="on"] > .l.moon-label, [data-astre-solide="on"] > .user-marker, [data-astre-solide="on"] > .city-card { display: none !important; }';
-// Noms des villes cachés quand le globe d'un autre astre que la Terre a la main.
-const HIDE_CITY_LABELS_CSS = '[data-astre-solide-body]:not([data-astre-solide-body="earth"]) > .l.map-label { display: none !important; }';
+const HIDE_LABELS_CSS = '[data-astre-solide="on"] > .l, [data-astre-solide="on"] > .user-marker, [data-astre-solide="on"] > .city-card { display: none !important; }';
 
 // hideLabelsRule : ajoute la règle une seule fois à la page (début).
 function hideLabelsRule() {
@@ -47,7 +44,7 @@ function hideLabelsRule() {
   // Nouvelle feuille de style.
   const style = document.createElement('style');
   // Sa marque et sa règle.
-  style.dataset.astreSolide = ''; style.textContent = `${HIDE_LABELS_CSS}\n${HIDE_CITY_LABELS_CSS}`;
+  style.dataset.astreSolide = ''; style.textContent = HIDE_LABELS_CSS;
   // Ajoutée à l'en-tête.
   document.head.appendChild(style);
 // Fin de hideLabelsRule.
@@ -165,9 +162,6 @@ export class AstreSolideGlobe {
       this.viewer.scene.postRender.addEventListener(() => this.drawBackdrop());
       // Avant chaque image du globe de près : heure de l'app, fondu de l'ombre, Soleil et rotation automatique.
       this.viewer.scene.preUpdate.addEventListener(() => this.tick());
-      // Après chaque image du globe de près : noms des villes de la Terre placés avec sa caméra (mêmes étiquettes HTML
-      // que de loin : une seule façon d'écrire les noms).
-      this.viewer.scene.postRender.addEventListener(() => this.updateCityLabels());
       // Fond de carte à poser au prochain réglage, ombre à régler.
       this.imageryKey = null; this.shadeApplied = undefined;
       // Prêt.
@@ -537,7 +531,10 @@ export class AstreSolideGlobe {
     // Tracés et noms des rues dessinés à la taille prévue à l'écran, d'après la finesse au repos et la densité.
     // (échelle à l'arrêt : les tuiles dessinées restent valables pendant le geste).
     const restSse = globeScreenError({ moving: false, touch: this.touch, tier: this.tier, bodyId: this.body?.id });
-    this.engine.tiledById?.earth?.tiles?.overlay?.source?.setDisplayScale?.(roadDisplayScale({ sse: restSse, deviceRatio: globalThis.devicePixelRatio, resolutionScale: rest }));
+    const k = roadDisplayScale({ sse: restSse, deviceRatio: globalThis.devicePixelRatio, resolutionScale: rest });
+    this.engine.tiledById?.earth?.tiles?.overlay?.source?.setDisplayScale?.(k);
+    // Mêmes tailles pour les noms à plat.
+    this.engine.labelTiles?.setDisplayScale?.(k);
     // Inchangée : rien.
     if (this.viewer.resolutionScale === scale) return;
     // Appliquée (le canevas du globe est redimensionné), puis une image.
@@ -660,51 +657,9 @@ export class AstreSolideGlobe {
   setLabelsHidden(on) {
     // Le parent des repères.
     const parent = this.engine.container?.parentNode;
-    // Marqué ou démarqué, avec l'astre du globe (les noms des villes ne restent que sur la Terre).
-    if (parent) {
-      if (on) { parent.dataset.astreSolide = 'on'; parent.dataset.astreSolideBody = this.body?.id ?? ''; }
-      else { delete parent.dataset.astreSolide; delete parent.dataset.astreSolideBody; }
-    }
+    // Marqué ou démarqué.
+    if (parent) { if (on) parent.dataset.astreSolide = 'on'; else delete parent.dataset.astreSolide; }
   // Fin de setLabelsHidden.
-  }
-
-  /**
-   * Vue des noms des villes depuis la caméra du globe (même forme que WorldLabels.threeView) : altitude en rayons
-   * terrestres, lieu devant l'horizon (occultation par l'ellipsoïde), position à l'écran en pixels CSS.
-   */
-  // htmlLabelView : la vue de la caméra du globe (début).
-  htmlLabelView() {
-    // Raccourcis.
-    const { Cesium, viewer, ellipsoid } = this, scene = viewer.scene, cam = viewer.camera, canvas = scene.canvas;
-    // Taille de l'écran (pixels CSS) et horizon vu de la caméra.
-    const W = canvas.clientWidth, H = canvas.clientHeight, occluder = new Cesium.EllipsoidalOccluder(ellipsoid, cam.positionWC);
-    // Point du sol d'un lieu, calculé une fois.
-    const ecef = (c) => (c._ecef ??= Cesium.Cartesian3.fromDegrees(c.lon, c.lat, 0, ellipsoid));
-    // Position à l'écran réutilisée.
-    const out = new Cesium.Cartesian2();
-    // La vue.
-    return {
-      // Altitude en rayons terrestres moyens.
-      altitude: cam.positionCartographic.height / 6371008.8,
-      // Devant l'horizon.
-      front: (c) => occluder.isPointVisible(ecef(c)),
-      // À l'écran, avec 5 % de marge ; null sinon.
-      screen: (c) => {
-        const p = scene.cartesianToCanvasCoordinates(ecef(c), out);
-        if (!p || p.x < -0.05 * W || p.x > 1.05 * W || p.y < -0.05 * H || p.y > 1.05 * H) return null;
-        return [p.x, p.y];
-      },
-    };
-  // Fin de htmlLabelView.
-  }
-
-  // updateCityLabels : noms des villes placés avec la caméra du globe, quand il a la main sur la Terre (début).
-  updateCityLabels() {
-    // Pas de près, ou autre astre : rien (la scène three.js les place).
-    if (!this.active || this.body?.id !== 'earth' || !this.engine.worldLabels) return;
-    // Placés.
-    this.engine.worldLabels.update({ view: this.htmlLabelView() });
-  // Fin de updateCityLabels.
   }
 
   // dispose : libère le globe (début).
