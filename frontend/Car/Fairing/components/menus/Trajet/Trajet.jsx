@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 // Importe les composants du kit d'interface (Tailwind CSS et Base UI).
 import { Alert, Button, Chip, CircularProgress, Dialog, DialogContent, IconButton, Link, Tooltip } from '@/Fairing/kit';
-import { computeItinerary, computeTrip, fetchMoonSites } from '@/Computing/api';
+import { computeItinerary, computeTrip, fetchMetroNetwork, fetchMetroPassages, fetchMoonSites } from '@/Computing/api';
+// Itinéraire en métro calculé dans le navigateur (sans clé) : engines/metro.
+import { routeMetro } from '@/engines/metro/metro.routing.js';
 import { PROVIDERS } from '@/Engine/shared/lib/app/assistantSession';
 import { formatDuration, formatKm, isPoint, pointLabel, tripSignature } from '@/Engine/shared/lib/app/trajet';
 import { useAssistantSession } from '@/Fairing/hooks/useAssistantSession';
@@ -50,6 +52,8 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
   const [nonce, setNonce] = useState(0);
   // Itinéraire demandé par le bouton « Itinéraire » : 'idle' | 'loading' | 'done' | 'error'.
   const [itin, setItin] = useState({ status: 'idle', data: null, error: null });
+  // Prochains passages en temps réel à la station de départ de l'itinéraire en métro (clé PRIM sur le serveur).
+  const [passages, setPassages] = useState(null);
   const provider = session?.provider ?? DEFAULT_PROVIDER;
   const signature = tripSignature(a, b, provider);
   const apiKey = session?.key ?? '';
@@ -79,7 +83,7 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
   }, [open, signature, apiKey, nonce]);
 
   // Un autre départ, une autre arrivée ou une autre connexion : l'itinéraire affiché n'est plus le bon.
-  useEffect(() => { setItin({ status: 'idle', data: null, error: null }); }, [signature]);
+  useEffect(() => { setItin({ status: 'idle', data: null, error: null }); setPassages(null); }, [signature]);
   // Fenêtre fermée : requête d'itinéraire abandonnée.
   const itinCtrl = useRef(null);
   useEffect(() => { if (!open) { itinCtrl.current?.abort(); setItin({ status: 'idle', data: null, error: null }); } }, [open]);
@@ -94,6 +98,28 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
       (data) => setItin({ status: 'done', data, error: null }),
       (error) => { if (error?.name !== 'AbortError') setItin({ status: 'error', data: null, error }); },
     );
+  };
+
+  // Itinéraire en métro (Paris) : calculé ici, sans clé ni modèle, puis modélisé comme les autres étapes.
+  const planMetro = () => {
+    itinCtrl.current?.abort();
+    const ctrl = new AbortController();
+    itinCtrl.current = ctrl;
+    setItin({ status: 'loading', data: null, error: null });
+    setPassages(null);
+    fetchMetroNetwork(ctrl.signal).then((net) => {
+      if (ctrl.signal.aborted) return;
+      const data = routeMetro(net, a, b, Date.now());
+      if (!data) { setItin({ status: 'error', data: null, error: { message: 'Départ ou arrivée trop loin du métro (plus de 1,5 km d’une station).' } }); return; }
+      setItin({ status: 'done', data, error: null });
+      // Temps réel (clé PRIM sur le serveur) : prochains passages à la station de départ.
+      const board = data.segments.find((sg) => sg.mode === 'metro');
+      if (board?.boardRef) {
+        fetchMetroPassages(board.boardRef, ctrl.signal).then((r) => {
+          if (r?.realtime && r.items?.length) setPassages({ station: board.boardName, items: r.items });
+        }, () => {});
+      }
+    }, (error) => { if (error?.name !== 'AbortError') setItin({ status: 'error', data: null, error: { message: 'Réseau du métro momentanément indisponible.' } }); });
   };
 
   const swap = () => { setA(b); setB(a); };
@@ -170,12 +196,18 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
 
           {/* Itinéraire : étapes par moyen de locomotion, modélisées en 3D (véhicules volants) ou en 2D (au sol). */}
           <div className="flex flex-col gap-3">
-            <Button
-              variant="outlined" startIcon={<RouteIcon />} onClick={planItinerary} disabled={!onEarth || itin.status === 'loading'}
-              className="min-h-11 normal-case self-start"
-            >
-              {itin.status === 'loading' ? 'Calcul de l’itinéraire…' : itin.data ? 'Recalculer l’itinéraire' : 'Itinéraire'}
-            </Button>
+            <div className="flex flex-row gap-2 flex-wrap">
+              <Button
+                variant="outlined" startIcon={<RouteIcon />} onClick={planItinerary} disabled={!onEarth || itin.status === 'loading'}
+                className="min-h-11 normal-case"
+              >
+                {itin.status === 'loading' ? 'Calcul de l’itinéraire…' : itin.data && itin.data.source !== 'metro-local' ? 'Recalculer l’itinéraire' : 'Itinéraire'}
+              </Button>
+              {/* Métro de Paris : calcul local (stations, lignes, correspondances, temps entre stations), sans clé. */}
+              <Button variant="outlined" onClick={planMetro} disabled={!onEarth || itin.status === 'loading'} className="min-h-11 normal-case" aria-label="Itinéraire en métro">
+                🚇 Métro
+              </Button>
+            </div>
             {ready && !onEarth && <span className="t-caption text-soft">L’itinéraire est disponible entre deux lieux de la Terre.</span>}
             {itin.status === 'loading' && <div className="flex flex-row gap-3 items-center"><CircularProgress size={20} /><p className="t-body2">Le modèle prépare les étapes…</p></div>}
             {itinFailure && (
@@ -184,6 +216,15 @@ export function Trajet({ open, onClose, onOpenAssistant }) {
                 {itinFailure.connect && onOpenAssistant && <Button size="small" onClick={() => { onClose(); onOpenAssistant(); }} className="ml-2">Me connecter</Button>}
                 {itinFailure.billingUrl && <Link href={itinFailure.billingUrl} target="_blank" rel="noopener noreferrer" className="ml-2">Ajouter un moyen de paiement</Link>}
               </Alert>
+            )}
+            {passages && (
+              <div className="flex flex-row gap-1.5 flex-wrap items-center" aria-label="Prochains passages">
+                <span className="t-caption text-soft">Prochains passages à {passages.station} (temps réel) :</span>
+                {passages.items.slice(0, 4).map((p) => (
+                  <Chip key={`${p.at}${p.destination}`} size="small" variant="outlined"
+                    label={`${Math.max(0, Math.round((Date.parse(p.at) - Date.now()) / 60000))} min · ${p.destination}`} />
+                ))}
+              </div>
             )}
             {itin.data && <ItineraireView itinerary={itin.data} />}
             {/* Vols et billets de train du trajet, avec un lien de réservation par proposition. */}

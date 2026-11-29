@@ -38,7 +38,13 @@ export function modelSegment(segment) {
   const engine = engineFor(segment.mode, segment.category);
   const waypoints = (Array.isArray(segment.waypoints) ? segment.waypoints : []).filter(isGeo);
   const track = engine.model({ ...segment, waypoints, minutes: Number(segment.minutes) > 0 ? Number(segment.minutes) : 1 });
-  return { ...track, index: segment.index ?? 0, label: segment.label ?? '', modeLabel: segment.modeLabel || engine.label, km: Number(segment.km) || track.lengthKm };
+  return {
+    ...track, index: segment.index ?? 0, label: segment.label ?? '', modeLabel: segment.modeLabel || engine.label, km: Number(segment.km) || track.lengthKm,
+    // Couleur propre à l'étape (ligne de métro), sinon celle du moyen.
+    color: typeof segment.color === 'string' ? segment.color : track.color,
+    // Courbe temps → distance (métro : accélération, freinage, arrêts), sinon vitesse constante.
+    ease: Array.isArray(segment.ease) && segment.ease.length >= 2 ? segment.ease : null,
+  };
 }
 
 /** Modélise tout l'itinéraire : un tracé par étape, dans l'ordre. Étapes inutilisables ignorées. */
@@ -67,4 +73,18 @@ export function locate(tracks, u) {
     x -= w[i];
   }
   return null;
+}
+
+/**
+ * Fraction de distance parcourue à la fraction de temps `u` d'une étape : la courbe `ease` de l'étape ([[temps, distance]],
+ * de 0 à 1) si elle en a une (métro : la rame accélère, freine et s'arrête en station), sinon u (vitesse constante).
+ */
+export function easeAt(track, u) {
+  const e = track?.ease;
+  if (!e) return u;
+  if (u <= e[0][0]) return e[0][1];
+  for (let i = 1; i < e.length; i++) {
+    if (u <= e[i][0]) { const [t0, d0] = e[i - 1], [t1, d1] = e[i]; return t1 > t0 ? d0 + ((d1 - d0) * (u - t0)) / (t1 - t0) : d1; }
+  }
+  return e[e.length - 1][1];
 }

@@ -25,6 +25,8 @@ export const API_GROUPS = [
       { name: 'AWS Terrain Tiles', host: 's3.amazonaws.com', use: 'Tuiles d’altitude Terrarium utilisées comme source de relief et de secours.', kind: 'static' },
       { name: 'OpenFreeMap', host: 'tiles.openfreemap.org', use: 'Style et tuiles cartographiques des routes et lieux.', kind: 'tiles' },
       { name: 'Light Pollution Atlas', host: 'djlorenz.github.io', use: 'Tuiles de pollution lumineuse 2025.', kind: 'tiles' },
+      { name: 'Overpass (OpenStreetMap)', host: 'overpass-api.de', use: 'Réseau du métro de Paris : lignes, tunnels, viaducs et stations, lus par le serveur et gardés 24 h.', kind: 'api' },
+      { name: 'PRIM Île-de-France Mobilités', host: 'prim.iledefrance-mobilites.fr', use: 'Prochains passages du métro en temps réel (clé du serveur, facultative).', kind: 'api' },
     ],
   },
   {

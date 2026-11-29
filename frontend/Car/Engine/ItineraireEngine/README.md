@@ -19,7 +19,8 @@ Un moyen que le backend ne connaît pas (« tuk-tuk », « jetpack »…) prend 
 - `modeTable.js` — une ligne de données par moyen de locomotion (style, vitesse, profil d'altitude) ; le moteur
   mutable `createModeEngine` (dans `modes.js`) devient le moteur d'un moyen à partir de sa ligne. Ajouter un moyen =
   ajouter une ligne.
-- `modes.js` — registre, `modelSegment`, `modelItinerary`, `locate` (position sur l'ensemble au fil du temps).
+- `modes.js` — registre, `modelSegment`, `modelItinerary`, `locate` (position sur l'ensemble au fil du temps), `easeAt`
+  (courbe temps → distance d'une étape : le métro accélère, freine et s'arrête en station ; voir `engines/metro`).
 - `render2d.js` — rendu canvas 2D (carte, tracés, arrêts, A et B, véhicule).
 - `render3d.js` — rendu three.js (globe, trace au sol, trajectoire en altitude exagérée, véhicule ; glisser = tourner, molette = zoom).
 
