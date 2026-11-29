@@ -11,7 +11,7 @@ export const RAIL = 260;       // largeur maximale du rail des astres (ordinateu
  * et il tient entre le bandeau du haut (logo, titre, date) et la barre d'outils du bas.
  */
 export const RAIL_W = `clamp(208px, 19vw, ${RAIL}px)`;
-export const RAIL_TOP = 96;     // place du bandeau du haut, marge comprise (ordinateur)
+export const RAIL_TOP = 148;    // place du bandeau du haut et de la barre d'itinéraire, marges comprises (ordinateur)
 export const RAIL_BOTTOM = 76;  // place de la barre d'outils du bas, marge comprise (ordinateur)
 // Hauteur de la bande des astres : 52 pixels.
 export const STRIP_H = 52;     // hauteur de la bande des astres (mobile)
@@ -31,7 +31,7 @@ export const ZOOM_BOTTOM = 64;
 // Hauteur de l'en-tête replié du tiroir Informations : 54 pixels.
 export const SHEET_HEAD_H = 54; // en-tête replié du tiroir Informations (mobile)
 // Hauteur du bandeau titre : 64 pixels (valeur de repli de --hud-top, avant la première mesure).
-export const TITLE_H = 64;      // bandeau titre et sa marge (mobile)
+export const TITLE_H = 116;     // bandeau titre, barre d'itinéraire et leurs marges (mobile)
 // Hauteur de la navigation du bas : 60 pixels (valeur de repli de --hud-bottom, avant la première mesure).
 export const NAV_H = 60;        // navigation du bas, sans la marge de sécurité (mobile)
 // Limite basse de la zone du titre (téléphone), mesurée.
