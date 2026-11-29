@@ -1,5 +1,5 @@
-// Routes du métro de Paris : réseau (lignes, tunnels, stations) et prochains passages en temps réel.
-import { BadRequestException, Controller, Get, Header, Param, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+// Routes du métro, du RER et du Transilien : réseau (lignes, tunnels, stations) et trajets par la route.
+import { BadRequestException, Controller, Get, Header, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ROAD_PROFILES, RoadProfile, parseLatLon } from '../services/locations/metro/road';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -18,8 +18,8 @@ export class MetroController {
     return {
       module: 'metro',
       description: 'Réseau du métro de Paris (lignes, tracés, tunnels, stations dans l’ordre) et prochains passages.',
-      source: 'OpenStreetMap (ODbL) via Overpass, sans clé ; passages en direct : API RATP communautaire (api-ratp.pierre-grimaud.fr), sans clé ; sinon horaires calculés par l’app.',
-      endpoints: { reseau: '/api/v1/metro/reseau', passages: '/api/v1/metro/passages/:station', trajet: '/api/v1/metro/trajet?mode=pied|velo|voiture&de=lat,lon&a=lat,lon' },
+      source: 'OpenStreetMap (ODbL) via Overpass, sans clé ; horaires de passage calculés par l’app ; trajets par la route : OSRM, sans clé.',
+      endpoints: { reseau: '/api/v1/metro/reseau', trajet: '/api/v1/metro/trajet?mode=pied|velo|voiture&de=lat,lon&a=lat,lon' },
     };
   }
 
@@ -44,15 +44,6 @@ export class MetroController {
     if (encoding) res.setHeader('Content-Encoding', encoding);
     res.setHeader('Content-Length', String(body.length));
     res.end(body);
-  }
-
-  // Route GET /api/v1/metro/passages/:station : prochains passages en direct d'une station (identifiant du réseau ou IDFM).
-  @Get('passages/:station')
-  @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Prochains passages en direct d’une station (API RATP, sans clé ; métro et RER)' })
-  async passages(@Param('station') station: string) {
-    const r = await this.metro.passages(station).catch(() => null);
-    return r ? { realtime: true, source: r.source, items: r.items } : { realtime: false, source: null, items: [] };
   }
 
   // Route GET /api/v1/metro/trajet : trajet par la route à pied, à vélo ou en voiture (OSRM, sans clé).

@@ -1,5 +1,5 @@
-// Métro : lecture d'OpenStreetMap (tracés raccordés, tunnels, arrêts dans l'ordre), temps réel RATP sans clé.
-import { joinWays, lineId, lineInfo, ratpLineType, matchRatpStation, normColor, normName, parseOverpass, parseRatpSchedules, ratpLineCode, ratpMinutes, simplifyPath, tunnelDepthM, wayHeight } from './metro';
+// Métro : lecture d'OpenStreetMap (tracés raccordés, tunnels, arrêts dans l'ordre), lignes de métro, RER et Transilien.
+import { joinWays, lineId, lineInfo, normColor, normName, parseOverpass, simplifyPath, tunnelDepthM, wayHeight } from './metro';
 
 // Petit réseau : la ligne 4 sur trois voies (la 2e à l'envers), trois arrêts, la ligne 6 en viaduc.
 const SAMPLE = {
@@ -66,25 +66,6 @@ describe('métro', () => {
     expect(p.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('lit le temps réel RATP sans clé (lignes, stations, messages)', () => {
-    expect(ratpLineCode('3bis')).toBe('3b');
-    expect(ratpLineCode('14')).toBe('14');
-    const list = [{ name: 'Châtelet', slug: 'chatelet' }, { name: 'Charles de Gaulle-Etoile', slug: 'charles+de+gaulle+etoile' }];
-    expect(matchRatpStation('Châtelet', list)).toBe('chatelet');
-    expect(matchRatpStation('Charles de Gaulle - Étoile', list)).toBe('charles+de+gaulle+etoile');
-    expect(matchRatpStation('Nation', list)).toBeNull();
-    expect(ratpMinutes('3 mn')).toBe(3);
-    expect(ratpMinutes("A l'approche")).toBe(0);
-    expect(ratpMinutes('Train à quai')).toBe(0);
-    expect(ratpMinutes('Service terminé')).toBeNull();
-    const now = Date.parse('2026-11-29T20:00:00Z');
-    const items = parseRatpSchedules({ result: { schedules: [{ message: '5 mn', destination: 'La Defense' }, { message: '1 mn', destination: 'Chateau de Vincennes' }, { message: 'Service terminé', destination: 'X' }] } }, '1', now);
-    expect(items).toEqual([
-      { line: '1', destination: 'Chateau de Vincennes', at: '2026-11-29T20:01:00.000Z' },
-      { line: '1', destination: 'La Defense', at: '2026-11-29T20:05:00.000Z' },
-    ]);
-  });
-
   it('reconnaît les lignes de RER et de Transilien, écarte les autres trains', () => {
     expect(lineInfo({ route: 'train', ref: 'A', network: 'RER' })).toEqual({ id: 'rer-a', mode: 'rer', name: 'RER A' });
     expect(lineInfo({ route: 'train', name: 'RER B : Robinson → Aéroport CDG 2' })?.id).toBe('rer-b');
@@ -92,10 +73,6 @@ describe('métro', () => {
     expect(lineInfo({ route: 'train', name: 'Transilien ligne J' })?.id).toBe('tn-j');
     expect(lineInfo({ route: 'train', name: 'TER Normandie', ref: 'K' })).toBeNull();
     expect(lineInfo({ route: 'subway', ref: '14' })?.mode).toBe('metro');
-    expect(ratpLineCode('rer-b')).toBe('B');
-    expect(ratpLineType('rer-b')).toBe('rers');
-    expect(ratpLineType('tn-h')).toBeNull();
-    expect(ratpLineType('3bis')).toBe('metros');
   });
 
   it('range métro, RER et Transilien dans un même réseau, stations communes fusionnées', () => {

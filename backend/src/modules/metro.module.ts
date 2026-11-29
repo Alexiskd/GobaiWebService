@@ -1,4 +1,4 @@
-// Module du métro de Paris : réseau (OpenStreetMap) et passages en direct (API RATP, sans clé).
+// Module du métro de Paris : réseau (OpenStreetMap) et trajets par la route (OSRM, sans clé).
 import { Module } from '@nestjs/common';
 import { MetroController } from '../controllers/metro.controller';
 import { MetroService } from '../services/locations/metro/metro.service';

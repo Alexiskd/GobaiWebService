@@ -38,6 +38,29 @@ export function lineLabel(line) {
   return /^\d/.test(id) ? `M${id}` : id;
 }
 
+/** Clé d'une station d'après son nom (même règle que stationKey de metro.live.js). */
+const keyOf = (name) => String(name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Nombre de lignes de chaque station d'un réseau (clé de station → nombre), calculé une fois par réseau. */
+const LINES_AT = new WeakMap();
+export function stationLinesOf(network) {
+  let m = network ? LINES_AT.get(network) : null;
+  if (!m && network) {
+    m = new Map((network.stations ?? []).map((s) => [keyOf(s.name), (s.lines ?? []).length]));
+    LINES_AT.set(network, m);
+  }
+  return m ?? null;
+}
+
+/**
+ * Arrêt en station (s) : celui du profil, plus long dans les grandes correspondances (plus de voyageurs qui montent
+ * et descendent) : +8 s à deux lignes, +15 s à trois ou quatre, +25 s au-delà (Châtelet, Gare du Nord…).
+ */
+export function dwellAt(stop, p, linesAt = null) {
+  const n = linesAt?.get(keyOf(stop?.name)) ?? 1;
+  return p.dwellS + (n >= 5 ? 25 : n >= 3 ? 15 : n === 2 ? 8 : 0);
+}
+
 /** Profil d'une ligne. */
 export function profileOf(line) {
   const id = String(line).toLowerCase();
@@ -80,12 +103,12 @@ export const hopSpeedKmh = (dM, p) => (dM / Math.max(1e-6, hopTimeS(dM, p))) * 3
  * Horaire d'une mission : pour chaque arrêt, l'heure d'arrivée et de départ (s depuis le départ du terminus).
  * `stops` : [{ km }] dans l'ordre. Renvoie { arr: [], dep: [], total } (total = arrivée au terminus).
  */
-export function timetable(stops, p) {
+export function timetable(stops, p, linesAt = null) {
   const arr = [0], dep = [0];
   for (let i = 1; i < stops.length; i++) {
     const dM = Math.max(0, (stops[i].km - stops[i - 1].km) * 1000);
     arr.push(dep[i - 1] + hopTimeS(dM, p));
-    dep.push(i === stops.length - 1 ? arr[i] : arr[i] + p.dwellS);
+    dep.push(i === stops.length - 1 ? arr[i] : arr[i] + dwellAt(stops[i], p, linesAt));
   }
   return { arr, dep, total: arr[arr.length - 1] };
 }
@@ -155,9 +178,22 @@ export function serviceDay(ms) {
 }
 
 /**
+ * Intervalles des lignes de métro (minutes) : [pointe en semaine, journée en semaine, soirée après 21 h, fin de
+ * soirée après 23 h]. Ordres de grandeur des fréquences publiées par la RATP ; le week-end, la journée est 25 % plus
+ * espacée. Lignes 7 et 13 : chaque mission est une branche, donc deux fois l'intervalle du tronc commun.
+ */
+export const METRO_HEADWAYS = Object.freeze({
+  '1': [1.75, 3, 4, 6], '2': [2, 3.5, 5, 8], '3': [2.5, 4, 6, 8], '3bis': [5, 6, 8, 10], '4': [1.75, 3, 4, 6],
+  '5': [2.5, 4, 6, 8], '6': [2.5, 4, 6, 8], '7': [2.5, 4, 6, 8], '7bis': [5, 6, 8, 10], '8': [2.5, 4, 6, 8],
+  '9': [2, 3.5, 5, 8], '10': [3.5, 5, 7, 10], '11': [2.5, 4, 5, 8], '12': [2.5, 4, 6, 8], '13': [2, 4, 6, 8],
+  '14': [1.5, 2.5, 3.5, 6],
+});
+/** Lignes à branches : intervalle d'une mission = deux fois celui du tronc commun. */
+const BRANCHED = new Set(['7', '13']);
+
+/**
  * Intervalle entre deux rames (s) à cet instant, horaires théoriques : heures de pointe en semaine (7 h 30–9 h 30,
- * 17 h–19 h 30), journée, soirée (après 21 h), fin de soirée (après 23 h). Lignes automatiques plus fréquentes ;
- * navettes 3bis et 7bis deux fois moins.
+ * 17 h–19 h 30), journée, soirée (après 21 h), fin de soirée (après 23 h), ligne par ligne (METRO_HEADWAYS).
  */
 export function headwayS(line, ms) {
   const { day, seconds } = parisClock(ms);
@@ -172,13 +208,9 @@ export function headwayS(line, ms) {
     const m = h >= 23 || h < 5.5 ? (rer ? 30 : 60) : h >= 21 ? (rer ? 20 : 30) : peak ? (rer ? 10 : 15) : (rer ? 15 : 30);
     return m * 60;
   }
-  const auto = id === '1' || id === '4' || id === '14';
-  let min;
-  if (h >= 23 || h < 5.5) min = auto ? 6 : 8;
-  else if (h >= 21) min = auto ? 4 : 6;
-  else if (peak) min = auto ? 1.75 : 2.5;
-  else min = weekday ? (auto ? 3 : 4) : (auto ? 3.5 : 5);
-  if (id.endsWith('bis')) min *= 2;
+  const t = METRO_HEADWAYS[id] ?? (Number(id) >= 15 ? [3, 4, 6, 8] : [2.5, 4, 6, 8]);
+  let min = h >= 23 || h < 5.5 ? t[3] : h >= 21 ? t[2] : peak ? t[0] : t[1] * (weekday ? 1 : 1.25);
+  if (BRANCHED.has(id)) min *= 2;
   return min * 60;
 }
 

@@ -1,7 +1,7 @@
 /**
  * Service du métro, du RER et du Transilien : réseau lu dans OpenStreetMap (Overpass, sans clé), gardé 24 heures en mémoire et sur le disque ;
- * prochains passages en direct par l'API RATP communautaire, sans clé (métro et RER). Aucune clé d'API nulle part : sans
- * réponse en direct, l'app calcule elle-même les horaires de passage (metro.live.js).
+ * trajets par la route (OSRM, sans clé). Aucune API de temps réel : l'app calcule elle-même les horaires de passage
+ * (metro.live.js).
  */
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { createHash } from 'node:crypto';
@@ -10,9 +10,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROAD_MAX_KM, RoadProfile, osrmUrl, parseOsrm } from './road';
-import { MetroNetwork, OVERPASS_QUERY, OVERPASS_TRAIN_QUERY, matchRatpStation, parseOverpass, parseRatpSchedules, ratpLineCode, ratpLineType } from './metro';
+import { MetroNetwork, OVERPASS_QUERY, OVERPASS_TRAIN_QUERY, parseOverpass } from './metro';
 
-export type Passage = { line: string; destination: string; at: string };
 
 /** Serveurs Overpass, essayés dans l'ordre. */
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
@@ -20,10 +19,6 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.k
 const TTL_MS = 24 * 3600 * 1000;
 /** Fichier de garde sur le disque (survit aux redémarrages de l'instance tant que le disque reste). */
 const CACHE_FILE = join(tmpdir(), 'gobai-metro', 'reseau-v2.json');
-/** API RATP communautaire (sans clé). */
-const RATP = 'https://api-ratp.pierre-grimaud.fr/v4';
-/** Garde des passages d'une station : 30 s (ménage l'API bénévole). */
-const PASSAGES_TTL_MS = 30_000;
 
 @Injectable()
 export class MetroService implements OnModuleInit {
@@ -33,10 +28,6 @@ export class MetroService implements OnModuleInit {
   private loading: Promise<MetroNetwork> | null = null;
   /** Trajets par la route récents (10 minutes), par profil et points arrondis. */
   private roadCache = new Map<string, { at: number; data: { km: number; minutes: number; path: [number, number][] } | null }>();
-  /** Stations RATP de chaque ligne ([{ name, slug }]), gardées 24 h. */
-  private ratpStations = new Map<string, { at: number; list: { name?: string; slug?: string }[] }>();
-  /** Passages récents par station. */
-  private passagesCache = new Map<string, { at: number; data: { source: string; items: Passage[] } | null }>();
 
   /**
    * Préchargement au démarrage du serveur (quelques secondes après) : le premier visiteur n'attend pas Overpass
@@ -143,45 +134,5 @@ export class MetroService implements OnModuleInit {
       } catch (e) { lastError = e; }
     }
     throw lastError instanceof Error ? lastError : new Error('Overpass injoignable');
-  }
-
-  /**
-   * Prochains passages en direct d'une station (`key` = identifiant de station du réseau, « chatelet ») par l'API RATP
-   * sans clé, ligne par ligne (métro et RER). Null si rien n'a répondu.
-   */
-  async passages(key: string): Promise<{ source: string; items: Passage[] } | null> {
-    if (!/^[a-z0-9-]{1,80}$/.test(key)) return null;
-    const hit = this.passagesCache.get(key);
-    if (hit && Date.now() - hit.at < PASSAGES_TTL_MS) return hit.data;
-    const net = await this.network().catch(() => null);
-    const st = net?.stations.find((s) => s.id === key) ?? null;
-    let data: { source: string; items: Passage[] } | null = null;
-    if (st) {
-      const lists = await Promise.all(st.lines.map((l) => this.ratp(l, st.name).catch(() => [] as Passage[])));
-      const items = lists.flat().sort((a, b) => a.at.localeCompare(b.at)).slice(0, 16);
-      if (items.length) data = { source: 'ratp', items };
-    }
-    this.passagesCache.set(key, { at: Date.now(), data });
-    if (this.passagesCache.size > 500) this.passagesCache.delete(this.passagesCache.keys().next().value!);
-    return data;
-  }
-
-  /** Passages d'une ligne (métro ou RER) à une station par l'API RATP (les deux sens). Transilien : pas couvert (horaires calculés par l'app). */
-  private async ratp(line: string, name: string): Promise<Passage[]> {
-    const type = ratpLineType(line);
-    const code = ratpLineCode(line);
-    if (!type || !/^([0-9]{1,2}b?|[A-E])$/.test(code)) return [];
-    let entry = this.ratpStations.get(`${type}/${code}`);
-    if (!entry || Date.now() - entry.at > TTL_MS) {
-      const res = await fetch(`${RATP}/stations/${type}/${code}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8_000) });
-      if (!res.ok) return [];
-      entry = { at: Date.now(), list: (await res.json())?.result?.stations ?? [] };
-      this.ratpStations.set(`${type}/${code}`, entry);
-    }
-    const slug = matchRatpStation(name, entry.list);
-    if (!slug || !/^[a-z0-9+'-]{1,80}$/i.test(slug)) return [];
-    const res = await fetch(`${RATP}/schedules/${type}/${code}/${slug}/A+R`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8_000) });
-    if (!res.ok) return [];
-    return parseRatpSchedules(await res.json(), line, Date.now());
   }
 }

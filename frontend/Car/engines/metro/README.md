@@ -58,18 +58,15 @@ requête Overpass à part : si elle échoue, le métro reste et le serveur rées
 140 km/h), intervalles par mission (branche). Les gares communes avec le métro (même nom) servent de
 correspondances dans l'itinéraire.
 
-**Horaires de passage, sans aucune clé d'API** (`metro.live.js`) : toucher une station sur le globe affiche ses
-prochains passages pour toutes les lignes (métro, RER, Transilien), rafraîchis toutes les 30 s. Ils sont **calculés**
-dans l'app (`calcPassages`) : grille de départs de chaque mission selon la fréquence de l'heure, plus le temps de
-parcours théorique jusqu'à la station (profil de marche et arrêts) ; marqués « ≈ ». Quand l'API RATP communautaire
-répond (métro et RER, `GET /api/v1/metro/passages/:station`, sans clé), ces lignes prennent les heures annoncées
-(`mergePassages`). La fenêtre Trajet fait de même pour la station de départ.
+**Horaires de passage, sans aucune API** (`metro.live.js`) : toucher une station affiche ses prochains passages,
+**calculés** dans l'app (`calcPassages`) : grille de départs de chaque mission selon la fréquence de sa ligne à
+l'heure (`METRO_HEADWAYS`, RER et Transilien par branche), plus le temps de parcours jusqu'à la station (profil de
+marche, arrêts plus longs dans les grandes correspondances : `dwellAt`) ; marqués « ≈ ».
 
-**Recalage des rames** : la RATP ne publie pas la position GPS des rames. Pour chaque mission qui passe à la station
-touchée, l'heure d'arrivée annoncée moins le temps de parcours théorique depuis le terminus donne l'heure de départ
-de la rame ; toute la grille de départs de la mission est décalée d'autant (`trainsOnPattern(tt, ms, line, offsetS)`).
-Les rames passent donc à la station aux heures annoncées. Le recalage dure 15 minutes et ne s'applique qu'à l'heure
-réelle (pas en simulation accélérée).
+**Affichage seulement avec un itinéraire** (`metro.layer.js`) : sans itinéraire en transports, rien n'est dessiné.
+Avec un itinéraire, seule la **partie empruntée** de chaque ligne apparaît (tracé de l'itinéraire, stations desservies)
+et les rames de la mission empruntée roulent **en 3D** dessus : une boîte à la
+taille réelle de la rame (`trainSize`), orientée le long de la voie, translucide en tunnel ; de loin, un point.
 
 Tests : `node --test metro.test.js`.
 
@@ -81,3 +78,8 @@ vélo, voiture), visible à travers le sol, avec les repères Départ et Arrivé
 rend l'ancien réseau pendant qu'il lit le nouveau, et l'envoie allégé (sans les kilomètres des tracés, recalculés par
 l'app) et compressé une fois (Brotli ou gzip) avec une empreinte (ETag). L'app le garde 24 h dans le navigateur
 (Cache API), le demande dès l'ouverture de la barre d'itinéraire, et construit le graphe des trajets une seule fois.
+
+**Découpage du trajet** (`deplacement.js`, `refineWalks`) : après le calcul du trajet le plus court (Dijkstra sur les
+stations, lignes et correspondances), chaque marche (jusqu'à la première station, depuis la dernière) est recalculée
+par les voies piétonnes (OSRM à pied, en parallèle) ; le tracé suit alors les rues et chemins, et la durée totale est
+la vraie durée à pied. Le trajet entier à pied est comparé en même temps ; le plus court gagne.
