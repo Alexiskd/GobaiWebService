@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, dwellAt, lineLabel, lineMode, pointAtKm, profileOf, serviceDay, stationLinesOf, timetable, trainsOnPattern } from './metro.motion.js';
-import { cameraOverMetro, routeLines, trainSize } from './metro.layer.js';
+import { cameraOverMetro, routeLines, routeRides, trainSize } from './metro.layer.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
-import { VEHICLES, planDeplacement } from './deplacement.js';
+import { VEHICLES, planDeplacement, refineWalks } from './deplacement.js';
 import { getRoute, routeFrame, segmentPoints, setRoute, splitUnderground, subscribeRoute } from './route.store.js';
 import { boardText, calcPassages, liveOffsets, mergePassages, sameTerminus, stationKey } from './metro.live.js';
 
@@ -245,4 +245,23 @@ test('calque : lignes de l’itinéraire seulement, gabarit des rames, arrêts p
   const peak = Date.parse('2026-12-01T07:30:00Z');
   assert.ok(headwayS('14', peak) < headwayS('10', peak));
   assert.equal(headwayS('13', peak), 240);
+});
+
+test('découpage : marches recalculées par les voies piétonnes, seule la partie empruntée affichée', async () => {
+  const it = { segments: [
+    { mode: 'marche', from: { lat: 48.85, lon: 2.35 }, to: { lat: 48.853, lon: 2.352 }, minutes: 5, km: 0.4, waypoints: [] },
+    { mode: 'metro', line: '4', patternId: 'r9', fromKm: 1.2, toKm: 3.4, from: { lat: 48.853, lon: 2.352 }, to: { lat: 48.87, lon: 2.36 }, stops: [{ name: 'Châtelet' }, { name: 'Les Halles' }], minutes: 6 },
+    { mode: 'marche', from: { lat: 48.87, lon: 2.36 }, to: { lat: 48.87, lon: 2.36001 }, minutes: 1, km: 0.001, waypoints: [] },
+  ] };
+  const asked = [];
+  const road = (profile, from, to) => { asked.push([profile, from, to]); return Promise.resolve({ found: true, km: 0.52, minutes: 7, path: [[2.35, 48.85], [2.351, 48.851], [2.352, 48.853]] }); };
+  const out = await refineWalks(it, road);
+  assert.equal(asked.length, 1); // la marche de 1 m n'est pas demandée
+  assert.equal(asked[0][0], 'pied');
+  assert.equal(out.segments[0].minutes, 7);
+  assert.ok(out.segments[0].routed && out.segments[0].waypoints.length === 1);
+  assert.equal(out.segments[1].patternId, 'r9');
+  assert.equal(out.segments[1].minutes, 6);
+  const rides = routeRides(out);
+  assert.deepEqual(rides, [{ line: '4', patternId: 'r9', fromKm: 1.2, toKm: 3.4, stops: ['Châtelet', 'Les Halles'] }]);
 });

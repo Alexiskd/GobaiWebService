@@ -64,7 +64,8 @@ l'heure (`METRO_HEADWAYS`, RER et Transilien par branche), plus le temps de parc
 marche, arrêts plus longs dans les grandes correspondances : `dwellAt`) ; marqués « ≈ ».
 
 **Affichage seulement avec un itinéraire** (`metro.layer.js`) : sans itinéraire en transports, rien n'est dessiné.
-Avec un itinéraire, seules ses lignes apparaissent (tracé, stations) et leurs rames roulent **en 3D** : une boîte à la
+Avec un itinéraire, seule la **partie empruntée** de chaque ligne apparaît (tracé de l'itinéraire, stations desservies)
+et les rames de la mission empruntée roulent **en 3D** dessus : une boîte à la
 taille réelle de la rame (`trainSize`), orientée le long de la voie, translucide en tunnel ; de loin, un point.
 
 Tests : `node --test metro.test.js`.
@@ -77,3 +78,8 @@ vélo, voiture), visible à travers le sol, avec les repères Départ et Arrivé
 rend l'ancien réseau pendant qu'il lit le nouveau, et l'envoie allégé (sans les kilomètres des tracés, recalculés par
 l'app) et compressé une fois (Brotli ou gzip) avec une empreinte (ETag). L'app le garde 24 h dans le navigateur
 (Cache API), le demande dès l'ouverture de la barre d'itinéraire, et construit le graphe des trajets une seule fois.
+
+**Découpage du trajet** (`deplacement.js`, `refineWalks`) : après le calcul du trajet le plus court (Dijkstra sur les
+stations, lignes et correspondances), chaque marche (jusqu'à la première station, depuis la dernière) est recalculée
+par les voies piétonnes (OSRM à pied, en parallèle) ; le tracé suit alors les rues et chemins, et la durée totale est
+la vraie durée à pied. Le trajet entier à pied est comparé en même temps ; le plus court gagne.

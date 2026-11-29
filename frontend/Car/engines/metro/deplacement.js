@@ -1,7 +1,8 @@
 /**
  * Façon de se déplacer choisie par l'utilisateur, et calcul du trajet le plus court pour chacune, sans clé d'API :
- *  - « À pied et en transports » (sans véhicule) : métro, RER et Transilien avec la marche aux deux bouts ; s'il n'y a
- *    aucune gare ou station à moins de 1,5 km, ou si marcher est plus rapide, le trajet à pied par les rues ;
+ *  - « À pied et en transports » (sans véhicule) : métro, RER et Transilien avec la marche aux deux bouts, chaque
+ *    marche tracée par les voies piétonnes (refineWalks) ; s'il n'y a aucune gare ou station à moins de 1,5 km, ou si
+ *    marcher est plus rapide, le trajet à pied par les rues ;
  *  - « Vélo ou trottinette » (véhicule de moins de 50 km/h) : trajet à vélo par les rues et pistes cyclables ;
  *  - « Voiture ou moto » (véhicule de plus de 50 km/h) : trajet en voiture par les routes.
  * Les trajets par la route viennent du serveur (GET /api/v1/metro/trajet, OSRM sur OpenStreetMap) ; sans réponse, une
@@ -46,24 +47,50 @@ export function roadSegment(vehicle, a, b, road, label) {
   };
 }
 
+/** En dessous de cette distance (km), une marche n'est pas demandée au serveur (quai voisin, sortie de station). */
+const WALK_ROUTE_MIN_KM = 0.05;
+
+/**
+ * Découpage du trajet en transports : chaque étape à pied (jusqu'à la première station, entre deux stations, depuis
+ * la dernière) est recalculée par les rues et chemins piétons (OSRM, à pied), toutes en même temps ; les étapes en
+ * métro, RER ou Transilien suivent déjà leurs voies. La durée totale est alors la vraie durée à pied.
+ */
+export async function refineWalks(itinerary, road) {
+  const segments = await Promise.all((itinerary?.segments ?? []).map(async (seg) => {
+    if (seg.mode !== 'marche' || distKm(seg.from, seg.to) < WALK_ROUTE_MIN_KM) return seg;
+    let r = null;
+    try { r = await road('pied', seg.from, seg.to); } catch { r = null; }
+    if (!r?.found) return seg;
+    const routed = roadSegment('aucun', seg.from, seg.to, r, seg.label);
+    return { ...seg, waypoints: routed.waypoints, minutes: routed.minutes, km: routed.km, routed: true };
+  }));
+  return { ...itinerary, segments: segments.map((s, i) => ({ ...s, index: i })) };
+}
+
 /**
  * Trajet le plus court entre `a` et `b` pour la façon `vehicle`.
- * @param {{ network?: object|null, road: (profile: string) => Promise<object|null>, ms?: number }} o
- *   network : réseau du métro, du RER et du Transilien (ou null) ; road : trajet par la route d'un profil.
+ * @param {{ network?: object|null, road: (profile: string, from?: object, to?: object) => Promise<object|null>, ms?: number }} o
+ *   network : réseau du métro, du RER et du Transilien (ou null) ; road : trajet par la route d'un profil entre deux
+ *   points (par défaut a et b).
  */
 export async function planDeplacement(vehicle, a, b, { network = null, road, ms = Date.now() }) {
   const r = ROAD_OF[vehicle] ?? ROAD_OF.aucun;
-  const viaRoad = async () => { try { return await road(r.profile); } catch { return null; } };
+  const viaRoad = async () => { try { return await road(r.profile, a, b); } catch { return null; } };
   if (vehicle === 'leger' || vehicle === 'rapide') {
     const seg = roadSegment(vehicle, a, b, await viaRoad(), r.modeLabel);
     return { source: 'local', summary: `${r.modeLabel} : ${Math.round(seg.minutes)} min, ${seg.km.toFixed(1).replace('.', ',')} km.`, segments: [seg] };
   }
-  // Sans véhicule : transports si une gare ou station est à portée, comparés au trajet à pied.
-  const transit = network ? routeMetro(network, a, b, ms) : null;
-  const usesTransit = Boolean(transit?.segments?.some((s) => s.mode === 'metro'));
+  // Sans véhicule : transports si une gare ou station est à portée (marches recalculées par les voies piétonnes),
+  // comparés au trajet à pied ; le plus court gagne.
+  const transit0 = network ? routeMetro(network, a, b, ms) : null;
+  const usesTransit = Boolean(transit0?.segments?.some((s) => s.mode === 'metro'));
   const crow = distKm(a, b);
+  const [transit, footRoad] = await Promise.all([
+    usesTransit ? refineWalks(transit0, road) : Promise.resolve(null),
+    !usesTransit || crow <= FOOT_COMPARE_KM ? viaRoad() : Promise.resolve(null),
+  ]);
   if (usesTransit && crow > FOOT_COMPARE_KM) return transit;
-  const foot = roadSegment('aucun', a, b, await viaRoad(), 'À pied jusqu’à l’arrivée');
+  const foot = roadSegment('aucun', a, b, footRoad, 'À pied jusqu’à l’arrivée');
   if (usesTransit && minutesOf(transit) < foot.minutes) return transit;
   const why = usesTransit ? 'plus rapide que les transports' : 'aucune gare ni station à moins de 1,5 km';
   return { source: 'local', summary: `À pied, ${why} : ${Math.round(foot.minutes)} min, ${foot.km.toFixed(1).replace('.', ',')} km.`, segments: [foot] };

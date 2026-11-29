@@ -207,6 +207,8 @@ function rideSegment(index, line, ride, waitS, ms, linesAt = null) {
     waypoints: pts.length >= 2 ? pts.slice(1, -1) : [],
     stops: stops.map((s) => ({ lat: s.lat, lon: s.lon, name: s.name })),
     boardStation: stationKey(stops[0].name), boardName: stops[0].name, line: line.id,
+    // Mission et partie empruntée (km sur son tracé) : la carte n'affiche que cette partie et ses rames.
+    patternId: pat.id, fromKm: k0, toKm: k1,
     minutes, km: k1 - k0, ease,
     speedKmh: Math.round(((k1 - k0) / (t / 3600)) * 10) / 10,
   };

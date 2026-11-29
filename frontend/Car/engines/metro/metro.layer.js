@@ -1,20 +1,20 @@
 /**
  * Calque 3D du métro, du RER et du Transilien sur le globe CesiumJS de la Terre, affiché seulement quand un
- * itinéraire en transports est calculé (barre d'itinéraire) : uniquement les lignes de cet itinéraire.
+ * itinéraire en transports est calculé (barre d'itinéraire) : uniquement la partie empruntée de chaque ligne.
  *
- *  - Lignes : chaque ligne de l'itinéraire tracée à sa vraie profondeur (tunnels sous le sol, viaducs au-dessus) ; à
- *    travers le sol, la partie cachée reste visible en pointillés de la couleur de la ligne.
- *  - Stations de ces lignes : un point blanc cerclé, et leur nom en s'approchant (< 6 km d'altitude). Toucher une
- *    station affiche ses prochains passages, calculés (aucune API) ; toucher ailleurs ferme le panneau.
+ *  - Voies : la partie empruntée est tracée par le calque de l'itinéraire (route.layer.js), à sa vraie profondeur.
+ *  - Stations desservies pendant le trajet : un point blanc cerclé, et leur nom en s'approchant (< 6 km d'altitude).
+ *    Toucher une station affiche ses prochains passages, calculés (aucune API) ; toucher ailleurs ferme le panneau.
  *  - Rames en 3D : une boîte de la taille réelle de la rame (longueur, largeur, hauteur selon la ligne), orientée le
  *    long de la voie, qui roule entre les stations (profil d'accélération et de freinage, arrêts plus longs dans les
  *    grandes correspondances, fréquences de chaque ligne selon l'heure de Paris : metro.motion.js). En tunnel, la rame
- *    reste visible en translucide à travers le sol. De loin (au-dessus de 6 km), un simple point de couleur.
+ *    reste visible en translucide à travers le sol. De loin (au-dessus de 6 km), un simple point de couleur. Seules les
+ *    rames de la mission empruntée, sur la partie empruntée (et les 2 km qui précèdent la montée), sont affichées.
  *
  * Le réseau est demandé au serveur (GET /api/v1/metro/reseau) au premier itinéraire en transports.
  */
 import { kmAt, pointAtKm, profileOf, stationLinesOf, timetable, trainsOnPattern } from './metro.motion.js';
-import { boardText, calcPassages } from './metro.live.js';
+import { boardText, calcPassages, stationKey } from './metro.live.js';
 import { getRoute, subscribeRoute } from './route.store.js';
 
 /** Zone du métro (degrés) et altitude de la caméra sous laquelle le calque s'affiche (m). */
@@ -35,6 +35,17 @@ export function cameraOverMetro(lonDeg, latDeg, heightM) {
   return heightM < SHOW_BELOW_M && lonDeg > b.west - m && lonDeg < b.east + m && latDeg > b.south - m && latDeg < b.north + m;
 }
 
+/** Avance (km) avant la station de montée où les rames qui arrivent sont déjà affichées. */
+const APPROACH_KM = 2;
+
+/** Parties empruntées d'un itinéraire : [{ line, patternId, fromKm, toKm, stops (noms) }]. */
+export function routeRides(route) {
+  return (route?.segments ?? [])
+    .filter((s) => s.mode === 'metro' && s.line != null && s.patternId)
+    .map((s) => ({ line: String(s.line), patternId: s.patternId, fromKm: Number(s.fromKm) || 0, toKm: Number(s.toKm) || 0, stops: (s.stops ?? []).map((x) => x.name) }));
+}
+const ridesKey = (rides) => rides.map((r) => `${r.patternId}:${r.fromKm}-${r.toKm}`).join('|');
+
 /** Lignes de transport d'un itinéraire (identifiants : « 4 », « rer-b », « tn-h »). */
 export function routeLines(route) {
   return new Set((route?.segments ?? []).filter((s) => s.mode === 'metro' && s.line != null).map((s) => String(s.line)));
@@ -53,7 +64,6 @@ export function trainSize(line) {
   return { length: cars * 15, width: 2.45, height: 3.5 };
 }
 
-const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
 
 export class MetroLayer {
   /**
@@ -70,12 +80,12 @@ export class MetroLayer {
     this.built = null;
     this.visible = false;
     this.groundM = null;
-    // Lignes de l'itinéraire en cours : rien n'est affiché sans itinéraire en transports.
-    this.focus = routeLines(getRoute());
+    // Parties empruntées de l'itinéraire en cours : rien n'est affiché sans itinéraire en transports.
+    this.rides = routeRides(getRoute());
     this.unsubscribe = subscribeRoute((route) => {
-      const next = routeLines(route);
-      if (sameSet(next, this.focus)) return;
-      this.focus = next;
+      const next = routeRides(route);
+      if (ridesKey(next) === ridesKey(this.rides)) return;
+      this.rides = next;
       this.unselect();
       this.destroyBuilt();
       this.viewer?.scene?.requestRender();
@@ -85,7 +95,7 @@ export class MetroLayer {
   /** À chaque image du globe : affiche ou cache, charge le réseau, fait rouler les rames à l'heure `ms`. */
   update(ms) {
     const { Cesium, viewer } = this;
-    if (!this.focus.size) { this.show(false); return; }
+    if (!this.rides.length) { this.show(false); return; }
     const c = viewer.camera.positionCartographic;
     const over = cameraOverMetro(Cesium.Math.toDegrees(c.longitude), Cesium.Math.toDegrees(c.latitude), c.height);
     if (!over) { this.show(false); return; }
@@ -108,43 +118,17 @@ export class MetroLayer {
       .finally(() => { this.loading = false; });
   }
 
-  /** Construit les lignes de l'itinéraire, leurs stations et les réservoirs de rames. */
+  /** Construit les stations desservies pendant le trajet et les réservoirs de rames des parties empruntées. */
   build() {
-    const { Cesium, viewer, ellipsoid, network, focus } = this, g = this.groundM;
+    const { Cesium, viewer, ellipsoid, network, rides } = this, g = this.groundM;
     const scene = viewer.scene;
-    const lines = network.lines.filter((l) => focus.has(String(l.id)));
-    const tunnels = [];
-    for (const line of lines) {
-      const color = Cesium.Color.fromCssColorString(line.color);
-      // Une seule fois par tracé : les deux sens d'une mission empruntent les mêmes voies.
-      const seen = new Set();
-      const instances = [];
-      const heavy = line.mode === 'rer' || line.mode === 'transilien';
-      for (const pat of line.patterns) {
-        const sig = [pat.from, pat.to].sort().join('|');
-        if (seen.has(sig)) continue;
-        seen.add(sig);
-        const flat = [];
-        // Voies au sol (RER, Transilien en banlieue) : 3 m au-dessus, pour ne pas se fondre dans le relief.
-        for (const p of pat.path) flat.push(p[0], p[1], p[2] + g + (p[2] === 0 ? 3 : 0));
-        instances.push(new Cesium.GeometryInstance({
-          geometry: new Cesium.PolylineGeometry({ positions: Cesium.Cartesian3.fromDegreesArrayHeights(flat, ellipsoid), width: heavy ? 5 : 4, vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT, arcType: Cesium.ArcType.NONE }),
-        }));
-      }
-      if (!instances.length) continue;
-      tunnels.push(scene.primitives.add(new Cesium.Primitive({
-        geometryInstances: instances, asynchronous: false,
-        appearance: new Cesium.PolylineMaterialAppearance({ material: Cesium.Material.fromType('Color', { color: color.withAlpha(0.95) }) }),
-        // Partie cachée par le sol (tunnel) : pointillés de la couleur de la ligne.
-        depthFailAppearance: new Cesium.PolylineMaterialAppearance({ material: Cesium.Material.fromType('PolylineDash', { color: color.withAlpha(0.8), dashLength: 14 }) }),
-      })));
-    }
-    // Stations des lignes de l'itinéraire : points et noms.
+    // Stations desservies pendant le trajet (montée, arrêts intermédiaires, descente, correspondances).
+    const served = new Set(rides.flatMap((r) => r.stops.map(stationKey)));
     const stations = scene.primitives.add(new Cesium.PointPrimitiveCollection());
     const labels = scene.primitives.add(new Cesium.LabelCollection());
     const ring = Cesium.Color.fromCssColorString('#0b1020');
     for (const s of network.stations) {
-      if (!s.lines.some((l) => focus.has(String(l)))) continue;
+      if (!served.has(stationKey(s.name))) continue;
       const position = Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.h + g, ellipsoid);
       stations.add({ id: { metroStation: s.id }, position, pixelSize: s.lines.length > 1 ? 8 : 6, color: Cesium.Color.WHITE, outlineColor: ring, outlineWidth: 1.5, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 40_000) });
       labels.add({
@@ -153,16 +137,19 @@ export class MetroLayer {
         disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, NAMES_BELOW_M),
       });
     }
-    // Rames : points (de loin) et boîtes 3D (de près), recyclés à chaque image ; un réservoir de boîtes par ligne.
+    // Rames : seulement la mission empruntée, sur la partie empruntée.
     const points = scene.primitives.add(new Cesium.PointPrimitiveCollection());
     const linesAt = stationLinesOf(network);
     const patterns = [];
-    for (const line of lines) {
+    for (const ride of rides) {
+      const line = network.lines.find((l) => String(l.id) === ride.line);
+      const pat = line?.patterns.find((x) => x.id === ride.patternId);
+      if (!pat) continue;
       const p = profileOf(line.id), color = Cesium.Color.fromCssColorString(line.color);
-      for (const pat of line.patterns) patterns.push({ line: String(line.id), pat, tt: timetable(pat.stops, p, linesAt), p, color });
+      patterns.push({ line: String(line.id), pat, tt: timetable(pat.stops, p, linesAt), p, color, fromKm: ride.fromKm - APPROACH_KM, toKm: ride.toKm });
     }
     const board = scene.primitives.add(new Cesium.LabelCollection());
-    this.built = { tunnels, stations, labels, points, pointPool: [], boxes: new Map(), patterns, board };
+    this.built = { tunnels: [], stations, labels, points, pointPool: [], boxes: new Map(), patterns, board };
     this.listen();
     if (this.selected) this.drawBoard();
   }
@@ -209,9 +196,11 @@ export class MetroLayer {
     const used = new Map(); // ligne → nombre de boîtes utilisées
     let n = 0;
     const scratch = new Cesium.Cartesian3();
-    for (const { line, pat, tt, p, color } of b.patterns) {
+    for (const { line, pat, tt, p, color, fromKm, toKm } of b.patterns) {
       for (const tau of trainsOnPattern(tt, ms, line)) {
         const at = kmAt(pat.stops, tt, tau, p);
+        // Hors de la partie empruntée : pas affichée.
+        if (at.km < fromKm || at.km > toKm) continue;
         const pt = pointAtKm(pat.path, pat.pathKm, at.km);
         const h = pt.h + g + (pt.h === 0 ? 1 : 0);
         if (near) {

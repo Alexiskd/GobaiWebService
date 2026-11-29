@@ -103,7 +103,7 @@ export function TrajetContent({ open, autoFocus = false }) {
     setPassages(null);
     const network = how === 'aucun' ? fetchMetroNetwork(ctrl.signal).catch(() => null) : Promise.resolve(null);
     network.then(async (net) => {
-      const data = await planDeplacement(how, va, vb, { network: net, road: (profile) => fetchRoad(profile, va, vb, ctrl.signal), ms: Date.now() });
+      const data = await planDeplacement(how, va, vb, { network: net, road: (profile, from = va, to = vb) => fetchRoad(profile, from, to, ctrl.signal), ms: Date.now() });
       if (ctrl.signal.aborted) return;
       setItin({ status: 'done', data });
       // Tracé sur la carte, caméra cadrée sur le trajet.
