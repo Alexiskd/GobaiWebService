@@ -1,9 +1,10 @@
 /**
  * Noms à plat sur la carte de la Terre : pays, villes et lieux habités écrits dans des tuiles transparentes posées
  * sur le globe CesiumJS (comme les rues). Ils tournent avec la Terre, se couchent en vue 3/4 et restent visibles
- * depuis l'espace (pays dès le niveau 1).
+ * depuis l'espace (continents dès le niveau 1).
  *
- * Ordre d'apparition selon le zoom : les pays d'abord, puis les métropoles, les grandes villes, les villes, et les
+ * Ordre d'apparition selon le zoom : les continents de loin (niveaux 1-2), les pays (dès 3, chacun à la plus grande
+ * taille qui tient dans ses frontières), puis les métropoles, les grandes villes, les villes, et les
  * lieux habités des tuiles OpenFreeMap (villes, villages, hameaux) de plus en plus près.
  *
  * Sans chevauchement et jamais coupés entre deux tuiles : le choix des noms est déterministe. Pays et villes : grille
@@ -23,8 +24,8 @@ export const LABEL_MAX_ZOOM = 17;
 const DATA_MAX_ZOOM = 14;
 const PLACES_MIN_ZOOM = 6;
 /** Taille d'une case de la grille anti-chevauchement (pixels d'une tuile de 256) et cases voisines examinées. */
-const CELL = 128;
-const REACH = 3;
+const CELL = 64;
+const REACH = 4;
 /** Police des noms. */
 const FONT = '"Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
@@ -33,7 +34,9 @@ const FONT = '"Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-
  * capitales espacées, taille fixe à l'écran. Villes : quatre niveaux, comme les étiquettes de l'app (0 métropole … 3 petite ville).
  */
 export const LABEL_STYLE = {
-  country: { size: () => 13, weight: 600, color: 'rgba(255,255,255,0.78)' },
+  continent: { size: () => 15, weight: 600, color: 'rgba(255,255,255,0.62)' },
+  // Pays : taille la plus grande qui tient dans ses frontières, entre min et max (13).
+  country: { size: () => 13, min: 7, weight: 600, color: 'rgba(255,255,255,0.78)' },
   city: [
     { size: 13, weight: 700, color: '#ffffff' },
     { size: 12, weight: 600, color: '#ffffff' },
@@ -49,6 +52,17 @@ export const LABEL_STYLE = {
 export const LABEL_SCALE = 0.69;
 /** Niveau d'apparition des villes de l'app selon leur niveau (métropole dès 3, petite ville dès 8). */
 const CITY_MIN_ZOOM = [3, 4, 6, 8];
+
+/**
+ * Continents, écrits seuls quand la Terre est vue de loin (niveaux 1 et 2) ; les pays prennent le relais au niveau 3.
+ */
+export const CONTINENTS = [
+  { text: 'Asie', lon: 92, lat: 47 }, { text: 'Afrique', lon: 19, lat: 6 }, { text: 'Amérique du Nord', lon: -100, lat: 47 },
+  { text: 'Amérique du Sud', lon: -59, lat: -14 }, { text: 'Europe', lon: 16, lat: 53 }, { text: 'Océanie', lon: 134, lat: -25 },
+  { text: 'Antarctique', lon: 30, lat: -78 },
+];
+/** Niveaux : continents jusqu'à 2, pays de 3 à 7. */
+const CONTINENT_MAX_ZOOM = 2, COUNTRY_MIN_ZOOM = 3, COUNTRY_MAX_ZOOM = 7;
 
 /** Position Web Mercator au niveau z, en pixels d'une tuile de 256 (x vers l'est, y vers le sud). */
 export function worldPx(lon, lat, z) {
@@ -74,10 +88,11 @@ export const cityTier = (c) => {
  */
 export function labelEntries({ countries = [], cities = [] } = {}) {
   const out = [];
+  CONTINENTS.forEach((c, i) => out.push({ text: spaced(c.text), lon: c.lon, lat: c.lat, kind: 'continent', prio: -100 + i, minZoom: LABEL_MIN_ZOOM, maxZoom: CONTINENT_MAX_ZOOM }));
   countries.forEach((c, i) => {
-    if (!Number.isFinite(c?.lon) || !Number.isFinite(c?.lat) || !c.text) return;
-    const rank = Number.isFinite(c.rank) ? c.rank : 5;
-    out.push({ text: spaced(c.text), lon: c.lon, lat: c.lat, kind: 'country', prio: i, minZoom: rank <= 2 ? 1 : rank <= 3 ? 2 : rank <= 4 ? 3 : 4, maxZoom: 7 });
+    // Sans contour (frontières pas encore reçues) : pas de nom, il pourrait déborder.
+    if (!Number.isFinite(c?.lon) || !Number.isFinite(c?.lat) || !c.text || !Array.isArray(c.ring) || c.ring.length < 6) return;
+    out.push({ text: spaced(c.text), lon: c.lon, lat: c.lat, ring: c.ring, kind: 'country', prio: i, minZoom: COUNTRY_MIN_ZOOM, maxZoom: COUNTRY_MAX_ZOOM });
   });
   cities.forEach((c, i) => {
     const text = c?.nameFr || c?.name;
@@ -89,12 +104,74 @@ export function labelEntries({ countries = [], cities = [] } = {}) {
 }
 
 /** Style d'un nom (pays, ou ville et lieu selon leur niveau). */
-export const styleOf = (e, z) => (e.kind === 'country' ? { ...LABEL_STYLE.country, size: LABEL_STYLE.country.size(z) } : LABEL_STYLE.city[Math.max(0, Math.min(3, e.tier ?? 3))]);
+export const styleOf = (e, z) => (e.kind === 'country' || e.kind === 'continent' ? { ...LABEL_STYLE[e.kind], size: LABEL_STYLE[e.kind].size(z) } : LABEL_STYLE.city[Math.max(0, Math.min(3, e.tier ?? 3))]);
 
-/** Boîte d'un nom en pixels du niveau (centrée sur sa position). */
+/** Boîte d'un nom en pixels du niveau (centrée sur sa position), à une taille de police donnée. */
+function boxAt(e, px, py, font, weight, measure, scale) {
+  const hw = measure(e.text, font, weight) / 2 + 2 * scale, hh = font * 0.62;
+  return [px - hw, py - hh, px + hw, py + hh];
+}
+
+/** Contour d'un pays en pixels du niveau z, longitudes ramenées à ±180° du nom (pays à cheval sur l'antiméridien). */
+export function ringPx(ring, lon0, z) {
+  const out = new Array(ring.length);
+  for (let i = 0; i < ring.length; i += 2) {
+    let lon = ring[i];
+    while (lon - lon0 > 180) lon -= 360;
+    while (lon - lon0 < -180) lon += 360;
+    const [x, y] = worldPx(lon, ring[i + 1], z);
+    out[i] = x; out[i + 1] = y;
+  }
+  return out;
+}
+
+/** Point dans un polygone (contour plat x, y…), par le nombre de croisements. */
+function inPolygon(x, y, r) {
+  let inside = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const xi = r[i], yi = r[i + 1], xj = r[j], yj = r[j + 1];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** Deux segments se croisent. */
+function crosses(ax, ay, bx, by, cx, cy, dx, dy) {
+  const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+  const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+}
+
+/**
+ * Une boîte tient entière dans un contour : ses quatre coins dedans, aucun sommet du contour dans la boîte et aucun
+ * côté du contour qui traverse un bord de la boîte. Le nom ne dépasse jamais des frontières ni des littoraux.
+ */
+export function boxInRing([x0, y0, x1, y1], r) {
+  if (!inPolygon(x0, y0, r) || !inPolygon(x1, y0, r) || !inPolygon(x0, y1, r) || !inPolygon(x1, y1, r)) return false;
+  const edges = [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const ax = r[j], ay = r[j + 1], bx = r[i], by = r[i + 1];
+    if (bx > x0 && bx < x1 && by > y0 && by < y1) return false;
+    for (const [cx, cy, dx, dy] of edges) if (crosses(ax, ay, bx, by, cx, cy, dx, dy)) return false;
+  }
+  return true;
+}
+
+/**
+ * Boîte d'un nom en pixels du niveau. Pays : la plus grande taille, de 13 à 7 (avant l'échelle d'affichage), qui
+ * tient entière dans ses frontières ; aucune : null (le pays attend un zoom où il a la place).
+ */
 function boxOf(e, px, py, z, measure, scale) {
-  const st = styleOf(e, z), font = st.size * scale, hw = measure(e.text, font, st.weight) / 2 + 2 * scale, hh = font * 0.62;
-  return { ...e, px, py, font, weight: st.weight, color: st.color, box: [px - hw, py - hh, px + hw, py + hh] };
+  const st = styleOf(e, z);
+  if (e.kind === 'country') {
+    const ring = ringPx(e.ring, e.lon, z);
+    for (let size = st.size; size >= st.min; size *= 0.88) {
+      const font = size * scale, box = boxAt(e, px, py, font, st.weight, measure, scale);
+      if (boxInRing(box, ring)) return { ...e, px, py, font, weight: st.weight, color: st.color, box };
+    }
+    return null;
+  }
+  const font = st.size * scale;
+  return { ...e, px, py, font, weight: st.weight, color: st.color, box: boxAt(e, px, py, font, st.weight, measure, scale) };
 }
 const overlap = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 const intersects = (box, x0, y0, x1, y1) => box[0] < x1 && box[2] > x0 && box[1] < y1 && box[3] > y0;
@@ -107,19 +184,18 @@ const intersects = (box, x0, y0, x1, y1) => box[0] < x1 && box[2] > x0 && box[1]
 export function planGlobal(entries, z, [x0, y0, x1, y1], { measure, scale = 1 }) {
   // Zone élargie : les cases voisines des cases de la zone.
   const m = (REACH + 1) * CELL, ex0 = x0 - m, ey0 = y0 - m, ex1 = x1 + m, ey1 = y1 + m;
-  // Le plus important de chaque case.
-  const winners = new Map();
+  // Le plus important de chaque case (un pays qui ne tient pas dans ses frontières n'occupe pas de case).
+  const boxed = new Map();
   for (const e of entries) {
     if (z < e.minZoom || z > e.maxZoom) continue;
     const [px, py] = worldPx(e.lon, e.lat, z);
     if (px < ex0 || px > ex1 || py < ey0 || py > ey1) continue;
     const k = `${Math.floor(px / CELL)},${Math.floor(py / CELL)}`;
-    const w = winners.get(k);
-    if (!w || e.prio < w.prio) winners.set(k, { ...e, px, py });
+    const w = boxed.get(k);
+    if (w && w.prio <= e.prio) continue;
+    const b = boxOf(e, px, py, z, measure, scale);
+    if (b) boxed.set(k, b);
   }
-  // Boîtes des gagnants.
-  const boxed = new Map();
-  for (const [k, w] of winners) boxed.set(k, boxOf(w, w.px, w.py, z, measure, scale));
   // Gardés : aucun gagnant voisin plus important qui chevauche.
   const kept = [];
   for (const [k, w] of boxed) {
