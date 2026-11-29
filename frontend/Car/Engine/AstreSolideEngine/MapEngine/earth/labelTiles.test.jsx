@@ -3,7 +3,8 @@ import test from 'node:test';
 // Importe assert en mode strict, pour les vérifications.
 import assert from 'node:assert/strict';
 // Ce qui est testé.
-import { CONTINENTS, LABEL_MIN_ZOOM, LEVELS, LabelTileSource, boxInRing, cityLevel, labelEntries, nativeLine, planGlobal, planLabelTile, ringPx, spaced, worldPx } from './labelTiles.jsx';
+import { CONTINENTS, LABEL_MIN_ZOOM, LEVELS, LabelTileSource, boxInRing, cityLevel, labelEntries, nativeLine, placeContinent, planGlobal, planLabelTile, ringPx, spaced, worldPx } from './labelTiles.jsx';
+import { LandMask, continentLands, continentOf } from './landMask.jsx';
 import { localCountryName } from '../../LabelEngine/countryNativeNames.jsx';
 
 // Mesure : 6 pixels par caractère à la taille 10.
@@ -14,6 +15,10 @@ const countries = [
   { text: 'France', lon: 2.55, lat: 46.7, rank: 2, ring: [-4.5, 43, 7.5, 43, 7.5, 50.5, -4.5, 50.5, -4.5, 43] },
   { text: 'Belgique', lon: 4.6, lat: 50.6, rank: 3, ring: [2.6, 49.6, 6.3, 49.6, 6.3, 51.4, 2.6, 51.4, 2.6, 49.6] },
 ];
+// Terres d'essai : un grand rectangle autour du centre de chaque continent (comme les pays de GET /borders).
+const rect = (lon0, lat0, lon1, lat1) => [lon0, lat0, lon1, lat0, lon1, lat1, lon0, lat1, lon0, lat0];
+const landCountries = CONTINENTS.map((c) => ({ name: c.id, parts: [{ lon: c.lon, lat: c.lat, ring: rect(c.lon - 30, Math.max(-85, c.lat - 12), c.lon + 30, Math.min(84, c.lat + 12)) }] }));
+const land = continentLands(landCountries);
 const cities = [
   { name: 'Paris', lon: 2.35, lat: 48.86, pop: 11e6, capital: true },
   { name: 'Lyon', lon: 4.83, lat: 45.76, pop: 2.3e6 },
@@ -73,7 +78,7 @@ test('noms à plat : un pays ne dépasse jamais ses frontières (taille réduite
 test('noms à plat : aucun chevauchement, même choix pour toutes les tuiles (jamais coupés)', () => {
   const e = labelEntries({ countries, cities });
   // Niveau 2 : seuls les continents.
-  const z2 = planGlobal(e, 2, [0, 0, 1024, 1024], { measure });
+  const z2 = planGlobal(e, 2, [0, 0, 1024, 1024], { measure, land });
   assert.ok(z2.length && z2.every((x) => x.level === 'continent'));
   // Niveau 8 autour de Paris : aucune boîte ne chevauche une autre.
   const [px, py] = worldPx(2.35, 48.86, 8);
@@ -117,7 +122,7 @@ test('source des noms à plat : version, tuile vide sans nom, texte écrit sinon
   const src = new LabelTileSource({ makeCanvas });
   assert.equal(src.ready, false);
   const v0 = src.version;
-  src.setCountries(countries); src.setCities(cities);
+  src.setLand(landCountries); src.setCountries(countries); src.setCities(cities);
   assert.ok(src.ready); assert.ok(src.version > v0);
   // Tuile du milieu du Pacifique au niveau 3 : rien à écrire, canevas vide de 4 pixels.
   assert.equal((await src.loadImage({ z: 3, x: 0, y: 3 })).width, 4);
@@ -134,4 +139,24 @@ test('source des noms à plat : version, tuile vide sans nom, texte écrit sinon
   // Pays masqués : nouvelle version, plus de pays.
   const v1 = src.version; src.setVisible({ countries: false }); assert.ok(src.version > v1);
   assert.ok(src.entries.every((x) => x.level !== 'country'));
+});
+
+test('continents : chacun dans ses terres, centré, jamais au-delà des littoraux', () => {
+  // Rangement des morceaux de pays par continent (point d'ancrage).
+  assert.equal(continentOf(108, 62), 'asia'); assert.equal(continentOf(33.8, 39.4), 'asia'); assert.equal(continentOf(44.8, 23.6), 'asia');
+  assert.equal(continentOf(32.4, 49.4), 'europe'); assert.equal(continentOf(-18.9, 64.7), 'europe'); assert.equal(continentOf(29.5, 26), 'africa');
+  assert.equal(continentOf(38, 16), 'africa'); assert.equal(continentOf(-80.9, 8.4), 'north-america'); assert.equal(continentOf(-73.3, 3.4), 'south-america');
+  assert.equal(continentOf(143, -5.5), 'oceania'); assert.equal(continentOf(114, -1), 'asia'); assert.equal(continentOf(30, -78), 'antarctica');
+  // Masque : boîte sur terre ou non, centre de gravité au milieu d'un carré.
+  const m = new LandMask([rect(-20, -20, 20, 20)]), [a0, b0] = worldPx(-20, 20, 2), [a1, b1] = worldPx(20, -20, 2);
+  assert.ok(m.boxOnLand([a0 + 2, b0 + 2, a1 - 2, b1 - 2], 2)); assert.equal(m.boxOnLand([a0 - 3, b0 + 2, a1 - 2, b1 - 2], 2), false);
+  const [cx, cy] = m.center(2), [mx, my] = worldPx(0, 0, 2);
+  assert.ok(Math.abs(cx - mx) < 1 && Math.abs(cy - my) < 1);
+  // Nom posé au centre, entièrement sur terre ; terres trop petites : aucun nom.
+  const e = labelEntries({}).find((x) => x.id === 'africa');
+  const p = placeContinent(e, 2, m, measure, 0.69);
+  assert.ok(p && m.boxOnLand(p.box, 2)); assert.ok(Math.abs(p.px - mx) < 3 && Math.abs((p.box[1] + p.box[3]) / 2 - my) < 3);
+  assert.equal(placeContinent(e, 1, new LandMask([rect(0, 0, 1, 1)]), measure, 0.69), null);
+  // Sans terres reçues : pas de continent (il pourrait déborder).
+  assert.ok(planGlobal(labelEntries({}), 2, [0, 0, 1024, 1024], { measure }).every((x) => x.level !== 'continent'));
 });
