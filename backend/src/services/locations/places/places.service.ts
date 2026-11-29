@@ -1,5 +1,5 @@
 // Outils NestJS : erreur 503, journal, service injectable et démarrage du module.
-import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional, ServiceUnavailableException } from '@nestjs/common';
 // Lecture de fichier asynchrone.
 import { readFile } from 'node:fs/promises';
 // Décompression gzip asynchrone.
@@ -14,6 +14,7 @@ import { VENDOR_DIR } from '../../../common/local-source';
 import type { PlacesDto } from '../../../dto/places.dto';
 // Moteur de recherche de lieux interne.
 import { PlaceIndex, displayNames, searchLoose } from './place-index';
+import { ADDRESS_ATTRIBUTION, AddressSearchService, mergeResults } from './address-search';
 
 // Fichier de la base des lieux (voir tools/geonames/construire-lieux.mjs et data/vendor/README.md).
 export const PLACES_FILE = join(VENDOR_DIR, 'geonames', 'places.tsv.gz');
@@ -32,6 +33,9 @@ export class PlacesService implements OnModuleInit {
   private readonly logger = new Logger(PlacesService.name);
   // Chargement de l'index, partagé par toutes les recherches.
   private loading: Promise<PlaceIndex> | null = null;
+
+  // Recherche d'adresses (rues, numéros, grands axes) : facultative, absente dans les tests de l'index seul.
+  constructor(@Optional() private readonly addresses?: AddressSearchService) {}
 
   // Au démarrage : lance le chargement en arrière-plan (le serveur s'ouvre sans l'attendre).
   onModuleInit(): void {
@@ -56,9 +60,21 @@ export class PlacesService implements OnModuleInit {
 
   /** Localités dont le nom correspond au texte, des plus pertinentes aux moins pertinentes. */
   async find(q: string, limit = 8): Promise<PlacesDto> {
+    // Adresses demandées en même temps que l'index (jamais d'erreur : listes vides en cas de panne).
+    const addr = this.addresses?.find(q, limit);
     let index: PlaceIndex;
     try { index = await this.ready(); }
-    catch { throw new ServiceUnavailableException('Base des lieux indisponible sur ce serveur.'); }
-    return { provider: PLACES_PROVIDER, items: searchLoose(index, q, limit), attribution: PLACES_ATTRIBUTION };
+    catch {
+      // Sans index : les adresses seules, s'il y en a.
+      const a = await addr;
+      if (a && (a.ban.length || a.photon.length)) return { provider: PLACES_PROVIDER, items: mergeResults(q, [], a.ban, a.photon, limit), attribution: ADDRESS_ATTRIBUTION };
+      throw new ServiceUnavailableException('Base des lieux indisponible sur ce serveur.');
+    }
+    const towns = searchLoose(index, q, limit);
+    // Sans service d'adresses : les villes seules.
+    if (!addr) return { provider: PLACES_PROVIDER, items: towns, attribution: PLACES_ATTRIBUTION };
+    const a = await addr;
+    return { provider: PLACES_PROVIDER, items: mergeResults(q, towns, a.ban, a.photon, limit), attribution: `${PLACES_ATTRIBUTION} · ${ADDRESS_ATTRIBUTION}` };
   }
+
 }

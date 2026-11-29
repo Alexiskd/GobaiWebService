@@ -404,15 +404,17 @@ export function isEdgeRun(x1, y1, x2, y2, extent) {
  * de style (tier, celui des villes de l'app : 1 grande, 2 moyenne, 3 petite) et son importance (ordre de pose).
  */
 export const PLACE_CLASSES = {
-  city: { rank: 0, tier: 2, maxAlt: 0.08 },
-  town: { rank: 1, tier: 3, maxAlt: 0.025 },
-  village: { rank: 2, tier: 3, maxAlt: 0.008 },
-  suburb: { rank: 3, tier: 3, maxAlt: 0.005 },
-  hamlet: { rank: 4, tier: 3, maxAlt: 0.0025 },
-  quarter: { rank: 4, tier: 3, maxAlt: 0.0025 },
-  neighbourhood: { rank: 5, tier: 3, maxAlt: 0.0012 },
-  isolated_dwelling: { rank: 6, tier: 3, maxAlt: 0.0006 },
-  locality: { rank: 6, tier: 3, maxAlt: 0.0006 },
+  // Altitudes d'apparition (rayons terrestres) : ville ~765 km, petite ville ~255 km, village ~76 km, quartier
+  // ~50 km, hameau ~25 km, voisinage ~13 km, lieu-dit ~6 km (l'anti-chevauchement garde la carte lisible).
+  city: { rank: 0, tier: 2, maxAlt: 0.12 },
+  town: { rank: 1, tier: 3, maxAlt: 0.04 },
+  village: { rank: 2, tier: 3, maxAlt: 0.012 },
+  suburb: { rank: 3, tier: 3, maxAlt: 0.008 },
+  hamlet: { rank: 4, tier: 3, maxAlt: 0.004 },
+  quarter: { rank: 4, tier: 3, maxAlt: 0.004 },
+  neighbourhood: { rank: 5, tier: 3, maxAlt: 0.002 },
+  isolated_dwelling: { rank: 6, tier: 3, maxAlt: 0.001 },
+  locality: { rank: 6, tier: 3, maxAlt: 0.001 },
 };
 
 /** Nom affiché d'un lieu : le nom français s'il existe, sinon le nom local, sinon le nom international. */

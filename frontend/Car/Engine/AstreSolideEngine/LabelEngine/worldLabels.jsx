@@ -48,8 +48,9 @@ const compactPop = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximum
 const SCRIPT_WIDTH = { japanese: 1.6, chinese: 1.6, korean: 1.6, arabic: 0.9, hebrew: 0.9, devanagari: 1, bengali: 1, cyrillic: 1.02 };
 
 /** Nombre maximal de noms à l'écran selon l'altitude : peu de loin, beaucoup de près. */
-// budgetFor : nombre maximal de noms selon l'altitude : 40 au-dessus de 2 rayons, 90 au-dessus de 0,5, sinon 180.
-const budgetFor = (altitude) => (altitude > 2 ? 40 : altitude > 0.5 ? 90 : 180);
+// budgetFor : nombre maximal de noms selon l'altitude : 40 au-dessus de 2 rayons, 90 au-dessus de 0,5, 180 au-dessus
+// de 0,05 (~320 km), 260 plus près (villages et hameaux ; l'anti-chevauchement garde la carte lisible).
+const budgetFor = (altitude) => (altitude > 2 ? 40 : altitude > 0.5 ? 90 : altitude > 0.05 ? 180 : 260);
 
 /**
  * Noms des villes du monde entier posés sur la Terre (étiquettes HTML, comme celles des planètes).

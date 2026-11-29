@@ -10,6 +10,7 @@ import { PlacesController } from '../controllers/places.controller';
 import { PlacesService } from '../services/locations/places/places.service';
 // Service des noms de villes du monde (Natural Earth), avec le nom dans l'écriture locale.
 import { CityLabelsService } from '../services/locations/places/city-labels.service';
+import { AddressSearchService } from '../services/locations/places/address-search';
 
 // Ouvre la déclaration du module.
 @Module({
@@ -19,6 +20,7 @@ import { CityLabelsService } from '../services/locations/places/city-labels.serv
   providers: [
     // PlacesService, le moteur de recherche interne (sans configuration) ;
     PlacesService,
+    { provide: AddressSearchService, useFactory: () => new AddressSearchService() },
     // CityLabelsService, construit de la même façon (la configuration donne le fichier des villes).
     { provide: CityLabelsService, inject: [APP_CONFIG], useFactory: (config: AppConfig) => new CityLabelsService(config) },
   // Fin de la liste des services.
