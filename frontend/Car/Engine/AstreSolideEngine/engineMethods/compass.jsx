@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 // Importe le réglage du rendu comme three.js 0.128 (sortie linéaire).
-import { legacyRenderer } from '../../../shared/lib/three/legacyLook.js';
+import { legacyRenderer } from '../../shared/lib/three/legacyLook.js';
 import { D, lonLatToVec } from '../OrbitEngine/ephemeris.jsx';
 import { TILT_MAX_ANGLE } from '../CameraEngine/cameraTilt.jsx';
 import { bodyId } from '../LabelEngine/bodyPlaces.jsx';

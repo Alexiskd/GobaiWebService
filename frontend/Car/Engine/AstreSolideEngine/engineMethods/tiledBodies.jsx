@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 // Importe le facteur des intensités de lumière réglées pour three.js 0.128.
-import { LEGACY_LIGHT_SCALE } from '../../../shared/lib/three/legacyLook.js';
+import { LEGACY_LIGHT_SCALE } from '../../shared/lib/three/legacyLook.js';
 import { pickEarthAt } from '../LidarEngine/lidarGlobe.jsx';
 import { MAX_TILED_BODIES, apparentPx, bodyLevel, planTiledBodies, satelliteShown, sphereInView, viewConeHalfAngle } from '../BodyEngine/bodyLoading.jsx';
 import { nearestIndex, saveCamera } from '../CameraEngine/viewLock.jsx';

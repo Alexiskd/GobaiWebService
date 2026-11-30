@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 // Importe le réglage du rendu comme three.js 0.128 (sortie linéaire, intensités des lumières).
-import { LEGACY_LIGHT_SCALE, legacyRenderer } from '../../../shared/lib/three/legacyLook.js';
+import { LEGACY_LIGHT_SCALE, legacyRenderer } from '../../shared/lib/three/legacyLook.js';
 import { MAX_TILED_BODIES } from '../BodyEngine/bodyLoading.jsx';
 import { AU_UNITS, centuriesTT, earthPosition, orbitPositions, lonLatToVec } from '../OrbitEngine/ephemeris.jsx';
 import { RELIEF_KEY, TileManager } from '../MapEngine/tiles/tileManager.jsx';
