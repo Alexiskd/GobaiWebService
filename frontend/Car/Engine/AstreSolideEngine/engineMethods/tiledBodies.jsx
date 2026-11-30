@@ -3,6 +3,8 @@
  * Installées sur SolarEngine.prototype par installMethods : `this` est le moteur.
  */
 import * as THREE from 'three';
+// Importe le filtrage anisotrope maximal du moteur (WebGPU ou WebGL).
+import { maxAnisotropy } from '../../shared/lib/three/renderer.js';
 // Importe le facteur des intensités de lumière réglées pour three.js 0.128.
 import { LEGACY_LIGHT_SCALE } from '../../shared/lib/three/legacyLook.js';
 import { pickEarthAt } from '../LidarEngine/lidarGlobe.jsx';
@@ -199,7 +201,7 @@ export const tiledBodyMethods = {
         // Répétition horizontale.
         tex.wrapS = THREE.RepeatWrapping; // continuité au méridien ±180°
         // Filtrage anisotrope, borné par la carte graphique.
-        tex.anisotropy = Math.min(this.power.anisotropy, this.renderer.capabilities.getMaxAnisotropy());
+        tex.anisotropy = Math.min(this.power.anisotropy, maxAnisotropy(this.renderer));
         // La donne aux tuiles.
         tb.tiles.setColorTexture(tex);
         // Tient la promesse.

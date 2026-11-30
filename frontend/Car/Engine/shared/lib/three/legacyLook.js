@@ -25,9 +25,9 @@ export const LEGACY_LIGHT_SCALE = Math.PI;
 /**
  * Moteur de rendu réglé comme en 0.128 : sortie linéaire (aucune conversion vers sRGB), sauf `srgb` vrai pour un
  * rendu qui demandait déjà une sortie sRGB (outputEncoding = sRGBEncoding).
- * @param {THREE.WebGLRenderer} renderer
+ * @param {object} renderer moteur three.js (WebGPURenderer ou WebGLRenderer)
  * @param {{ srgb?: boolean }} [options]
- * @returns {THREE.WebGLRenderer} le même moteur
+ * @returns {object} le même moteur
  */
 // Déclare et exporte legacyRenderer (début).
 export function legacyRenderer(renderer, { srgb = false } = {}) {
