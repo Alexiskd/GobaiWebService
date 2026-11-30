@@ -4,8 +4,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // Importe ce qui est testé.
 import { EARTH_NIGHT_LIGHTS, LIGHTS_FULL, LIGHTS_MOSAIC_PX, LIGHTS_ON_START, LP_ZONES, NATURAL_KEY, assembleLightsMosaic, bloomWeights, bsplineWeights, cityLight, haloWeights, LIGHTS_PAD, lightKnee, LIGHTS_PREFETCH_MAX, NEIGHBOUR_DIRS, fillPad, lightsFallback, lightsPrefetchList, mosaicLevelFor, neighbourTile, padLightsImage, padStrip, paddedRect, mosaicTiles, naturalColour, nightLightsChoice, nightWeight, recolourPixels } from './nightLights.jsx';
-// Importe le shader de fragments des tuiles.
-import { tileFragmentShader } from '../tiles/tileShaders.jsx';
 
 // Test : allumage selon le Soleil.
 test('les lumières suivent le Soleil : éteintes de jour, allumées au crépuscule, pleines la nuit', () => {
@@ -101,17 +99,11 @@ test('seules les zones les plus lumineuses rayonnent', () => {
 });
 
 // Test : halo.
-test('halo pondéré comme UnrealBloomPass, et les mêmes valeurs dans le shader', () => {
+test('halo pondéré comme UnrealBloomPass', () => {
   // Facteurs 1 ; 0,8 ; 0,6 ; 0,4 rapprochés avec un rayon de 0,4.
   assert.deepEqual(bloomWeights(), [0.68, 0.64, 0.6, 0.56]);
   // Rayon nul : les facteurs d'origine.
   assert.deepEqual(bloomWeights(0), [1, 0.8, 0.6, 0.4]);
-  // Le shader : mêmes poids, quatre niveaux de flou de la mosaïque mondiale, chacun pesé par le flou qu'il apporte.
-  for (const [k, w] of [[1, '.68'], [2, '.64'], [3, '.6'], [4, '.56']]) assert.ok(tileFragmentShader.includes(`${w}*clamp(l+${k}.,0.,1.)*cityLight(haloRead(q,max(l+${k}.,0.)))`), `niveau ${k}`);
-  // Lecture ronde de la mosaïque au niveau k (mêmes dérivées sur les deux axes).
-  assert.ok(tileFragmentShader.includes('vec3 haloRead(vec2 q,float k){float e=exp2(k);return lightRead(lgMap,q,vec2(e/lgSize.x,0.),vec2(0.,e/lgSize.y),k);}'));
-  // Même filtre passe-haut que cityLight.
-  assert.ok(tileFragmentShader.includes('float cityLight(vec3 c){return max(dot(c,vec3(.299,.587,.114))-.35,0.)*1.6;}'));
 // Fin du test.
 });
 
@@ -140,17 +132,6 @@ test('agrandissement bicubique : poids positifs, de somme 1, symétriques', () =
   }
   // Symétrie : f et 1 − f donnent les mêmes poids, inversés.
   assert.deepEqual(bsplineWeights(0.25).map((v) => v.toFixed(12)), bsplineWeights(0.75).reverse().map((v) => v.toFixed(12)));
-  // Le shader agrandit en bicubique et réduit par mipmaps.
-  assert.ok(tileFragmentShader.includes('vec3 lightCore(sampler2D m,vec2 q,vec2 sz,vec2 dx,vec2 dy){float l=lightLod(dx,dy,sz);lightBase=l;if(l>0.)return lightRead(m,q,dx,dy,l);'));
-  // Près de la taille réelle, bilinéaire net ; bicubique progressivement de 1,4 à 2,8 fois.
-  assert.ok(tileFragmentShader.includes('float s=clamp(-l-.5,0.,1.);if(s<=0.)return c;')); assert.ok(tileFragmentShader.includes('return mix(c,b,s);}'));
-  // Lecture à niveau imposé, avec un repli par biais sans l'extension de WebGL 1 (directives sur leurs propres lignes).
-  assert.ok(tileFragmentShader.includes('\n#if defined(texture2DGradEXT)||defined(GL_EXT_shader_texture_lod)\n'));
-  // Lecture par dérivées : filtrage anisotrope de la carte graphique.
-  assert.ok(tileFragmentShader.includes('return texture2DGradEXT(m,q,dx,dy).rgb;'));
-  assert.ok(tileFragmentShader.includes('\n#else\nvec3 lightTap(sampler2D m,vec2 q,vec2 dx,vec2 dy,float l){return texture2D(m,q,l-lightBase).rgb;}\n#endif\n'));
-  // Sans elle, agrandissement bilinéaire (le bicubique fausserait le niveau de détail).
-  assert.ok(tileFragmentShader.includes('\n#ifndef LIGHT_LOD\nreturn c;\n#endif\n'));
 // Fin du test.
 });
 
@@ -166,18 +147,6 @@ test('repli d’une tuile en attendant ses lumières : l’ancêtre chargé le p
   assert.deepEqual(fb.rect, [4 / 32, 1 - 25 / 32, 1 / 32, 1 / 32]);
   // Rien de chargé au-dessus : null (la mosaïque mondiale prend le relais).
   assert.equal(lightsFallback(new Map(), { z: 6, x: 33, y: 22 }, { z: 6, x: 33, y: 22 }), null);
-// Fin du test.
-});
-
-// Test : continuité dans le shader.
-test('shader : repli puis fondu, mosaïque mondiale permanente, lectures sûres hors des conditions', () => {
-  // Niveaux de détail calculés avant toute condition.
-  assert.ok(tileFragmentShader.includes('vec2 ltX=dFdx(ltQ),ltY=dFdy(ltQ),lpX=dFdx(lpQ),lpY=dFdy(lpQ),lgX=dFdx(lgQ),lgY=dFdy(lgQ);'));
-  // Repli : l'ancêtre, sinon la mosaïque ; la tuile fine en fondu par-dessus.
-  assert.ok(tileFragmentShader.includes('vec3 cc=lpHas>.5?lightCore(lpMap,lpQ,ltSize,lpX,lpY):(lgOn>.5?lightCore(lgMap,lgQ,lgSize,lgX,lgY):vec3(0.));core=ltHas>.5?mix(cc,lightCore(ltMap,ltQ,ltSize,ltX,ltY),ltFade):cc;'));
-  // Lecture en lumière linéaire (images en sRGB) ramenée à l'affichage par la courbe sRGB exacte.
-  assert.ok(tileFragmentShader.includes('return ltLinear>.5?lightEnc(c):c;'));
-  assert.ok(tileFragmentShader.includes('mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c))'));
 // Fin du test.
 });
 
@@ -269,7 +238,7 @@ test('canevas bordé : image au centre, bandes des voisines présentes, bord ét
 });
 
 // Test : courbe d'affichage.
-test('courbe d’affichage des lumières : inchangée jusqu’à 0,8, monotone, sous 1, zones brillantes distinctes ; même formule dans le shader', () => {
+test('courbe d’affichage des lumières : inchangée jusqu’à 0,8, monotone, sous 1, zones brillantes distinctes', () => {
   // Jusqu'à 0,8 : inchangée.
   assert.deepEqual(lightKnee([0.8, 0.5, 0.2]), [0.8, 0.5, 0.2]);
   // Croissante, continue en 0,8, toujours sous 1.
@@ -287,8 +256,5 @@ test('courbe d’affichage des lumières : inchangée jusqu’à 0,8, monotone, 
     for (let k = 1; k < out.length; k++) assert.ok(Math.max(...out[k].map((v, j) => Math.abs(v - out[k - 1][j]))) >= 2, `zones ${k - 1}/${k} ×${g}`);
   // Fin de la boucle.
   }
-  // Le shader : même formule, appliquée à la lumière et au halo avant le poids de la nuit.
-  assert.ok(tileFragmentShader.includes('vec3 lightKnee(vec3 c){return mix(c,.8+.2*(1.-exp((.8-c)/.2)),step(.8,c));}'));
-  assert.ok(tileFragmentShader.includes('base+=lightKnee((core*1.5+(lgOn>.5?cityHalo(lgQ,lgX,lgY):vec3(0.)))*(1.+.5*lv))*lwt*sh;}}'));
 // Fin du test.
 });

@@ -3,8 +3,10 @@
 import test from 'node:test';
 // Importe assert en mode strict, pour les vérifications.
 import assert from 'node:assert/strict';
-// Importe le shader de fragments des tuiles, depuis tileShaders.
-import { tileFragmentShader } from './tileShaders.jsx';
+// Importe three.js.
+import * as THREE from 'three';
+// Importe le matériau des tuiles et la trame de Bayer, depuis tileShaders.
+import { bayer4, createTileMaterial } from './tileShaders.jsx';
 // Importe imageSide, le côté d'une image de tuile, depuis tileLayer.
 import { imageSide } from './tileLayer.jsx';
 
@@ -21,25 +23,16 @@ test('image : côté lu sur l\'image, le canevas ou l\'ImageBitmap, 256 par déf
 // Fin du test.
 });
 
-// Test : l'agrandissement lissé suit la vraie taille de l'image.
-test('shader : agrandissement lissé sur la grille de l\'image (mapSize), plus aucune taille de 256 px en dur', () => {
-  // La variable uniforme est déclarée.
-  assert.match(tileFragmentShader, /uniform float mapSize;/);
-  // La grille de l'agrandissement utilise la vraie taille.
-  assert.match(tileFragmentShader, /\*mapSize;float ppt=/);
-  // Le renfort des contours aussi.
-  assert.match(tileFragmentShader, /float ue=1\.\/mapSize;/);
-  // Plus aucune grille de 256 px en dur dans l'agrandissement.
-  assert.doesNotMatch(tileFragmentShader, /\)\*256\.;float ppt=/);
-// Fin du test.
-});
-
-// Test : l'ombrage estimé d'après l'image suit aussi sa vraie taille.
-test('shader : ombrage par l\'image mesuré à 1,5 pixel de l\'image (mapSize)', () => {
-  // L'écart de mesure utilise la vraie taille.
-  assert.match(tileFragmentShader, /float e=1\.5\/mapSize;/);
-  // Plus d'écart de 1,5/256 en dur.
-  assert.doesNotMatch(tileFragmentShader, /1\.5\/256\./);
+// Test : matériau de tuile en TSL (migration WebGPU).
+test('shader TSL : matériau de tuile à nœuds, variables lues dans material.uniforms', () => {
+  // Variables d'une tuile (image de 512 px).
+  const u = { map: { value: new THREE.Texture() }, mapSize: { value: 512 }, alpha: { value: 1 } };
+  // Le matériau.
+  const m = createTileMaterial(u, { side: THREE.DoubleSide });
+  // Matériau à nœuds : relief (position) et pixel.
+  assert.equal(m.isNodeMaterial, true); assert.ok(m.positionNode && m.fragmentNode);
+  // Mêmes variables qu'avant (material.uniforms), deux faces.
+  assert.equal(m.uniforms, u); assert.equal(m.side, THREE.DoubleSide);
 // Fin du test.
 });
 
@@ -199,12 +192,8 @@ test('tuiles : en hexagones, les maillages carrés invisibles ne sont pas replac
 
 // Test : fondu en tramage.
 test('shader : fondu en tramage de Bayer 4 × 4, couleur toujours opaque', () => {
-  // Trame déclarée.
-  assert.match(tileFragmentShader, /float bayer4\(vec2 a\)/);
-  // Pixels non dessinés selon la trame pendant un fondu.
-  assert.match(tileFragmentShader, /if\(alpha<\.999&&alpha<=bayer4\(gl_FragCoord\.xy\)\)discard;/);
-  // Couleur finale opaque.
-  assert.match(tileFragmentShader, /gl_FragColor=vec4\(base,1\.\);\}$/);
+  // Trame du shader (fonction TSL).
+  assert.equal(typeof bayer4, 'function');
   // Même trame en JavaScript : 16 seuils distincts entre 0 et 1 sur un carré de 4 × 4 pixels.
   const b2 = (x, y) => { x = Math.floor(x) % 2; y = Math.floor(y) % 2; return (x * 0.5 + y * y * 0.75) % 1; };
   // Trame 4 × 4.
@@ -215,8 +204,6 @@ test('shader : fondu en tramage de Bayer 4 × 4, couleur toujours opaque', () =>
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = b4(x + 0.5, y + 0.5); assert.ok(v > 0 && v < 1); seen.add(v.toFixed(5)); }
   // Seize seuils distincts : chaque palier d'opacité dessine un pixel de plus sur seize.
   assert.equal(seen.size, 16);
-  // Coordonnées ramenées modulo 2 dans le shader (précision sur les grands écrans).
-  assert.match(tileFragmentShader, /a=mod\(floor\(a\),2\.\)/);
   // Même trame loin du coin de l'écran (pixel 2 556) qu'au coin : motif périodique de 4 pixels.
   assert.equal(b4(2556.5, 1001.5), b4(0.5, 1.5));
 // Fin du test.
