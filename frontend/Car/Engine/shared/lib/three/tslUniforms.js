@@ -71,3 +71,40 @@ export function sharedUniforms(shared) {
   return out;
 // Fin de sharedUniforms.
 }
+
+/**
+ * Nœud uniform TSL lu dans `holder[name].value` avant chaque rendu, même si l'objet `{ value }` de cette case est
+ * remplacé par un autre (matériaux recyclés des cellules hexagonales, atlas de tuiles) ; `fallback` si la case est
+ * absente ou vide.
+ * @param {Record<string, { value: any }>} holder les uniforms (objet dont les cases peuvent changer)
+ * @param {string} name le nom de la case
+ * @param {any} fallback valeur par défaut (nombre ou objet three.js)
+ */
+// Déclare et exporte liveUniform (début).
+export function liveUniform(holder, name, fallback = 0) {
+  // Valeur actuelle de la case (ou la valeur par défaut).
+  const read = () => { const v = holder[name]?.value; return v == null ? fallback : (typeof v === 'boolean' ? Number(v) : v); };
+  // Nœud créé avec la valeur actuelle, relu avant chaque rendu.
+  return uniform(read()).onRenderUpdate(read);
+// Fin de liveUniform.
+}
+
+/**
+ * Lecture TSL de la texture `holder[name].value`, suivie avant chaque rendu (case remplacée, texture changée), texture
+ * vide si la case est absente.
+ * @param {Record<string, { value: any }>} holder les uniforms
+ * @param {string} name le nom de la case
+ * @param uvNode coordonnées de lecture
+ */
+// Déclare et exporte liveTexture (début).
+export function liveTexture(holder, name, uvNode) {
+  // Texture actuelle (ou vide).
+  const read = () => holder[name]?.value || emptyTexture();
+  // Nœud de lecture.
+  const node = texture(read(), uvNode);
+  // Avant chaque rendu : la texture du moment.
+  node.onRenderUpdate(() => { const v = read(); if (node.value !== v) node.value = v; });
+  // Le nœud.
+  return node;
+// Fin de liveTexture.
+}
