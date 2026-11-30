@@ -1,5 +1,7 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe les points de taille fixe à l'écran, compatibles WebGPU (sprites instanciés).
+import { createScreenPoints, pointAttribute } from '../../shared/lib/three/screenPoints.js';
 // Importe l'origine du calage d'un nuage et la conversion d'un point du nuage en point du globe, depuis lidarAnchor.
 import { lidarAnchorOrigin, lidarToGlobe } from './lidarAnchor.jsx';
 // Importe toLonLat, la conversion d'un vecteur en longitude et latitude, depuis gps.
@@ -167,9 +169,9 @@ export class LidarGlobe {
       // Géométrie du repère.
       const dot = new THREE.BufferGeometry();
       // Sa position.
-      dot.setAttribute('position', new THREE.BufferAttribute(new Float32Array(o), 3));
+      dot.setAttribute('position', pointAttribute(new Float32Array(o)));
       // Le repère : un point de taille fixe à l'écran, plus gros pour un aperçu.
-      const marker = new THREE.Points(dot, new THREE.PointsMaterial({ color, size: cloud.preview ? 11 : 8, sizeAttenuation: false, depthTest: false }));
+      const marker = createScreenPoints(dot.attributes.position, { color, size: cloud.preview ? 11 : 8, depthTest: false });
       // Jamais écarté par le test de visibilité.
       marker.frustumCulled = false;
       // Nuage validé : repère masqué, comme le cadre.

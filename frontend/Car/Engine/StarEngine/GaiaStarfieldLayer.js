@@ -6,7 +6,7 @@ const DEFAULT_BUDGET = Object.freeze({ maxStars: 1_000_000, maxMagnitude: 20, po
  * Les positions restent en parsecs ICRS et sont recentrées via l'origine flottante.
  */
 export class GaiaStarfieldLayer {
-  constructor({ THREE, scene, parsecToSceneUnits, maxStars = DEFAULT_BUDGET.maxStars, budget = {} }) {
+  constructor({ THREE, scene, parsecToSceneUnits, maxStars = DEFAULT_BUDGET.maxStars, budget = {}, screenPoints = null }) {
     if (!THREE?.BufferGeometry || !THREE?.Points || !scene || !Number.isFinite(parsecToSceneUnits)) throw new TypeError('Dépendances THREE, scène et échelle parsec requises.');
     this.THREE = THREE;
     this.scene = scene;
@@ -23,8 +23,18 @@ export class GaiaStarfieldLayer {
     this.geometry = new THREE.BufferGeometry();
     this.positionAttribute = null;
     this.colorAttribute = null;
-    this.material = new THREE.PointsMaterial({ size: this.budget.pointSize, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false });
-    this.points = new THREE.Points(this.geometry, this.material);
+    // Points compatibles WebGPU (sprites instanciés, voir shared/lib/three/screenPoints.js) si la fabrique est fournie :
+    // WebGPU ne dessine les THREE.Points qu'à un pixel. Sans fabrique (tests), l'ancien THREE.Points.
+    this.screenPoints = screenPoints;
+    if (screenPoints) {
+      this.#ensureCapacity(1);
+      this.points = screenPoints.create(this.positionAttribute, { size: this.budget.pointSize, transparent: true, opacity: 0.92, depthWrite: false }, this.colorAttribute);
+      this.points.count = 0;
+      this.material = this.points.material;
+    } else {
+      this.material = new THREE.PointsMaterial({ size: this.budget.pointSize, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false });
+      this.points = new THREE.Points(this.geometry, this.material);
+    }
     this.points.name = 'Gobai Gaia DR3 Starfield';
     this.points.frustumCulled = false;
     this.points.renderOrder = -5;
@@ -99,7 +109,8 @@ export class GaiaStarfieldLayer {
     this.capacity = capacity;
     this.positions = new Float32Array(capacity * 3);
     this.colors = new Float32Array(capacity * 3);
-    const PositionAttribute = this.THREE.BufferAttribute || this.THREE.Float32BufferAttribute;
+    // Avec les points WebGPU, un attribut par instance (une étoile = un sprite).
+    const PositionAttribute = (this.screenPoints && this.THREE.InstancedBufferAttribute) || this.THREE.BufferAttribute || this.THREE.Float32BufferAttribute;
     this.positionAttribute = new PositionAttribute(this.positions, 3);
     this.colorAttribute = new PositionAttribute(this.colors, 3);
     if (this.THREE.DynamicDrawUsage !== undefined) {
@@ -108,6 +119,8 @@ export class GaiaStarfieldLayer {
     }
     this.geometry.setAttribute('position', this.positionAttribute);
     this.geometry.setAttribute('color', this.colorAttribute);
+    // Tampon agrandi : les sprites lisent les nouveaux attributs.
+    if (this.screenPoints && this.points) this.points.bind(this.positionAttribute, this.colorAttribute);
   }
 
   #writeBuffers(stars) {
@@ -130,6 +143,8 @@ export class GaiaStarfieldLayer {
     this.geometry.setDrawRange?.(0, stars.length);
     this.geometry.computeBoundingSphere?.();
     this.renderedStars = stars.length;
+    // Nombre de sprites dessinés (points WebGPU).
+    if (this.screenPoints) this.points.count = stars.length;
   }
 
   #rebuild() { this.#writeBuffers(this.#selectStars()); }
