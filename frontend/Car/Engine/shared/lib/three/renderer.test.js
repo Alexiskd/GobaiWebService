@@ -72,6 +72,8 @@ test('sonde : temps GPU reçu de three.js publié dans les mesures', () => {
   probe.frameStart(16); probe.recordGpu(4);
   // Valeur invalide ignorée.
   probe.recordGpu(NaN);
+  // Dernière publication ancienne (la sonde ne publie que deux fois par seconde).
+  probe.publishedAt = -1000;
   // Mesures publiées.
   const perf = probe.frameEnd({ render: { calls: 10, triangles: 100 }, memory: { textures: 2, geometries: 3 } });
   // Temps GPU présent.
