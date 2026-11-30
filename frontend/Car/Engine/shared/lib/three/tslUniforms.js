@@ -45,3 +45,20 @@ export function sharedTexture(shared, uvNode) {
   return node;
 // Fin de sharedTexture.
 }
+
+/**
+ * Nœuds TSL de tout un jeu d'uniforms partagés `{ nom: { value } }` (sharedUniform pour chacun) ; les textures et les
+ * valeurs vides sont laissées de côté (lues avec sharedTexture ou passées directement).
+ * @param {Record<string, { value: any }>} shared les uniforms partagés
+ * @returns {Record<string, any>} les nœuds, par nom
+ */
+// Déclare et exporte sharedUniforms (début).
+export function sharedUniforms(shared) {
+  // Nœuds, par nom.
+  const out = {};
+  // Chaque uniform (sauf textures et valeurs vides).
+  for (const [name, u] of Object.entries(shared)) if (u && u.value != null && !u.value.isTexture) out[name] = sharedUniform(u);
+  // Les nœuds.
+  return out;
+// Fin de sharedUniforms.
+}

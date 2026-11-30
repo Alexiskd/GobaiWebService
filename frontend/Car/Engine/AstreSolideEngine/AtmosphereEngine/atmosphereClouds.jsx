@@ -1,88 +1,136 @@
-// Nuages simulés (GLSL sans dépendance), partagés par le matériau three.js (atmosphere.jsx) et le banc d'essai.
-// Les motifs sont calculés sur la sphère (point `p` unitaire, pôles sur l'axe Y) : aucune image, aucune couture.
-// Ce sont des nuages vraisemblables, pas la météo du jour.
+// Motifs des nuages en TSL (migration WebGPU) : bruit de valeur et fBm, nuages de Vénus et couverture nuageuse de la
+// Terre. Mêmes formules que les anciens GLSL. Chaque fonction est écrite une seule fois dans le shader (setLayout), en
+// une version par nombre d'octaves (réglage de qualité de l'appareil).
 
-// Code GLSL du bruit (début).
-const NOISE_GLSL = [
-  // Octaves du bruit et leur somme (pour garder la même couverture) : réglables par `defines` (voir QUALITY dans powerSaver.jsx).
-  // Nombre d'octaves du bruit (5 par défaut) et somme de leurs poids.
-  '#ifndef CLOUD_OCTAVES', '#define CLOUD_OCTAVES 5', '#define CLOUD_NORM .96875', '#endif',
-  // Fonction cHash : nombre pseudo-aléatoire entre 0 et 1 à partir d'un point.
-  'float cHash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}',
-  // Fonction cNoise : bruit lissé ; partie entière, partie fractionnaire et courbe de lissage.
-  'float cNoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);',
-  // Interpolation des quatre coins de la face avant du cube…
-  'return mix(mix(mix(cHash(i),cHash(i+vec3(1.,0.,0.)),f.x),mix(cHash(i+vec3(0.,1.,0.)),cHash(i+vec3(1.,1.,0.)),f.x),f.y),',
-  // … et des quatre coins de la face arrière, puis entre les deux faces.
-  'mix(mix(cHash(i+vec3(0.,0.,1.)),cHash(i+vec3(1.,0.,1.)),f.x),mix(cHash(i+vec3(0.,1.,1.)),cHash(i+vec3(1.,1.,1.)),f.x),f.y),f.z);}',
-  // Fonction cFbm : somme d'octaves de bruit, de plus en plus fines et faibles, ramenée entre 0 et 1.
-  'float cFbm(vec3 p){float a=.5,s=0.;for(int i=0;i<CLOUD_OCTAVES;i++){s+=a*cNoise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s/CLOUD_NORM;}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+// Importe les nœuds TSL utilisés.
+import { Fn, Loop, abs, asin, clamp, cos, exp, floor, fract, mix, sin, smoothstep, vec3, float } from 'three/tsl';
 
-/**
- * Vénus : sommet des nuages d'acide sulfurique. Traînées étirées le long des parallèles et inclinées vers les pôles
- * (la haute atmosphère fait le tour de la planète en quatre jours). Couleurs proches de ce que voit l'œil nu : voile
- * blanc crème, creux beige doré, plages ocre orangé près de l'équateur, calottes polaires plus claires — sans le bleu
- * des vues en ultraviolet ou en couleurs rehaussées.
- * `venusClouds(p)` renvoie la couleur des nuages.
- */
-// Déclare et exporte le code GLSL des nuages de Vénus (début).
-export const VENUS_CLOUDS_GLSL = [
-  // Le code du bruit.
-  NOISE_GLSL,
-  // Fonction venusClouds : début.
-  'vec3 venusClouds(vec3 p){',
-  // Latitude du point et sa valeur absolue.
-  '  float lat=asin(clamp(p.y,-1.,1.));float al=abs(lat);',
-  // Cisaillement : plus on monte en latitude, plus le motif est décalé en longitude, d'où les chevrons couchés.
-  // Rotation autour de l'axe des pôles, d'un angle qui croît avec la latitude.
-  '  float a=2.1*al+.3*sin(lat*3.);float c=cos(a),s=sin(a);vec3 q=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);',
-  // Première couche de bruit, qui déforme le motif.
-  '  float warp=cFbm(q*2.1+3.1);',
-  // Coordonnées étirées le long des parallèles et déformées.
-  '  vec3 w=q*vec3(1.5,6.5,1.5)+vec3(warp*1.7,warp*.7,-warp*1.1);',
-  // Deux couches de bruit : les traînées et le détail fin.
-  '  float streak=cFbm(w);float fine=cFbm(w*3.3+7.);',
-  // Mélange des trois, borné entre 0 et 1.
-  '  float t=clamp(.62*streak+.28*fine+.22*warp-.06,0.,1.);',
-  // Zones chaudes : près de l'équateur, là où une autre couche de bruit est forte.
-  '  float warm=smoothstep(.42,.7,cFbm(q*1.5+11.))*(1.-smoothstep(.3,.95,al));',
-  // Couleur de base : du beige doré au blanc crème.
-  '  vec3 col=mix(vec3(.80,.71,.58),vec3(.99,.97,.92),smoothstep(.28,.72,t));',
-  // Ajoute l'ocre orangé dans les zones chaudes.
-  '  col=mix(col,vec3(.90,.68,.44)*(.78+.34*t),warm*.75);',
-  // Éclaircit les calottes polaires.
-  '  col=mix(col,vec3(.98,.96,.91),.45*smoothstep(.85,1.2,al)*(.6+.4*fine));',
-  // Renvoie la couleur ; fin de la fonction.
-  '  return col;}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+/** Hachage d'un point 3D vers [0, 1[. GLSL : cHash. */
+// Déclare et exporte cHash (nœud : p).
+export const cHash = /*@__PURE__*/ Fn(([p]) => {
+  // Coordonnées repliées.
+  const q = fract(p.mul(0.3183099).add(0.1)).mul(17).toVar();
+  // Mélange des trois coordonnées.
+  return fract(q.x.mul(q.y).mul(q.z).mul(q.x.add(q.y).add(q.z)));
+// Fin de cHash.
+}).setLayout({ name: 'cHash', type: 'float', inputs: [{ name: 'p', type: 'vec3' }] });
+
+/** Bruit de valeur lissé (interpolation trilinéaire de 8 hachages). GLSL : cNoise. */
+// Déclare et exporte cNoise (nœud : x).
+export const cNoise = /*@__PURE__*/ Fn(([x]) => {
+  // Cellule et position dans la cellule.
+  const i = floor(x).toVar(), f0 = fract(x);
+  // Lissage de la position.
+  const f = f0.mul(f0).mul(f0.mul(-2).add(3)).toVar();
+  // Hachage d'un coin de la cellule.
+  const h = (a, b, c) => cHash(i.add(vec3(a, b, c)));
+  // Interpolation selon x, puis y, puis z.
+  return mix(
+    mix(mix(h(0, 0, 0), h(1, 0, 0), f.x), mix(h(0, 1, 0), h(1, 1, 0), f.x), f.y),
+    mix(mix(h(0, 0, 1), h(1, 0, 1), f.x), mix(h(0, 1, 1), h(1, 1, 1), f.x), f.y),
+    f.z,
+  );
+// Fin de cNoise.
+}).setLayout({ name: 'cNoise', type: 'float', inputs: [{ name: 'x', type: 'vec3' }] });
+
+// Fonctions déjà créées, par nombre d'octaves (une par shader et par réglage).
+const CACHE = new Map();
+/** Fonction mémorisée sous `key`, créée par `make` au premier besoin. */
+// cached : la clé et la fabrique.
+const cached = (key, make) => { if (!CACHE.has(key)) CACHE.set(key, make()); return CACHE.get(key); };
 
 /**
- * Terre : couverture nuageuse (0 = ciel dégagé, 1 = couvert). Plus de nuages près de l'équateur et vers 50° de
- * latitude (dépressions), moins sous les tropiques (déserts), comme la répartition moyenne réelle.
+ * fBm (somme d'octaves de bruit) normalisé à [0, 1]. GLSL : cFbm.
+ * @param {number} octaves nombre d'octaves (QUALITY.octaves)
+ * @param {number} norm somme des amplitudes (fbmNorm)
  */
-// Déclare et exporte le code GLSL des nuages de la Terre (début).
-export const EARTH_CLOUDS_GLSL = [
-  // Le code du bruit.
-  NOISE_GLSL,
-  // Fonction earthClouds : début.
-  'float earthClouds(vec3 p){',
-  // Latitude du point et sa valeur absolue.
-  '  float lat=asin(clamp(p.y,-1.,1.));float al=abs(lat);',
-  // Première couche de bruit, qui déforme le motif.
-  '  float warp=cFbm(p*2.6+1.7);',
-  // Systèmes enroulés : le motif est tordu par une seconde couche de bruit.
-  // Coordonnées agrandies et déformées.
-  '  vec3 q=p*4.6+vec3(warp*2.2,-warp*1.4,warp*1.8);',
-  // Bruit principal.
-  '  float n=cFbm(q);',
-  // Correction selon la latitude : plus près de l'équateur et vers 50°, moins sous les tropiques.
-  '  float bias=.09*exp(-pow(lat/.14,2.))+.11*exp(-pow((al-.92)/.26,2.))-.1*exp(-pow((al-.45)/.2,2.));',
-  // Couverture : transition douce autour d'un seuil.
-  '  float cover=smoothstep(.5,.74,n+bias);',
-  // Module la couverture par un bruit fin ; fin de la fonction.
-  '  return cover*(.55+.45*cFbm(p*21.+5.));}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+// Déclare et exporte fbmOf (début).
+export const fbmOf = (octaves, norm) => cached(`fbm${octaves}`, () => Fn(([p]) => {
+  // Amplitude, somme et point courant.
+  const a = float(0.5).toVar(), s = float(0).toVar(), q = vec3(p).toVar();
+  // Chaque octave (début).
+  Loop(octaves, () => {
+    // Ajoute le bruit à son amplitude.
+    s.addAssign(a.mul(cNoise(q)));
+    // Fréquence doublée, décalée.
+    q.assign(q.mul(2.03).add(vec3(1.7, 9.2, 3.1)));
+    // Amplitude divisée par deux.
+    a.mulAssign(0.5);
+  // Fin de l'octave.
+  });
+  // Somme normalisée.
+  return s.div(norm);
+// Fin du fBm.
+}).setLayout({ name: `cFbm${octaves}`, type: 'float', inputs: [{ name: 'p', type: 'vec3' }] }));
+
+/**
+ * Vénus : sommet des nuages d'acide sulfurique, couleurs proches de l'œil nu (blanc crème, beige doré, ocre près de
+ * l'équateur, calottes plus claires). Renvoie la couleur des nuages au point `p` (sphère unité). GLSL : venusClouds.
+ */
+// Déclare et exporte venusCloudsOf : octaves et normalisation (début).
+export const venusCloudsOf = (octaves, norm) => cached(`venus${octaves}`, () => {
+  // Le fBm de ce réglage.
+  const fbm = fbmOf(octaves, norm);
+  // La fonction (début).
+  return Fn(([p]) => {
+    // Latitude et sa valeur absolue.
+    const lat = asin(clamp(p.y, -1, 1)), al = abs(lat);
+    // Inclinaison des traînées vers les pôles.
+    const ang = al.mul(2.1).add(sin(lat.mul(3)).mul(0.3)), c = cos(ang), s = sin(ang);
+    // Point tourné autour de l'axe des pôles.
+    const q = vec3(c.mul(p.x).add(s.mul(p.z)), p.y, s.negate().mul(p.x).add(c.mul(p.z))).toVar();
+    // Déformation.
+    const warp = fbm(q.mul(2.1).add(3.1)).toVar();
+    // Point étiré le long des parallèles et déformé.
+    const w = q.mul(vec3(1.5, 6.5, 1.5)).add(vec3(warp.mul(1.7), warp.mul(0.7), warp.mul(-1.1))).toVar();
+    // Traînées et détails fins.
+    const streak = fbm(w), fine = fbm(w.mul(3.3).add(7)).toVar();
+    // Densité des nuages.
+    const t = clamp(streak.mul(0.62).add(fine.mul(0.28)).add(warp.mul(0.22)).sub(0.06), 0, 1);
+    // Plages ocre près de l'équateur.
+    const warm = smoothstep(0.42, 0.7, fbm(q.mul(1.5).add(11))).mul(float(1).sub(smoothstep(0.3, 0.95, al)));
+    // Beige doré → blanc crème.
+    const col = mix(vec3(0.8, 0.71, 0.58), vec3(0.99, 0.97, 0.92), smoothstep(0.28, 0.72, t)).toVar();
+    // Ocre orangé.
+    col.assign(mix(col, vec3(0.9, 0.68, 0.44).mul(t.mul(0.34).add(0.78)), warm.mul(0.75)));
+    // Calottes polaires plus claires.
+    col.assign(mix(col, vec3(0.98, 0.96, 0.91), smoothstep(0.85, 1.2, al).mul(0.45).mul(fine.mul(0.4).add(0.6))));
+    // La couleur.
+    return col;
+  // Fin de la fonction.
+  }).setLayout({ name: `venusClouds${octaves}`, type: 'vec3', inputs: [{ name: 'p', type: 'vec3' }] });
+// Fin de venusCloudsOf.
+});
+
+/**
+ * Terre : couverture nuageuse (0 = ciel dégagé, 1 = couvert), plus de nuages à l'équateur et vers 50° de latitude,
+ * moins sous les tropiques. GLSL : earthClouds.
+ */
+// Déclare et exporte earthCloudsOf : octaves et normalisation (début).
+export const earthCloudsOf = (octaves, norm) => cached(`earth${octaves}`, () => {
+  // Le fBm de ce réglage.
+  const fbm = fbmOf(octaves, norm);
+  // La fonction (début).
+  return Fn(([p]) => {
+    // Latitude et sa valeur absolue.
+    const lat = asin(clamp(p.y, -1, 1)).toVar(), al = abs(lat).toVar();
+    // Déformation.
+    const warp = fbm(p.mul(2.6).add(1.7)).toVar();
+    // Point déformé.
+    const q = p.mul(4.6).add(vec3(warp.mul(2.2), warp.mul(-1.4), warp.mul(1.8)));
+    // Bruit des nuages.
+    const n = fbm(q);
+    // Carré d'un écart (x² au lieu de pow(x, 2.), indéfini en GLSL pour x < 0).
+    const sq = (x) => x.mul(x);
+    // Biais de latitude : équateur, 50°, tropiques.
+    const bias = exp(sq(lat.div(0.14)).negate()).mul(0.09)
+      .add(exp(sq(al.sub(0.92).div(0.26)).negate()).mul(0.11))
+      .sub(exp(sq(al.sub(0.45).div(0.2)).negate()).mul(0.1));
+    // Couverture.
+    const cover = smoothstep(0.5, 0.74, n.add(bias));
+    // Avec le détail fin.
+    return cover.mul(fbm(p.mul(21).add(5)).mul(0.45).add(0.55));
+  // Fin de la fonction.
+  }).setLayout({ name: `earthClouds${octaves}`, type: 'float', inputs: [{ name: 'p', type: 'vec3' }] });
+// Fin de earthCloudsOf.
+});

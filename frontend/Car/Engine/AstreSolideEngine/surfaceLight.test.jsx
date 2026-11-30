@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { EARTH_LIGHT_GLSL, EARTH_TAU, GENERIC_LIGHT_GLSL, SKY_LIGHT, airMass, glintRoughness, sunTransmit } from './surfaceLight.jsx';
 // Importe le shader de fragments des tuiles.
 import { tileFragmentShader, tileVertexShader } from './MapEngine/tiles/tileShaders.jsx';
-// Importe le shader des nuages de la Terre et celui de la coquille.
-import { earthCloudFragmentShader, shellFragmentShader } from './AtmosphereEngine/atmosphereShaders.jsx';
+// Importe le modèle de la Terre en TSL (nuages de la Terre, migration WebGPU).
+import { airMassT, skyLightT, sunTransmitT, twilightT } from './surfaceLight.tsl.js';
 
 // Test : masse d'air.
 test('masse d’air : 1 au zénith, ≈ 2 à 60°, ≈ 38 à l’horizon, croissante', () => {
@@ -63,10 +63,9 @@ test('modèle de la Terre : sol, nuages et coquille branchés', () => {
   for (const piece of ['earthIrradiance(d,dot(Nt,sunV))', 'if(wm>.01)o+=oceanGlint(N,V,sunV,d,mu)*wm;', 'normalize(N-(rlS.x*normalize(vE)+rlS.y*normalize(vNo))*rlW)']) assert.ok(tileFragmentShader.includes(piece), piece);
   // Directions de l'est et du nord calculées au sommet.
   assert.ok(tileVertexShader.includes('vec3 ea=vec3(normal.z,0.,-normal.x)'));
-  // Nuages : même modèle.
-  assert.ok(earthCloudFragmentShader.includes('sunTransmit(dc)'));
-  // Coquille : la part du fond qui traverse l'air sert d'opacité en perspective aérienne.
-  assert.ok(shellFragmentShader.includes('gl_FragColor=vec4(c,aerial>.5?tv:1.);'));
+  // Nuages (TSL, migration WebGPU) : le même modèle, en fonctions de shader (voir atmosphereTsl.test.jsx pour les
+  // matériaux et la coquille).
+  for (const fn of [airMassT, sunTransmitT, skyLightT, twilightT]) assert.equal(typeof fn, 'function');
 // Fin du test.
 });
 

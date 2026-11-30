@@ -273,7 +273,7 @@ export const setupMethods = {
         // Ajoute les anneaux au groupe.
         group.add(ring);
         // Note leur réglage d'ombre, s'ils en ont un.
-        if (ring.material.uniforms?.shade) (this.ringShades = this.ringShades || []).push(ring.material.uniforms.shade);
+        { const rs = ring.material.userData?.uniforms?.shade ?? ring.material.uniforms?.shade; if (rs) (this.ringShades = this.ringShades || []).push(rs); }
       // Fin de ce cas.
       }
 
