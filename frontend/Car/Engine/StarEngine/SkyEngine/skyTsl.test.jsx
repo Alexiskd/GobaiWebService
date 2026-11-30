@@ -42,7 +42,7 @@ test('Soleil : surface et éruptions en TSL', () => {
   // Vérifications.
   assert.equal(er.isSprite, true); assert.ok(er.count > 0); assert.ok(er.material.positionNode && er.material.sizeNode);
   // Deux régions réelles : 2 × 320 grains.
-  sun.userData.setEruptionSites([{ dir: [1, 0, 0], period: 30, offset: 0 }, { dir: [0, 0, 1], period: 40, offset: 3 }]);
+  sun.userData.setEruptionSites([{ dir: [1, 0, 0], tangent: [0, 1, 0], period: 30, offset: 0 }, { dir: [0, 0, 1], tangent: [0, 1, 0], period: 40, offset: 3 }]);
   // Vérification.
   assert.equal(er.count, 640);
   // Libération.
