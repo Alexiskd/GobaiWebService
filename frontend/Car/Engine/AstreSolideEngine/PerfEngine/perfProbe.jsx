@@ -58,9 +58,13 @@ export function gpuLabel(raw) {
 
 // Déclare et exporte la classe PerfProbe (début).
 export class PerfProbe {
-  /** @param gl contexte WebGL du moteur de rendu (ou null : seules les mesures CPU sont faites). */
-  // Constructeur : le contexte WebGL (début).
-  constructor(gl) {
+  /**
+   * @param gl contexte WebGL du moteur de rendu (ou null : seules les mesures CPU sont faites)
+   * @param {{ timer?: boolean }} [options] `timer: false` : la sonde ne mesure pas elle-même le temps de carte
+   *   graphique (three.js le mesure, voir recordGpu) ; le contexte ne sert alors qu'au nom de la carte.
+   */
+  // Constructeur : le contexte WebGL et les options (début).
+  constructor(gl, { timer = true } = {}) {
     // Garde le contexte, ou null.
     this.gl = gl || null;
     // Extension du chronomètre : aucune pour l'instant.
@@ -87,7 +91,7 @@ export class PerfProbe {
     try {
       // Chronomètre du GPU : WebGL 2 seulement (createQuery).
       // Avec un contexte WebGL 2 : demande l'extension du chronomètre.
-      if (gl && typeof gl.createQuery === 'function') this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+      if (timer && gl && typeof gl.createQuery === 'function') this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
       // Avec un contexte (début).
       if (gl) {
         // Demande l'extension qui donne le nom réel de la carte.
@@ -109,6 +113,21 @@ export class PerfProbe {
     // Pour un temps entre 0 et 250 ms : met à jour l'intervalle lissé ; la première valeur est prise telle quelle.
     if (rawDt > 0 && rawDt < 250) this.intervalMs += (rawDt - this.intervalMs) * (this.intervalMs ? SMOOTH : 1);
   // Fin de frameStart.
+  }
+
+  /**
+   * Temps de carte graphique d'une image mesuré ailleurs (three.js en WebGPU, voir resolveGpuMs), en millisecondes :
+   * lissé comme la mesure de la sonde.
+   */
+  // recordGpu : le temps en millisecondes (début).
+  recordGpu(ms) {
+    // Valeur invalide : ignorée.
+    if (!(ms >= 0) || !(ms < 250)) return;
+    // Lissage.
+    this.gpuMs += (ms - this.gpuMs) * (this.gpuSeen ? SMOOTH : 1);
+    // Une mesure existe.
+    this.gpuSeen = true;
+  // Fin de recordGpu.
   }
 
   /** Juste avant le dessin : lit un résultat en attente, puis démarre une mesure s'il n'y en a aucune en cours. */

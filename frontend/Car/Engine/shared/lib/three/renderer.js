@@ -57,3 +57,31 @@ export const glContextOf = (renderer) => (renderer?.backend ? (renderer.backend.
 /** Vrai si le moteur dessine en WebGPU (faux en repli WebGL 2). */
 // Déclare et exporte isWebGPU : le moteur.
 export const isWebGPU = (renderer) => Boolean(renderer?.backend?.isWebGPUBackend);
+
+/**
+ * Temps de carte graphique mesuré par three.js (option `trackTimestamp` du moteur) : en WebGPU par les requêtes
+ * d'horodatage (« timestamp-query »), en repli WebGL 2 par l'extension de mesure quand le navigateur l'a (Chrome et
+ * Edge sur ordinateur). Renvoie une promesse du temps cumulé, en millisecondes, des rendus faits depuis la mesure
+ * précédente ; ou null si la mesure n'existe pas sur cet appareil, si le moteur n'est pas prêt ou si une mesure est
+ * déjà en cours. Ne rejette jamais (aucune erreur en console).
+ * @param {object} renderer moteur créé par createRenderer({ trackTimestamp: true })
+ * @returns {Promise<number|null>|null}
+ */
+// Déclare et exporte resolveGpuMs (début).
+export function resolveGpuMs(renderer) {
+  // Réserve de requêtes du moteur (absente si la mesure n'est pas disponible).
+  const pool = renderer?.backend?.timestampQueryPool?.render;
+  // Pas prêt, pas de mesure, ou mesure en cours : rien.
+  if (!renderer?.isReady || !pool || renderer.gpuTimeBusy) return null;
+  // Mesure en cours.
+  renderer.gpuTimeBusy = true;
+  // Résultat (début).
+  return renderer.resolveTimestampsAsync('render').then(
+    // Temps valable, sinon null.
+    (ms) => { renderer.gpuTimeBusy = false; return Number.isFinite(ms) && ms >= 0 ? ms : null; },
+    // Échec : null.
+    () => { renderer.gpuTimeBusy = false; return null; },
+  // Fin du résultat.
+  );
+// Fin de resolveGpuMs.
+}

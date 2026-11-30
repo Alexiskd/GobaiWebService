@@ -6,7 +6,9 @@ import test from 'node:test';
 // Importe assert en mode strict.
 import assert from 'node:assert/strict';
 // Importe les fonctions testées.
-import { forceWebGLWanted, glContextOf, isWebGPU, maxAnisotropy } from './renderer.js';
+import { forceWebGLWanted, glContextOf, isWebGPU, maxAnisotropy, resolveGpuMs } from './renderer.js';
+// Importe la sonde de performances.
+import { PerfProbe } from '../../../AstreSolideEngine/PerfEngine/perfProbe.jsx';
 
 // Repli WebGL 2 seulement sur demande dans l'adresse.
 test('repli WebGL 2 : ?rendu=webgl, sinon WebGPU', () => {
@@ -38,5 +40,41 @@ test('contexte WebGL de la sonde : repli WebGL 2 oui, WebGPU non', () => {
   assert.equal(glContextOf({ backend: { isWebGPUBackend: true } }), null); assert.equal(isWebGPU({ backend: { isWebGPUBackend: true } }), true);
   // Ancien WebGLRenderer.
   assert.equal(glContextOf({ getContext: () => gl }), gl);
+// Fin du test.
+});
+
+// Temps de carte graphique : demandé à three.js, une mesure à la fois, jamais d'erreur.
+test('temps GPU : mesure de three.js, une à la fois, null si indisponible', async () => {
+  // Moteur sans mesure (pas de réserve de requêtes) : rien.
+  assert.equal(resolveGpuMs({ isReady: true, backend: { timestampQueryPool: { render: null } } }), null);
+  // Moteur pas prêt : rien.
+  assert.equal(resolveGpuMs({ isReady: false, backend: { timestampQueryPool: { render: {} } } }), null);
+  // Moteur avec mesure : 3,5 ms.
+  const r = { isReady: true, backend: { timestampQueryPool: { render: {} } }, resolveTimestampsAsync: async () => 3.5 };
+  // Demande.
+  const p = resolveGpuMs(r);
+  // Une seule mesure à la fois.
+  assert.equal(resolveGpuMs(r), null);
+  // Résultat, puis de nouveau disponible.
+  assert.equal(await p, 3.5); assert.ok(resolveGpuMs(r));
+  // Échec de three.js : null, sans erreur.
+  const bad = { isReady: true, backend: { timestampQueryPool: { render: {} } }, resolveTimestampsAsync: async () => { throw new Error('x'); } };
+  // Vérification.
+  assert.equal(await resolveGpuMs(bad), null);
+// Fin du test.
+});
+
+// La sonde publie le temps GPU reçu de three.js.
+test('sonde : temps GPU reçu de three.js publié dans les mesures', () => {
+  // Sonde sans contexte WebGL (WebGPU), sans mesure propre.
+  const probe = new PerfProbe(null, { timer: false });
+  // Une image avec 4 ms de carte graphique.
+  probe.frameStart(16); probe.recordGpu(4);
+  // Valeur invalide ignorée.
+  probe.recordGpu(NaN);
+  // Mesures publiées.
+  const perf = probe.frameEnd({ render: { calls: 10, triangles: 100 }, memory: { textures: 2, geometries: 3 } });
+  // Temps GPU présent.
+  assert.equal(perf.gpuMs, 4);
 // Fin du test.
 });
