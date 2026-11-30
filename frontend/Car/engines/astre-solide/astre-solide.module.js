@@ -18,7 +18,9 @@
 // Importe les règles du passage.
 import { RETURN_KM, altitudeKm, zoomFade, lonLatOf, rearm, scaledKm, shouldEnter, shouldExit, reliefRamp } from './astre-solide.handoff.js';
 // Importe la création du globe.
-import { cesiumResolutionScale, createSolidViewer, restResolutionScale } from './astre-solide.viewer.js';
+import { cesiumResolutionScale, createSolidViewer, globeFrameRate, restResolutionScale } from './astre-solide.viewer.js';
+// Importe la durée visée d'une image de l'app (profil de l'appareil, économie d'énergie).
+import { targetFrameMs } from '../../Engine/AstreSolideEngine/PerfEngine/powerSaver.jsx';
 // Importe le fournisseur d'images qui lit le fond de carte de l'app.
 import { tileSourceImageryProvider } from './astre-solide.imagery.js';
 // Importe la caméra du globe pilotée par les commandes de three.js (navball, zoom, verrous).
@@ -584,7 +586,7 @@ export class AstreSolideGlobe {
     // Fondu du bouton « Ombre » (avancé ici tant que la boucle de three.js est en attente).
     e.updateShadeFade?.(dt);
     // Ombre, Soleil, fond de carte et définition à jour.
-    this.applyShade(); this.syncSun(); this.syncImagery(); this.syncResolution();
+    this.applyShade(); this.syncSun(); this.syncImagery(); this.syncResolution(); this.syncFrameRate();
     // Paramètres de l'astre de près : tous les calques (repères HTML de three.js masqués).
     this.overlays?.sync(true);
     // Métro de Paris : tunnels, stations et rames à l'heure de l'app.
@@ -594,6 +596,18 @@ export class AstreSolideGlobe {
     // Rotation automatique, hors glisser.
     if (e.autoRotate && !e.drag) this.camera.autoRotate(dt);
   // Fin de tick.
+  }
+
+  /** Cadence de la boucle du globe de près : celle de l'app sur téléphone (voir globeFrameRate), sans limite sur ordinateur. */
+  // syncFrameRate : règle la cadence du globe (début).
+  syncFrameRate() {
+    // Le moteur three.js (profil de l'appareil et économie d'énergie).
+    const e = this.engine;
+    // Cadence voulue : selon l'écran tactile et la durée visée par l'app (profil absent : pas de limite).
+    const rate = globeFrameRate(this.touch, e.power ? targetFrameMs(e.power, { saving: e.saving }) : 0);
+    // Écrite seulement si elle change.
+    if (this.viewer.targetFrameRate !== rate) this.viewer.targetFrameRate = rate;
+  // Fin de syncFrameRate.
   }
 
   /**

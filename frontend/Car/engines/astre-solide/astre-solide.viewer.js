@@ -75,6 +75,24 @@ export const restResolutionScale = (dpr, deviceRatio) => {
 // Déclare et exporte cesiumFxaa : écran tactile ou non.
 export const cesiumFxaa = (touch) => !touch;
 
+/**
+ * Cadence du globe de près (images par seconde visées par la boucle de CesiumJS), ou undefined (sans limite).
+ * De près, la scène three.js est en attente et c'est la boucle de CesiumJS qui dessine, à la fréquence de l'écran
+ * (60 Hz, 120 Hz) : sur téléphone, le globe ignorait la cadence de l'app (30 images par seconde en mouvement, 24 sur
+ * un téléphone modeste, moins en économie d'énergie) et dessinait deux à quatre fois plus d'images que voulu, fond
+ * three.js compris. Sur écran tactile, la cadence du globe suit donc celle de l'app ; sur ordinateur, rien ne change.
+ * @param {boolean} touch écran tactile
+ * @param {number} frameMs durée visée d'une image par l'app (targetFrameMs de PerfEngine), en ms
+ */
+// Déclare et exporte globeFrameRate (début).
+export function globeFrameRate(touch, frameMs) {
+  // Ordinateur, ou durée inconnue : pas de limite (comportement d'avant).
+  if (!touch || !(frameMs > 0)) return undefined;
+  // Images par seconde, entre 1 et 60.
+  return Math.max(1, Math.min(60, Math.round(1000 / frameMs)));
+// Fin de globeFrameRate.
+}
+
 /** Écran tactile (téléphone, tablette) : même test que le reste du globe (astre-solide.module.js). */
 // isTouchScreen : pointeur grossier (doigt).
 const isTouchScreen = () => Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
