@@ -88,7 +88,7 @@ export const setupMethods = {
     // Planète du système affiché (la caméra est dans sa sphère de Hill) : aucune.
     this.systemHost = null;
     // Moteur de rendu WebGL, avec profondeur logarithmique.
-    const r = createRenderer({ antialias: this.power.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance', stencil: false, alpha: this.embed });
+    const r = createRenderer({ antialias: this.power.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance', stencil: false, alpha: this.embed, trackTimestamp: true });
     // Plafond : la densité de l'écran (≤ 2 sur ordinateur et téléphone) ; la résolution adaptative
     // (adaptResolution) descend si besoin jusqu'au plancher du profil (0,75 sur ordinateur, 1,25 sur téléphone).
     this.dprMax = Math.min(devicePixelRatio || 1, this.power.dprMax);

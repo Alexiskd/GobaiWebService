@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 // Importe le contexte WebGL du moteur (null en WebGPU) pour la sonde de performances.
-import { glContextOf } from '../../shared/lib/three/renderer.js';
+import { glContextOf, resolveGpuMs } from '../../shared/lib/three/renderer.js';
 import { calculateOrbitPosition } from '../OrbitEngine/orbitCalculation.jsx';
 import { hiddenByAny } from '../LabelEngine/labelOcclusion.jsx';
 import { pixelScale } from '../BodyEngine/bodyLoading.jsx';
@@ -60,7 +60,7 @@ export const loopMethods = {
     // Qualité du rendu : une image de plus dans la fenêtre d'une seconde (aucune allocation).
     this.renderQuality.recordFrame(now, rawDt);
     // Moniteur CPU / GPU (voir perfProbe.jsx) : créé à la première image, quand le moteur de rendu existe.
-    const probe = this.perfProbe || (this.perfProbe = new PerfProbe(glContextOf(this.renderer)));
+    const probe = this.perfProbe || (this.perfProbe = new PerfProbe(glContextOf(this.renderer), { timer: false }));
     // Début de la mesure de l'image.
     probe.frameStart(rawDt);
     // Recalcule la durée visée d'une image.
@@ -194,6 +194,19 @@ export const loopMethods = {
     this.renderAtmosphereOverlay(bodyByCesium ? solidId : null, this.cam, fadeIn);
     // Fin de la mesure du rendu.
     probe.renderEnd();
+    // Temps de carte graphique mesuré par three.js (WebGPU, ou WebGL 2 avec l'extension) : une image de plus depuis la
+    // dernière mesure ; quand aucune mesure n'est en cours, le temps cumulé est demandé puis réparti sur ces images.
+    this.gpuFrames = (this.gpuFrames || 0) + 1;
+    // Demande (null si indisponible ou déjà en cours).
+    const gpuAsked = resolveGpuMs(this.renderer);
+    // Demandée (début).
+    if (gpuAsked) {
+      // Images couvertes par cette mesure.
+      const frames = this.gpuFrames; this.gpuFrames = 0;
+      // Temps moyen par image, transmis à la sonde.
+      gpuAsked.then((ms) => { if (ms != null && !this.stopped) probe.recordGpu(ms / Math.max(1, frames)); });
+    // Fin de la demande.
+    }
     // Fin de la mesure de l'image.
     const perf = probe.frameEnd(this.renderer.info);
     // Le budget cartographique suit les mesures CPU/GPU précédentes, sans modifier le contrôleur DPR existant.
