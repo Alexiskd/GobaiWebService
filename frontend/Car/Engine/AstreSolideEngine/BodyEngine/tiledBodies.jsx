@@ -293,7 +293,10 @@ export const SPHERICAL_SATELLITE_IDS = new Set(TILED_BODIES.filter((b) => b.sate
 
 /**
  * Satellites de forme irrégulière : leur modèle 3D officiel (NASA) remplace la sphère à toute distance.
- *  modelPath              fichier GLB statique embarqué dans frontend/public/models/
+ *  modelOfficial          modèle officiel NASA relayé par le backend (chemin sous la base de l'API, /api/v1) :
+ *                         essayé en premier (voir bodyModelSources.js)
+ *  modelPath              modèle de secours embarqué dans frontend/public/models/ (maillage approché, généré par
+ *                         Gobai) : chargé si l'API ou la NASA ne répond pas (site statique, panne)
  *  modelAlways            le modèle reste affiché de près comme de loin (pas de retour aux tuiles sur une sphère)
  *  modelMinDistanceRadii  distance minimale de la caméra au centre, en rayons moyens : au-dessus du plus grand axe
  *  modelMaxRms            calage par les coordonnées de texture accepté jusqu'à cet écart (rad) ; au-delà, le
@@ -307,7 +310,9 @@ export const BODY_MODELS = {
   phobos: {
     // Adresse de son modèle, toujours affiché, à 1,35 rayon au moins, calage accepté jusqu'à 0,5 radian.
     modelPath: '/models/phobos.glb', modelAlways: true, modelMinDistanceRadii: 1.35, modelMaxRms: 0.5,
-    // Chargé quand Phobos ou Mars est ciblé ; crédit du modèle.
+    // Modèle officiel NASA (Phobos_1_1000.glb), relayé par GET /api/v1/tiles/models/phobos.glb.
+    modelOfficial: '/tiles/models/phobos.glb',
+    // Chargé quand Phobos ou Mars est ciblé ; crédit du modèle officiel.
     modelNear: ['phobos', 'mars'], modelCredit: 'NASA/JPL-Caltech',
   // Fin de Phobos.
   },
@@ -315,7 +320,9 @@ export const BODY_MODELS = {
   deimos: {
     // Adresse de son modèle, toujours affiché, à 1,35 rayon au moins, calage accepté jusqu'à 0,5 radian.
     modelPath: '/models/deimos.glb', modelAlways: true, modelMinDistanceRadii: 1.35, modelMaxRms: 0.5,
-    // Chargé quand Deimos ou Mars est ciblé ; crédit du modèle.
+    // Modèle officiel NASA (Deimos_1_1000.glb), relayé par GET /api/v1/tiles/models/deimos.glb.
+    modelOfficial: '/tiles/models/deimos.glb',
+    // Chargé quand Deimos ou Mars est ciblé ; crédit du modèle officiel.
     modelNear: ['deimos', 'mars'], modelCredit: 'NASA/JPL-Caltech',
   // Fin de Deimos.
   },

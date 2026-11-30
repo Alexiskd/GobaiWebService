@@ -26,6 +26,8 @@ export function pickMoonBlend(status) {
 }
 // Importe BODY_MODELS, la table des astres qui ont un modèle 3D.
 import { BODY_MODELS } from '../../../Engine/AstreSolideEngine/BodyEngine/tiledBodies.jsx';
+// Importe l'ordre des adresses d'un modèle (officiel NASA, puis secours embarqué) et le chargement avec repli.
+import { bodyModelUrls, loadFirstModel } from '../../../Engine/AstreSolideEngine/BodyEngine/bodyModelSources.js';
 
 /**
  * Modèles 3D officiels des astres irréguliers (Phobos, Deimos) : chargés la première fois que l'astre ou sa planète est
@@ -47,8 +49,9 @@ export function useBodyModels({ engine, currentBodyId }) {
       if (!cfg.modelNear.includes(currentBodyId) || started.current.has(id)) continue;
       // Note que le modèle est demandé.
       started.current.add(id);
-      // Demande au moteur de charger le modèle depuis son adresse complète (Promise.resolve accepte aussi un retour non asynchrone).
-      Promise.resolve(engine.loadBodyModel(id, resolveApiUrl(cfg.modelPath)))
+      // Modèle officiel NASA relayé par l'API d'abord, puis modèle embarqué si l'API ou la NASA ne répond pas
+      // (Promise.resolve accepte aussi un retour non asynchrone du moteur).
+      loadFirstModel(bodyModelUrls(cfg, API_BASE).map(resolveApiUrl), (url) => Promise.resolve(engine.loadBodyModel(id, url)))
         // Un échec est ignoré.
         .catch(() => {}); // chargement automatique : échec silencieux, la sphère reste
     // Fin du parcours.
