@@ -10,7 +10,7 @@ import { OrbitRibbon } from './orbitRibbon.jsx';
 import { ORBIT_STYLE } from './orbitRibbonMath.jsx';
 
 // Ruban : matériau à nœuds avec sommet et pixel ; setFocused modifie ses variables.
-test('ruban d\\'orbite : matériau TSL, mise en avant', () => {
+test('ruban d’orbite : matériau TSL, mise en avant', () => {
   // Trois points.
   const r = new OrbitRibbon({ points: new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0]) });
   // Matériau à nœuds, sommet et pixel calculés.
