@@ -3,6 +3,8 @@
  * Installées sur SolarEngine.prototype par installMethods : `this` est le moteur.
  */
 import * as THREE from 'three';
+// Importe le réglage du rendu comme three.js 0.128 (sortie linéaire).
+import { legacyRenderer } from '../../../shared/lib/three/legacyLook.js';
 import { D, lonLatToVec } from '../OrbitEngine/ephemeris.jsx';
 import { TILT_MAX_ANGLE } from '../CameraEngine/cameraTilt.jsx';
 import { bodyId } from '../LabelEngine/bodyPlaces.jsx';
@@ -585,7 +587,7 @@ export const compassMethods = {
       // Son nom.
       canvas.dataset.engine = 'atmosphere-overlay';
       // Moteur de rendu transparent sur ce canevas.
-      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, logarithmicDepthBuffer: this.renderer.capabilities.logarithmicDepthBuffer });
+      const renderer = legacyRenderer(new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, logarithmicDepthBuffer: this.renderer.capabilities.logarithmicDepthBuffer }));
       // Fond transparent.
       renderer.setClearColor(0x000000, 0);
       // Gardée.

@@ -3,6 +3,8 @@
  * Installées sur SolarEngine.prototype par installMethods : `this` est le moteur.
  */
 import * as THREE from 'three';
+// Importe le facteur des intensités de lumière réglées pour three.js 0.128.
+import { LEGACY_LIGHT_SCALE } from '../../../shared/lib/three/legacyLook.js';
 import { pickEarthAt } from '../LidarEngine/lidarGlobe.jsx';
 import { MAX_TILED_BODIES, apparentPx, bodyLevel, planTiledBodies, satelliteShown, sphereInView, viewConeHalfAngle } from '../BodyEngine/bodyLoading.jsx';
 import { nearestIndex, saveCamera } from '../CameraEngine/viewLock.jsx';
@@ -238,9 +240,9 @@ export const tiledBodyMethods = {
     for (const u of this.ringShades || []) u.value = value;
     // Objets éclairés par les lumières de la scène (astres sans carte ni réglage propre) : ombre coupée = lumière
     // d'ambiance pleine et Soleil éteint, donc éclairés partout ; ombre activée = Soleil seul.
-    if (this.ambientLight) this.ambientLight.intensity = AMBIENT_SHADED + (1 - AMBIENT_SHADED) * (1 - value);
+    if (this.ambientLight) this.ambientLight.intensity = (AMBIENT_SHADED + (1 - AMBIENT_SHADED) * (1 - value)) * LEGACY_LIGHT_SCALE;
     // Lumière du Soleil : proportionnelle à l'ombre.
-    if (this.sunLight) this.sunLight.intensity = SUN_LIGHT * value;
+    if (this.sunLight) this.sunLight.intensity = SUN_LIGHT * value * LEGACY_LIGHT_SCALE;
   // Fin de applyShade.
   },
   /** Fondu linéaire de l'ombre vers sa valeur visée, sur SHADE_FADE_MS (même durée que le fondu du thème). */

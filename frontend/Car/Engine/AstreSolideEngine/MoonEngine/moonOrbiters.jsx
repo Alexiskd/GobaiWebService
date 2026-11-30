@@ -1,5 +1,7 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe la mise en sRGB d'une texture (ancien encoding = sRGBEncoding).
+import { srgbTexture } from '../../shared/lib/three/legacyLook.js';
 // Importe Line2, la ligne à largeur réglable en pixels, des exemples de three.js.
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 // Importe LineGeometry, la géométrie de ces lignes.
@@ -1051,9 +1053,8 @@ function makeDiscTexture(hard) {
   ctx.fillRect(0, 0, size, size);
   // Texture à partir du canevas.
   const texture = new THREE.CanvasTexture(canvas);
-  // Three.js 0.128 utilise `encoding` ; `colorSpace` / `SRGBColorSpace` sont arrivés plus tard.
-  // Encodage sRGB, s'il existe dans cette version de three.js.
-  if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+  // Couleurs du dégradé en sRGB (ancien `encoding = sRGBEncoding` de three.js 0.128).
+  srgbTexture(texture);
   // La renvoie.
   return texture;
 // Fin de makeDiscTexture.

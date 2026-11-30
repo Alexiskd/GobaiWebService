@@ -4,6 +4,8 @@
  * qui avance. La vue se fait à la souris ou au doigt : glisser = tourner, molette = zoomer.
  */
 import * as THREE from 'three';
+// Importe le réglage du rendu comme three.js 0.128 (sortie linéaire).
+import { legacyRenderer } from '../shared/lib/three/legacyLook.js';
 import { EARTH_R_KM, altitudeScale, latLonToVec, pointAt } from './geo.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -29,7 +31,7 @@ function vehicleMesh(shape, color, size) {
  * `render()` dessine, `resize()` suit la taille du canvas, `dispose()` libère tout.
  */
 export function createRenderer3D(canvas, { background = '#0b1220' } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  const renderer = legacyRenderer(new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false }));
   renderer.setClearColor(new THREE.Color(background), 1);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.0002, 100);

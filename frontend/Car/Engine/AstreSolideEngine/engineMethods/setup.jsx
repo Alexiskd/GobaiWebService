@@ -3,6 +3,8 @@
  * Installées sur SolarEngine.prototype par installMethods : `this` est le moteur.
  */
 import * as THREE from 'three';
+// Importe le réglage du rendu comme three.js 0.128 (sortie linéaire, intensités des lumières).
+import { LEGACY_LIGHT_SCALE, legacyRenderer } from '../../../shared/lib/three/legacyLook.js';
 import { MAX_TILED_BODIES } from '../BodyEngine/bodyLoading.jsx';
 import { AU_UNITS, centuriesTT, earthPosition, orbitPositions, lonLatToVec } from '../OrbitEngine/ephemeris.jsx';
 import { RELIEF_KEY, TileManager } from '../MapEngine/tiles/tileManager.jsx';
@@ -82,7 +84,7 @@ export const setupMethods = {
     // Planète du système affiché (la caméra est dans sa sphère de Hill) : aucune.
     this.systemHost = null;
     // Moteur de rendu WebGL, avec profondeur logarithmique.
-    const r = new THREE.WebGLRenderer({ antialias: this.power.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: false, alpha: this.embed });
+    const r = legacyRenderer(new THREE.WebGLRenderer({ antialias: this.power.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: false, alpha: this.embed }));
     // Plafond : la densité de l'écran (≤ 2 sur ordinateur et téléphone) ; la résolution adaptative
     // (adaptResolution) descend si besoin jusqu'au plancher du profil (0,75 sur ordinateur, 1,25 sur téléphone).
     this.dprMax = Math.min(devicePixelRatio || 1, this.power.dprMax);
@@ -191,14 +193,14 @@ export const setupMethods = {
     this.scene.add(this.glow);
 
     // Lumière ponctuelle du Soleil, sans atténuation.
-    this.sunLight = new THREE.PointLight(0xffffff, SUN_LIGHT, 0, 0);
+    this.sunLight = new THREE.PointLight(0xffffff, SUN_LIGHT * LEGACY_LIGHT_SCALE, 0, 0);
     // L'ajoute à la scène.
     this.scene.add(this.sunLight);
     // Réglages d'ombre des anneaux.
     this.ringShades = this.ringShades || []; // réglage « Ombre » des anneaux (uniform `shade` de chaque disque)
     // Lumière d'ambiance très faible : la face d'un astre opposée au Soleil est presque noire (ombre bien marquée),
     // au lieu d'un gris bleuté qui laissait voir toute la face nuit (avant : 0x303848).
-    this.ambientLight = new THREE.AmbientLight(0xffffff, AMBIENT_SHADED);
+    this.ambientLight = new THREE.AmbientLight(0xffffff, AMBIENT_SHADED * LEGACY_LIGHT_SCALE);
     // L'ajoute à la scène.
     this.scene.add(this.ambientLight);
   // Fin de initSun.

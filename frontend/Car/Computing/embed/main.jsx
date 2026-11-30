@@ -1,5 +1,7 @@
 // Point d'entrée de la page d'embarquement : un seul globe interactif, sans interface ni fond,
 // affiché dans une iframe transparente posée par le SDK (public/embed-sdk.js).
+// Rendu identique à three.js 0.128 (couleurs et lumières), avant tout autre import : voir legacyLook.js.
+import '@/Engine/shared/lib/three/legacyLook.js';
 // Importe createRoot, pour monter les styles des éléments créés par le moteur (étiquettes, fiches).
 import { createRoot } from 'react-dom/client';
 // Importe SceneStyles, qui habille les divs posés par le moteur dans la page.
