@@ -14,7 +14,9 @@ ici au lieu de les calculer eux-mêmes.
 ## Relevé publié chaque seconde
 
 `fps`, `frameMs`, `worstMs`, `cpuMs`, `gpuMs`, `drawCalls`, `triangles`, `gpuMemory` (`textures`, `geometries`),
-`heapMb`, `tiles` (`uploadMs`, `tilesPerSec`, `queued`, `loading`, `wanted` : tuiles de la Terre). WebGL ne donne pas
+`heapMb`, `tiles` (`uploadMs`, `tilesPerSec`, `queued`, `loading`, `wanted` : tuiles de la Terre), `globe` (globe
+CesiumJS : `shown`, `active`, `rendersPerSec`, `renderMs`, `worstRenderMs`, `tilesLoading`, `reliefOffThread`,
+`reliefMainThread`, `reliefFailed` ; `null` sans globe). WebGL ne donne pas
 la mémoire GPU en octets : `gpuMemory` compte les textures et géométries chargées.
 
 Aucun affichage, aucun log console.

@@ -27,6 +27,10 @@ import { CesiumCamera } from './astre-solide.camera.js';
 import { setViewHash } from './astre-solide.view-link.js';
 // Importe le relief en volume de la Terre (AWS Terrain Tiles) et celui des autres astres solides (tuiles Terrarium du serveur).
 import { createBodyTerrainProvider, createTerrainProvider } from './astre-solide.terrain.js';
+// Importe les mesures du globe pour render-quality.
+import { GlobeMetrics } from './astre-solide.metrics.js';
+// Importe le chargeur partagé du relief (ses compteurs : tuiles lues dans le Worker ou sur le fil principal).
+import { terrainLoader } from './astre-solide.terrain-loader.js';
 // Importe le tangage de la vue 3/4, les réglages de l'ombre, la vue three.js traduite et le passage des repères.
 // Importe les paramètres de l'astre redessinés sur le globe (rues, frontières, noms, lieux et pays de la Lune).
 import { GlobeOverlays } from './astre-solide.overlays.js';
@@ -141,6 +145,14 @@ export class AstreSolideGlobe {
       } catch { this.failed = true; this.armed = false; div.remove(); return false; }
       // Caméra pilotée par les commandes de three.js, réglée sur le rayon de l'astre.
       this.camera = new CesiumCamera({ viewer: this.viewer, Cesium: this.Cesium, engine: this.engine, body });
+      // Mesures du globe pour render-quality (aucun affichage) : fenêtre ouverte maintenant.
+      this.metrics = new GlobeMetrics(performance.now());
+      // Début de chaque image du globe : instant gardé pour mesurer son temps de dessin.
+      this.viewer.scene.preRender.addEventListener(() => { this.renderStart = performance.now(); });
+      // Fin de chaque image du globe (écouteur posé avant celui du fond three.js : le fond n'est pas compté).
+      this.viewer.scene.postRender.addEventListener(() => this.onGlobeRendered());
+      // File de tuiles de CesiumJS : sa taille à chaque changement.
+      this.viewer.scene.globe.tileLoadProgressEvent.addEventListener((n) => this.metrics?.onQueue(n));
       // Relief posé dès la création (avant la première image) : pas de changement de fournisseur pendant le zoom.
       this.syncTerrain();
       // Paramètres de l'astre de la scène three.js, redessinés sur le globe (voir astre-solide.overlays.js).
@@ -180,6 +192,40 @@ export class AstreSolideGlobe {
   // Fin de ensureViewer.
   }
 
+  /**
+   * Une image du globe vient d'être dessinée : son temps est compté. De près, la scène three.js est en attente
+   * (cesiumHold) et ne publie plus rien : c'est alors le globe qui donne ses images et ses mesures à render-quality,
+   * deux fois par seconde au plus.
+   */
+  // onGlobeRendered : fin d'une image du globe (début).
+  onGlobeRendered() {
+    // Instant de fin.
+    const now = performance.now();
+    // Temps de dessin de l'image (0 si son début est inconnu).
+    this.metrics?.onRender(this.renderStart != null ? now - this.renderStart : 0);
+    // Pas de près, ou pas de service de qualité : la boucle three.js s'en charge.
+    const rq = this.engine.renderQuality;
+    // Rien à publier ici.
+    if (!this.active || !rq) { this.lastGlobeFrame = now; return; }
+    // Image du globe comptée comme image de l'application (intervalle depuis la précédente).
+    rq.recordFrame(now, this.lastGlobeFrame != null ? now - this.lastGlobeFrame : 0);
+    // Gardée pour l'intervalle suivant.
+    this.lastGlobeFrame = now;
+    // Mesure du globe publiée deux fois par seconde au plus.
+    if (now - (this.lastGlobePublish ?? 0) >= 500) { this.lastGlobePublish = now; rq.recordGlobe(this.qualityMetrics(now)); }
+  // Fin de onGlobeRendered.
+  }
+
+  /** Relevé figé du globe depuis le relevé précédent (voir GlobeMetrics.snapshot) ; null sans globe. */
+  // qualityMetrics : la mesure (début).
+  qualityMetrics(now = performance.now()) {
+    // Sans globe : rien.
+    if (!this.viewer || !this.metrics) return null;
+    // Relevé : état du globe et compteurs du relief.
+    return this.metrics.snapshot(now, { shown: Boolean(this.overlayOn || this.active), active: Boolean(this.active) }, terrainLoader.stats());
+  // Fin de qualityMetrics.
+  }
+
   // destroyViewer : détruit le globe de l'astre en cours (début).
   destroyViewer() {
     // Paramètres de l'astre libérés avant le globe.
@@ -190,6 +236,8 @@ export class AstreSolideGlobe {
     this.container?.remove();
     // Plus de globe.
     this.viewer = null; this.container = null; this.camera = null; this.ellipsoid = null; this.imageryKey = null; this.terrain = null; this.bodyTerrain = null; this.terrainKey = undefined;
+    // Mesures du globe oubliées.
+    this.metrics = null; this.renderStart = null; this.lastGlobeFrame = null;
   // Fin de destroyViewer.
   }
 

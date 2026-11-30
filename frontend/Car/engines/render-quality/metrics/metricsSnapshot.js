@@ -46,6 +46,8 @@ export const EMPTY_METRICS = Object.freeze({
   // Tuiles de la Terre : temps de mise en place par image (ms, envoi au GPU compris), tuiles mises en place par
   // seconde, demandes en file, téléchargements en cours, tuiles voulues par la vue.
   tiles: EMPTY_TILES,
+  // Globe CesiumJS (engine astre-solide, GlobeMetrics.snapshot) : null tant qu'aucun globe n'a été mesuré.
+  globe: null,
 // Fin du relevé vide.
 });
 
@@ -55,8 +57,9 @@ export const EMPTY_METRICS = Object.freeze({
  * @param frames résumé de FrameWindow.record ({ fps, frameMs, worstMs })
  * @param perf dernière mesure de PerfProbe.frameEnd, ou null
  * @param tiles dernière mesure de la couche de tuiles de la Terre (TileLayer.qualityMetrics), ou null
+ * @param globe dernière mesure du globe CesiumJS (AstreSolideGlobe.qualityMetrics), ou null
  */
-export function buildMetrics(at, frames, perf, tiles = null) {
+export function buildMetrics(at, frames, perf, tiles = null, globe = null) {
   // Sonde absente : objet vide, pour lire chaque champ sans test.
   const p = perf || {};
   // Relevé figé (personne ne doit le modifier après publication).
@@ -83,6 +86,8 @@ export function buildMetrics(at, frames, perf, tiles = null) {
     heapMb: p.heapMb ?? null,
     // Compteurs des tuiles de la Terre.
     tiles: tileMetrics(tiles),
+    // Mesure du globe CesiumJS, déjà figée par son engine (null sans globe).
+    globe: globe ?? null,
   // Fin du relevé.
   });
 // Fin de buildMetrics.

@@ -8,6 +8,9 @@
  * creusent sous la sphère de référence). Calculs purs testés ; le chargement des images est injecté.
  */
 
+// Importe le chargeur partagé des tuiles d'altitude (Worker du relief, secours sur le fil principal).
+import { terrainLoader } from './astre-solide.terrain-loader.js';
+
 // Déclare et exporte l'adresse des tuiles d'altitude.
 export const TERRAIN_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 // Déclare et exporte le niveau le plus fin téléchargé (≈ 38 m par pixel à l'équateur).
@@ -220,25 +223,12 @@ export function createBodyTerrainProvider(Cesium, ellipsoid, { template, maxZoom
 // Fin de createBodyTerrainProvider.
 }
 
-/** Pixels RGBA d'une image PNG téléchargée (navigateur : createImageBitmap + OffscreenCanvas ou canvas). */
-// loadPixels, asynchrone : l'adresse (début).
-async function loadPixels(url) {
-  // Téléchargement.
-  const res = await fetch(url);
-  // Refus : erreur.
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  // Image décodée.
-  const bmp = await createImageBitmap(await res.blob());
-  // Toile hors écran si possible, sinon une toile du document.
-  const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(bmp.width, bmp.height) : Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
-  // Contexte 2D.
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  // Image dessinée.
-  ctx.drawImage(bmp, 0, 0); bmp.close?.();
-  // Pixels et côté.
-  return { rgba: ctx.getImageData(0, 0, bmp.width, bmp.height).data, size: bmp.width };
-// Fin de loadPixels.
-}
+/**
+ * Pixels RGBA d'une tuile d'altitude : lus dans le Worker du relief (astre-solide.terrain-loader.js), hors du fil
+ * principal ; sur le fil principal seulement si le navigateur n'a pas de Worker.
+ */
+// loadPixels : l'adresse, confiée au chargeur partagé.
+const loadPixels = (url) => terrainLoader.load(url);
 
 /**
  * Fournisseur de relief CesiumJS de la Terre. `load` (adresse → { rgba, size }) peut être remplacé (tests). `signed` :
