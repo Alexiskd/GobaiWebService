@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { LEGACY_LIGHT_SCALE, legacyRenderer, srgbTexture } from '../../../../Engine/shared/lib/three/legacyLook.js';
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL du halo.
+import { Fn, abs, dot, float, modelNormalMatrix, normalLocal, normalize, positionViewDirection, pow, vec3, vec4 } from 'three/tsl';
 
 /**
  * Plateau noir qui tourne, avec un globe habillé du fond de carte actif de l'astre.
@@ -130,16 +134,17 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
     // L'ajoute au plateau.
     turntable.add(globeMesh);
     // Halo lumineux (face arrière, additive) : même esprit que les arêtes des blocs.
-    // Matériau du halo du globe, écrit en GLSL (début).
-    const rimMat = new THREE.ShaderMaterial({
-      // Transparent, sans écriture de profondeur, en mélange additif, dessiné sur la face arrière.
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
-      // Programme de sommets : transmet la normale et la direction de vue.
-      vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-      // Programme de fragments : lueur plus forte là où la surface est vue de biais.
-      fragmentShader: 'varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(vec3(0.85,0.9,1.0) * f, f); }',
-    // Fin du matériau.
-    });
+    // Matériau du halo du globe, en TSL (migration WebGPU) : transparent, sans écriture de profondeur, additif, face
+    // arrière ; lueur plus forte là où la surface est vue de biais (mêmes calculs que l'ancien GLSL).
+    const rimMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide });
+    // Pixel : f = (1 − |N·V|)³, couleur bleutée × f, opacité f.
+    rimMat.fragmentNode = Fn(() => {
+      // Lueur selon l'angle de vue.
+      const f = pow(float(1).sub(abs(dot(normalize(modelNormalMatrix.mul(normalLocal)), positionViewDirection))), 3).toVar();
+      // Le pixel.
+      return vec4(vec3(0.85, 0.9, 1).mul(f), f);
+    // Fin du pixel.
+    })();
     // La sphère du halo, 8 % plus grande que le globe.
     const rimMesh = new THREE.Mesh(new THREE.SphereGeometry(GR * 1.08, 64, 48), rimMat);
     // La place au même endroit que le globe.
