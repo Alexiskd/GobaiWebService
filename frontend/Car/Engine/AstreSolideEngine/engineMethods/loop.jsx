@@ -205,6 +205,8 @@ export const loopMethods = {
     if (perf) this.renderQuality.recordPerf(perf);
     // Et la mesure des tuiles de la Terre (mises en place, file, téléchargements), si sa couche existe.
     if (perf && this.tiles?.base?.layer) this.renderQuality.recordTiles(this.tiles.base.layer.qualityMetrics(now));
+    // Et la mesure du globe CesiumJS (images dessinées, temps, file de tuiles, relief), s'il existe.
+    if (perf && this.solidGlobe?.viewer) this.renderQuality.recordGlobe(this.solidGlobe.qualityMetrics(now));
     // L'image suivante est demandée par la boucle de rendu de l'application.
   // Fin de frame.
   },

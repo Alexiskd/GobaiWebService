@@ -22,6 +22,8 @@ export class RenderQualityService {
     this.lastPerf = null;
     // Dernière mesure de la couche de tuiles de la Terre.
     this.lastTiles = null;
+    // Dernière mesure du globe CesiumJS (engine astre-solide).
+    this.lastGlobe = null;
     // Dernier relevé publié.
     this.metrics = EMPTY_METRICS;
     // Abonnés au relevé de chaque seconde.
@@ -43,7 +45,7 @@ export class RenderQualityService {
     // Seconde pas encore écoulée : rien à publier.
     if (!frames) return;
     // Construit le relevé de la seconde.
-    this.metrics = buildMetrics(now, frames, this.lastPerf, this.lastTiles);
+    this.metrics = buildMetrics(now, frames, this.lastPerf, this.lastTiles, this.lastGlobe);
     // Prévient chaque abonné.
     for (const listener of this.listeners) {
       // Un abonné en échec n'empêche pas les autres (et n'écrit rien en console).
@@ -65,6 +67,13 @@ export class RenderQualityService {
     // Garde la mesure si elle existe.
     if (tiles) this.lastTiles = tiles;
   // Fin de recordTiles.
+  }
+
+  /** Dernière mesure du globe CesiumJS (AstreSolideGlobe.qualityMetrics), deux fois par seconde. */
+  recordGlobe(globe) {
+    // Garde la mesure si elle existe.
+    if (globe) this.lastGlobe = globe;
+  // Fin de recordGlobe.
   }
 
   /** Dernier relevé publié (figé). */
