@@ -5,8 +5,8 @@
  *  - Voies : la partie empruntée est tracée par le calque de l'itinéraire (route.layer.js), à sa vraie profondeur.
  *  - Stations desservies pendant le trajet : un point blanc cerclé, et leur nom en s'approchant (< 6 km d'altitude).
  *    Toucher une station affiche ses prochains passages, calculés (aucune API) ; toucher ailleurs ferme le panneau.
- *  - Rames en 3D : une boîte de la taille réelle de la rame (longueur, largeur, hauteur selon la ligne), orientée le
- *    long de la voie, qui roule entre les stations (profil d'accélération et de freinage, arrêts plus longs dans les
+ *  - Rames en 3D à taille réelle (train.model.js) : voiture par voiture (caisse, vitres, portes, livrée, toit, bogies,
+ *    cabines), chacune posée sur ses bogies et orientée selon la voie, donc dans les courbes ; la rame roule entre les stations (profil d'accélération et de freinage, arrêts plus longs dans les
  *    grandes correspondances, fréquences de chaque ligne selon l'heure de Paris : metro.motion.js). En tunnel, la rame
  *    reste visible en translucide à travers le sol. De loin (au-dessus de 6 km), un simple point de couleur. Seules les
  *    rames de la mission empruntée, sur la partie empruntée (et les 2 km qui précèdent la montée), sont affichées.
@@ -17,6 +17,7 @@ import { kmAt, pointAtKm, profileOf, stationLinesOf, timetable, trainsOnPattern 
 import { boardText, calcPassages, stationKey } from './metro.live.js';
 import { getRoute, subscribeRoute } from './route.store.js';
 import { GroundHeights, flatTerrain } from './ground.js';
+import { TRAIN_COLORS, carKm, carParts, stockOf } from './train.model.js';
 
 /** Zone du métro (degrés) et altitude de la caméra sous laquelle le calque s'affiche (m). */
 export const METRO_BBOX = Object.freeze({ west: 1.4, south: 48.1, east: 3.6, north: 49.25 }); // Île-de-France (RER, Transilien)
@@ -52,19 +53,8 @@ export function routeLines(route) {
   return new Set((route?.segments ?? []).filter((s) => s.mode === 'metro' && s.line != null).map((s) => String(s.line)));
 }
 
-/**
- * Gabarit d'une rame (m) : longueur, largeur, hauteur. Métro : voitures de 15 m (6 sur les lignes 1, 4 et 14, 3 sur
- * les navettes 3bis et 7bis, 5 ailleurs), 2,45 m de large ; RER : 224 m (deux éléments), 2,9 m, 4,3 m (deux niveaux) ;
- * Transilien : 210 m, 2,9 m, 4,3 m.
- */
-export function trainSize(line) {
-  const id = String(line).toLowerCase();
-  if (id.startsWith('rer-')) return { length: 224, width: 2.9, height: 4.3 };
-  if (id.startsWith('tn-')) return { length: 210, width: 2.9, height: 4.3 };
-  const cars = id === '1' || id === '4' || id === '14' ? 6 : id.endsWith('bis') ? 3 : 5;
-  return { length: cars * 15, width: 2.45, height: 3.5 };
-}
-
+// Gabarits et modèle 3D des rames (taille réelle, voiture par voiture) : train.model.js.
+export { trainSize } from './train.model.js';
 
 export class MetroLayer {
   /**
@@ -161,19 +151,26 @@ export class MetroLayer {
     if (this.selected) this.drawBoard();
   }
 
-  /** Une boîte 3D de rame (ligne `line`, couleur `color`), ajoutée à la scène, cachée. */
-  makeBox(line, color) {
+  /**
+   * Une voiture 3D (ligne `line`, couleur de livrée `color`, rôle 'head' | 'mid' | 'tail'), ajoutée à la scène,
+   * cachée : caisse, vitres, portes, livrée, toit, bogies, cabine (train.model.js), à taille réelle. Ses pièces sont
+   * fusionnées en un seul objet CesiumJS, déplacé d'un bloc (modelMatrix). En tunnel (caché par le sol), elle reste
+   * visible en translucide, à la couleur de la ligne.
+   */
+  makeCar(line, color, role) {
     const { Cesium, viewer } = this;
-    const { length, width, height } = trainSize(line);
-    const geometry = Cesium.BoxGeometry.fromDimensions({ dimensions: new Cesium.Cartesian3(length, width, height), vertexFormat: Cesium.MaterialAppearance.MaterialSupport.BASIC.vertexFormat });
-    const prim = viewer.scene.primitives.add(new Cesium.Primitive({
-      geometryInstances: new Cesium.GeometryInstance({ geometry }), asynchronous: false, show: false,
-      appearance: new Cesium.MaterialAppearance({ material: Cesium.Material.fromType('Color', { color }), materialSupport: Cesium.MaterialAppearance.MaterialSupport.BASIC, closed: true, faceForward: true }),
-      // En tunnel (caché par le sol) : la rame reste visible en translucide.
-      depthFailAppearance: new Cesium.MaterialAppearance({ material: Cesium.Material.fromType('Color', { color: color.withAlpha(TUNNEL_ALPHA) }), materialSupport: Cesium.MaterialAppearance.MaterialSupport.BASIC, translucent: true, closed: true }),
+    const C = Cesium, s = stockOf(line);
+    const colorOf = (k) => (k === 'line' ? color : C.Color.fromCssColorString(TRAIN_COLORS[k]));
+    const instances = carParts(s, role).map(({ size, at, color: k }) => new C.GeometryInstance({
+      geometry: C.BoxGeometry.fromDimensions({ dimensions: new C.Cartesian3(size[0], size[1], size[2]), vertexFormat: C.PerInstanceColorAppearance.VERTEX_FORMAT }),
+      modelMatrix: C.Matrix4.fromTranslation(new C.Cartesian3(at[0], at[1], at[2])),
+      attributes: { color: C.ColorGeometryInstanceAttribute.fromColor(colorOf(k)) },
     }));
-    prim.trainHeight = height;
-    return prim;
+    return viewer.scene.primitives.add(new C.Primitive({
+      geometryInstances: instances, asynchronous: false, show: false,
+      appearance: new C.PerInstanceColorAppearance({ closed: true, translucent: false }),
+      depthFailAppearance: new C.MaterialAppearance({ material: C.Material.fromType('Color', { color: color.withAlpha(TUNNEL_ALPHA) }), materialSupport: C.MaterialAppearance.MaterialSupport.BASIC, translucent: true, closed: true }),
+    }));
   }
 
   /**
@@ -212,13 +209,26 @@ export class MetroLayer {
         // Sur le vrai sol (relief chargé), à la profondeur du tunnel ou à la hauteur du viaduc.
         const h = pt.h + this.ground.at(pt.lon, pt.lat) + (pt.h === 0 ? 1 : 0);
         if (near) {
-          let pool = b.boxes.get(line);
-          if (!pool) { pool = []; b.boxes.set(line, pool); }
-          const k = used.get(line) ?? 0;
-          const box = pool[k] ?? (pool[k] = this.makeBox(line, color));
-          used.set(line, k + 1);
-          this.frameAt(pt.lon, pt.lat, h + box.trainHeight / 2, pt.heading ?? 0, box.modelMatrix);
-          box.show = true;
+          // Chaque voiture à sa place sur la voie, orientée selon la voie à cet endroit : la rame suit les courbes.
+          const stock = stockOf(line);
+          for (let i = 0; i < stock.cars; i++) {
+            const role = i === 0 ? 'head' : i === stock.cars - 1 ? 'tail' : 'mid';
+            const key = `${line}|${role}`;
+            let pool = b.boxes.get(key);
+            if (!pool) { pool = []; b.boxes.set(key, pool); }
+            const k = used.get(key) ?? 0;
+            const car = pool[k] ?? (pool[k] = this.makeCar(line, color, role));
+            used.set(key, k + 1);
+            // Bogies avant et arrière sur la voie ; la caisse est posée entre les deux (corde de la courbe), orientée
+            // de l'arrière vers l'avant, à la hauteur moyenne des deux (pente des trémies et des viaducs suivie).
+            const c = carKm(at.km, i, stock), half = (stock.car * 0.35) / 1000;
+            const fr = pointAtKm(pat.path, pat.pathKm, c + half), rr = pointAtKm(pat.path, pat.pathKm, c - half);
+            const lon = (fr.lon + rr.lon) / 2, lat = (fr.lat + rr.lat) / 2;
+            const hOf = (q) => q.h + this.ground.at(q.lon, q.lat) + (q.h === 0 ? 0.3 : 0); // roues sur le sol (0,3 m : pas de scintillement)
+            const heading = fr.lon === rr.lon && fr.lat === rr.lat ? (fr.heading ?? 0) : bearingDeg(rr, fr);
+            this.frameAt(lon, lat, (hOf(fr) + hOf(rr)) / 2, heading, car.modelMatrix);
+            car.show = true;
+          }
         } else {
           let point = b.pointPool[n];
           if (!point) {
@@ -234,8 +244,9 @@ export class MetroLayer {
       }
     }
     for (let i = n; i < b.pointPool.length; i++) b.pointPool[i].show = false;
-    for (const [line, pool] of b.boxes) for (let i = used.get(line) ?? 0; i < pool.length; i++) pool[i].show = false;
-    this.trainCount = n + [...used.values()].reduce((x, y) => x + y, 0);
+    for (const [key, pool] of b.boxes) for (let i = used.get(key) ?? 0; i < pool.length; i++) pool[i].show = false;
+    // Rames affichées : points + voitures de tête.
+    this.trainCount = n + [...used].filter(([key]) => key.endsWith('|head')).reduce((x, [, v]) => x + v, 0);
   }
 
   /** Écoute les touchers sur le globe : une station → ses prochains passages ; ailleurs → ferme le panneau. */
@@ -324,4 +335,10 @@ function stationDot() {
   g.beginPath(); g.arc(12, 12, 8, 0, Math.PI * 2); g.fillStyle = '#FFFFFF'; g.fill();
   STATION_DOT = c;
   return c;
+}
+
+/** Cap (degrés depuis le nord) du point `a` vers le point `b` (lon, lat en degrés), sur de courtes distances. */
+function bearingDeg(a, b) {
+  const k = Math.cos((a.lat * Math.PI) / 180);
+  return ((Math.atan2((b.lon - a.lon) * k, b.lat - a.lat) * 180) / Math.PI + 360) % 360;
 }

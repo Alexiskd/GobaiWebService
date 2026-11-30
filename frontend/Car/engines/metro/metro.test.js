@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, dwellAt, lineLabel, lineMode, pointAtKm, profileOf, serviceDay, stationLinesOf, timetable, trainsOnPattern } from './metro.motion.js';
 import { cameraOverMetro, routeLines, routeRides, trainSize } from './metro.layer.js';
+import { carKm, carParts, stockOf } from './train.model.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
 import { VEHICLES, planDeplacement, refineWalks, walkWaypoints } from './deplacement.js';
 import { getRoute, routeFrame, segmentPoints, setRoute, splitUnderground, subscribeRoute } from './route.store.js';
@@ -232,8 +233,8 @@ test('calque : lignes de l’itinéraire seulement, gabarit des rames, arrêts p
   assert.deepEqual([...routeLines({ segments: [{ mode: 'marche' }, { mode: 'metro', line: '4' }, { mode: 'metro', line: 'rer-b' }] })], ['4', 'rer-b']);
   assert.equal(routeLines(null).size, 0);
   assert.equal(trainSize('1').length, 90);
-  assert.equal(trainSize('8').length, 75);
-  assert.equal(trainSize('3bis').length, 45);
+  assert.equal(trainSize('8').length, 75.5);       // MF : 5 voitures de 15,1 m
+  assert.equal(trainSize('3bis').length, 45.3);    // navette : 3 voitures
   assert.ok(trainSize('rer-a').length > 200 && trainSize('rer-a').height > 4);
   const net = { stations: [{ name: 'Châtelet', lines: ['1', '4', '7', '11', '14', 'rer-a'] }, { name: 'Odéon', lines: ['4', '10'] }, { name: 'Cité', lines: ['4'] }] };
   const at = stationLinesOf(net);
@@ -274,4 +275,37 @@ test('marche : départ → voie la plus proche → rues → voie de la gare → 
   // Points confondus avec le départ ou l'arrivée : retirés (pas de doublon).
   assert.deepEqual(walkWaypoints(a, b, [{ ...a }, pts[1], { ...b }]), [pts[1]]);
   assert.deepEqual(walkWaypoints(a, b, null), []);
+});
+
+test('rames à taille réelle : gabarit par ligne, voitures, pièces du modèle', () => {
+  assert.equal(trainSize('14').length, 120);                 // MP14, 8 voitures
+  assert.equal(trainSize('14').cars, 8);
+  assert.equal(trainSize('rer-a').cars, 10);                 // MI09, 2 éléments de 5 voitures
+  assert.ok(Math.abs(trainSize('tn-j').length - 112.5) < 0.1); // Z 50000 (Francilien)
+  assert.equal(stockOf('rer-b').decks, 1);                   // MI79 : un niveau
+  assert.equal(stockOf('rer-c').decks, 2);                   // Z2N : deux niveaux
+  // Une voiture : rien ne dépasse le gabarit (longueur, largeur + portes, hauteur du rail au toit).
+  for (const line of ['1', '8', 'rer-a', 'tn-j', 'tn-n']) {
+    const s = stockOf(line);
+    for (const role of ['head', 'mid', 'tail']) {
+      for (const { size, at } of carParts(s, role)) {
+        assert.ok(Math.abs(at[0]) + size[0] / 2 <= s.car / 2 + 0.01, `${line} ${role} longueur`);
+        assert.ok(Math.abs(at[1]) + size[1] / 2 <= s.width / 2 + 0.11, `${line} ${role} largeur`);
+        assert.ok(at[2] - size[2] / 2 >= -1e-9 && at[2] + size[2] / 2 <= s.height + 1e-9, `${line} ${role} hauteur`);
+      }
+    }
+  }
+  // Deux niveaux : deux bandeaux de vitres sur la caisse (hors cabine).
+  const glassMid = (line) => carParts(stockOf(line), 'mid').filter((p) => p.color === 'glass').length;
+  assert.equal(glassMid('rer-a'), 2);
+  assert.equal(glassMid('8'), 1);
+  // Cabines : en tête à l'avant (+X), en queue à l'arrière (−X).
+  const cabX = (role) => carParts(stockOf('8'), role).filter((p) => p.color === 'front').map((p) => Math.sign(p.at[0]));
+  assert.deepEqual(cabX('head'), [1]);
+  assert.deepEqual(cabX('tail'), [-1]);
+  assert.deepEqual(cabX('mid'), []);
+  // Voitures en file derrière l'avant de la rame.
+  const s = stockOf('8');
+  assert.ok(Math.abs(carKm(10, 0, s) - (10 - 0.00755)) < 1e-9);
+  assert.ok(carKm(10, 4, s) < carKm(10, 3, s));
 });

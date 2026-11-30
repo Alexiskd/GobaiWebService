@@ -65,8 +65,11 @@ marche, arrêts plus longs dans les grandes correspondances : `dwellAt`) ; marqu
 
 **Affichage seulement avec un itinéraire** (`metro.layer.js`) : sans itinéraire en transports, rien n'est dessiné.
 Avec un itinéraire, seule la **partie empruntée** de chaque ligne apparaît (tracé de l'itinéraire, stations desservies)
-et les rames de la mission empruntée roulent **en 3D** dessus : une boîte à la
-taille réelle de la rame (`trainSize`), orientée le long de la voie, translucide en tunnel ; de loin, un point.
+et les rames de la mission empruntée roulent **en 3D** dessus, **à taille réelle** (`train.model.js`) : le matériel
+de chaque ligne (MF01, MP05, MP14, MI09, MI79, Z2N, MI2N, Z 50000, Regio 2N) avec son nombre de voitures, leur
+longueur, largeur et hauteur ; chaque voiture (caisse claire, vitres, deux niveaux si besoin, portes, bande de la
+couleur de la ligne, toit, bogies, cabines aux deux bouts) est posée sur ses bogies et orientée selon la voie : la
+rame suit les courbes. Translucide en tunnel ; de loin, un point.
 
 Tests : `node --test metro.test.js`.
 
