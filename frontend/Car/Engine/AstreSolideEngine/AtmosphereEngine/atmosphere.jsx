@@ -177,7 +177,7 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
       aerial: { value: spec.aerial ? 1 : 0 },
       // Dessin sur la couche au-dessus du globe CesiumJS (voir group.userData.overlayMode) : non par défaut.
       overlay: { value: 0 },
-      // Effacement au zoom (Vénus, atmosphereZoomFade) : 1 = atmosphère entière.
+      // Translucidité au zoom (Vénus, atmosphereZoomFade) : 1 = atmosphère entière.
       fade: { value: 1 },
     // Fin des variables uniformes.
     },
@@ -208,13 +208,13 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
   group.userData.track = (cameraPosition) => {
     // Distance de la caméra au centre de l'astre.
     const dist = group.getWorldPosition(tmp).distanceTo(cameraPosition);
-    // Effacement au zoom (Vénus) : 1 de loin, 0 de près, d'après l'altitude de la caméra en kilomètres.
+    // Translucidité au zoom (Vénus) : 1 de loin, translucide de près, d'après l'altitude de la caméra en kilomètres.
     const zoomFade = atmosphereZoomFade(id, (dist / radius - 1) * spec.radiusKm);
-    // La coquille n'est visible qu'en dessous de la distance maximale, et tant qu'elle n'est pas effacée.
+    // La coquille n'est visible qu'en dessous de la distance maximale, et tant qu'elle n'est pas totalement effacée.
     shell.visible = dist < radius * MAX_VIEW_RADII && zoomFade > 0.001;
     // Son effacement transmis au shader.
     material.uniforms.fade.value = zoomFade;
-    // Couche de nuages opaque (Vénus) : fondue puis cachée au zoom ; transparente seulement pendant le fondu.
+    // Couche de nuages opaque (Vénus) : translucide au zoom, laisse voir le fond de carte ; transparente dès qu'elle n'est plus entière.
     if (cloudLayers[0] && cloudFactor) {
       const clouds = cloudLayers[0];
       clouds.material.uniforms.fade.value = zoomFade;

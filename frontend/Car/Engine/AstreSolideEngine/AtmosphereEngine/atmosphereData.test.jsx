@@ -138,13 +138,13 @@ test('épaisseur optique verticale de la Terre : Rayleigh + Mie, bien plus forte
 // Fin du test.
 });
 
-test('Vénus : atmosphère et nuages effacés au zoom pour voir les tuiles Venus Trek', () => {
-  // De loin : entière ; de près : effacée ; entre les deux : fondu.
+test('Vénus : atmosphère et nuages translucides au zoom pour voir les tuiles Venus Trek', () => {
+  // De loin : entière ; de près : translucide (30 %), jamais effacée ; entre les deux : fondu.
   assert.equal(atmosphereZoomFade('venus', 20000), 1);
   assert.equal(atmosphereZoomFade('venus', 6000), 1);
-  assert.equal(atmosphereZoomFade('venus', 1500), 0);
-  assert.equal(atmosphereZoomFade('venus', 50), 0);
-  const mid = atmosphereZoomFade('venus', 3750); assert.ok(mid > 0 && mid < 1);
+  assert.ok(Math.abs(atmosphereZoomFade('venus', 1500) - 0.3) < 1e-9);
+  assert.ok(Math.abs(atmosphereZoomFade('venus', 50) - 0.3) < 1e-9);
+  const mid = atmosphereZoomFade('venus', 3750); assert.ok(mid > 0.3 && mid < 1);
   // Autres astres : atmosphère toujours entière.
   assert.equal(atmosphereZoomFade('earth', 10), 1); assert.equal(atmosphereZoomFade('mars', 10), 1);
 });
