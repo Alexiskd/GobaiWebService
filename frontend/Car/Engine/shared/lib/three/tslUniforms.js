@@ -108,3 +108,40 @@ export function liveTexture(holder, name, uvNode) {
   return node;
 // Fin de liveTexture.
 }
+
+/**
+ * Nœud uniform TSL d'un graphe partagé par plusieurs matériaux : avant le dessin de chaque objet, il lit
+ * `material.uniforms[name].value` du matériau de cet objet (ou `fallback`). Un seul graphe de nœuds, donc un seul
+ * shader compilé, sert alors à tous les matériaux (toutes les tuiles), chacun avec ses propres valeurs.
+ * @param {string} name nom de la case dans material.uniforms
+ * @param {any} fallback valeur par défaut (nombre ou objet three.js) ; fixe aussi le type du nœud
+ */
+// Déclare et exporte materialUniform (début).
+export function materialUniform(name, fallback = 0) {
+  // Nœud créé avec la valeur par défaut, relu avant chaque objet dans les variables de son matériau.
+  return uniform(fallback).onObjectUpdate(({ material }) => {
+    // Valeur du matériau en cours.
+    const v = material?.uniforms?.[name]?.value;
+    // Absente : valeur par défaut ; booléen : 0 ou 1.
+    return v == null ? fallback : (typeof v === 'boolean' ? Number(v) : v);
+  // Fin de la lecture.
+  });
+// Fin de materialUniform.
+}
+
+/**
+ * Lecture TSL d'une texture d'un graphe partagé : avant le dessin de chaque objet, la texture est celle de
+ * `material.uniforms[name].value` du matériau de cet objet (texture vide si absente).
+ * @param {string} name nom de la case dans material.uniforms
+ * @param uvNode coordonnées de lecture
+ */
+// Déclare et exporte materialTexture (début).
+export function materialTexture(name, uvNode) {
+  // Nœud de lecture, sur la texture vide au départ.
+  const node = texture(emptyTexture(), uvNode);
+  // Avant chaque objet : la texture de son matériau.
+  node.onObjectUpdate(({ material }) => { const v = material?.uniforms?.[name]?.value || emptyTexture(); if (node.value !== v) node.value = v; });
+  // Le nœud.
+  return node;
+// Fin de materialTexture.
+}

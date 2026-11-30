@@ -33,6 +33,12 @@ test('shader TSL : matériau de tuile à nœuds, variables lues dans material.un
   assert.equal(m.isNodeMaterial, true); assert.ok(m.positionNode && m.fragmentNode);
   // Mêmes variables qu'avant (material.uniforms), deux faces.
   assert.equal(m.uniforms, u); assert.equal(m.side, THREE.DoubleSide);
+  // Une autre tuile : ses propres variables, mais le même graphe de nœuds (un seul shader compilé pour toutes).
+  const u2 = { map: { value: new THREE.Texture() }, mapSize: { value: 256 }, alpha: { value: 1 } };
+  // Son matériau.
+  const m2 = createTileMaterial(u2, { side: THREE.DoubleSide });
+  // Graphe partagé, variables séparées.
+  assert.equal(m2.fragmentNode, m.fragmentNode); assert.equal(m2.positionNode, m.positionNode); assert.notEqual(m2.uniforms, m.uniforms);
 // Fin du test.
 });
 
