@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 // Importe les nœuds TSL utilisés.
-import { Fn, dot, max, mix, normalView, positionViewDirection, uniform, vec3 } from 'three/tsl';
+import { Fn, dot, faceDirection, max, mix, modelNormalMatrix, normalLocal, normalize, positionViewDirection, uniform, vec3 } from 'three/tsl';
 // Importe le modèle d'éclairage général en TSL, partagé avec les cartes.
 import { dayWeight, litColor } from '../AstreSolideEngine/surfaceLight.tsl.js';
 // Importe le pont des uniforms partagés (objets { value } des tuiles) vers TSL.
@@ -33,8 +33,8 @@ export function createShadedSphereMaterial(color, uniforms, side = THREE.FrontSi
   const material = new MeshBasicNodeMaterial({ side });
   // Couleur de chaque pixel (début).
   material.colorNode = Fn(() => {
-    // Normale (repère caméra), retournée sur la face arrière par three.js ; direction vers la caméra.
-    const N = normalView, V = positionViewDirection;
+    // Normale (repère caméra), retournée sur la face arrière (comme `if(!gl_FrontFacing)N=-N;`) ; direction vers la caméra.
+    const N = normalize(modelNormalMatrix.mul(normalLocal)).mul(faceDirection), V = positionViewDirection;
     // Cosinus de l'angle au Soleil, de l'angle à la caméra et éclairement direct.
     const d = dot(N, sunV).toVar(), mu = max(dot(N, V), 0), m0 = max(d, 0);
     // Part de jour.
