@@ -29,6 +29,24 @@ const FOOT_COMPARE_KM = 6;
 
 const minutesOf = (it) => (it?.segments ?? []).reduce((n, s) => n + (Number(s.minutes) || 0), 0);
 
+/** Deux points à moins de 2 m l'un de l'autre : le même endroit. */
+const SAME_KM = 0.002;
+
+/**
+ * Points intermédiaires d'un trajet routé, entre le point de départ a et le point d'arrivée b.
+ *
+ * Le chemin du serveur (OSRM) commence et finit sur la voie la plus proche de chaque point (point « accroché » à la
+ * rue). Avant, ces deux points étaient retirés (slice(1, -1)) : le tracé partait en ligne droite du départ vers le
+ * 2e point du chemin, à travers les immeubles, et finissait de même à la gare. Maintenant : départ → voie la plus
+ * proche → rues → voie de la gare ou de la station → gare. Seuls les points confondus avec a ou b sont retirés.
+ */
+export function walkWaypoints(a, b, pts) {
+  const out = (pts ?? []).filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+  while (out.length && distKm(a, out[0]) < SAME_KM) out.shift();
+  while (out.length && distKm(b, out[out.length - 1]) < SAME_KM) out.pop();
+  return out;
+}
+
 /** Étape par la route (tracé réel) ou estimée (à vol d'oiseau), pour la façon `vehicle`. */
 export function roadSegment(vehicle, a, b, road, label) {
   const r = ROAD_OF[vehicle];
@@ -37,7 +55,7 @@ export function roadSegment(vehicle, a, b, road, label) {
     return {
       index: 0, mode: r.mode, category: 'sol', modeLabel: r.modeLabel, label,
       from: { lat: a.lat, lon: a.lon }, to: { lat: b.lat, lon: b.lon },
-      waypoints: pts.length > 2 ? pts.slice(1, -1) : [], minutes: Math.max(1, road.minutes), km: road.km,
+      waypoints: walkWaypoints(a, b, pts), minutes: Math.max(1, road.minutes), km: road.km,
     };
   }
   const km = distKm(a, b) * WALK_DETOUR;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, dwellAt, lineLabel, lineMode, pointAtKm, profileOf, serviceDay, stationLinesOf, timetable, trainsOnPattern } from './metro.motion.js';
 import { cameraOverMetro, routeLines, routeRides, trainSize } from './metro.layer.js';
 import { nearMetro, routeMetro } from './metro.routing.js';
-import { VEHICLES, planDeplacement, refineWalks } from './deplacement.js';
+import { VEHICLES, planDeplacement, refineWalks, walkWaypoints } from './deplacement.js';
 import { getRoute, routeFrame, segmentPoints, setRoute, splitUnderground, subscribeRoute } from './route.store.js';
 import { boardText, calcPassages, liveOffsets, mergePassages, sameTerminus, stationKey } from './metro.live.js';
 
@@ -264,4 +264,14 @@ test('découpage : marches recalculées par les voies piétonnes, seule la parti
   assert.equal(out.segments[1].minutes, 6);
   const rides = routeRides(out);
   assert.deepEqual(rides, [{ line: '4', patternId: 'r9', fromKm: 1.2, toKm: 3.4, stops: ['Châtelet', 'Les Halles'] }]);
+});
+
+test('marche : départ → voie la plus proche → rues → voie de la gare → gare (points accrochés gardés)', () => {
+  const a = { lat: 48.99, lon: 2.09 }, b = { lat: 49.0, lon: 2.1 };
+  // Chemin OSRM : commence sur la rue la plus proche du départ (≈ 40 m), finit sur celle de la gare.
+  const pts = [{ lat: 48.9903, lon: 2.0902 }, { lat: 48.995, lon: 2.095 }, { lat: 48.9997, lon: 2.0998 }];
+  assert.deepEqual(walkWaypoints(a, b, pts), pts);
+  // Points confondus avec le départ ou l'arrivée : retirés (pas de doublon).
+  assert.deepEqual(walkWaypoints(a, b, [{ ...a }, pts[1], { ...b }]), [pts[1]]);
+  assert.deepEqual(walkWaypoints(a, b, null), []);
 });
