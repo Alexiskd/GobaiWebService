@@ -27,10 +27,11 @@ export function FullScreenMessage({ children }) {
 export function SolarSystem() {
   // Charge les données : statut, données, erreur et fonction de nouvelle tentative.
   const { status, data, error, retry } = useSolarData();
-  // La scène 3D est importée après le premier affichage, quand le navigateur est disponible.
+  // La scène 3D est téléchargée dès l'ouverture de la page, en même temps que les données (avant : seulement après
+  // l'arrivée des données, puis jusqu'à 1,4 s d'attente d'un moment libre du navigateur).
   const [SolarSceneComponent, setSolarSceneComponent] = useState(null);
   useEffect(() => {
-    if (status !== 'ready' || SolarSceneComponent) return undefined;
+    if (SolarSceneComponent) return undefined;
     let cancelled = false;
     let idleId;
     let timeoutId;
@@ -43,17 +44,14 @@ export function SolarSystem() {
       tries += 1;
       if (!cancelled && tries <= 3) timeoutId = window.setTimeout(loadScene, 2000);
     });
-    if (typeof window.requestIdleCallback === 'function') {
-      idleId = window.requestIdleCallback(loadScene, { timeout: 1400 });
-    } else {
-      timeoutId = window.setTimeout(loadScene, 250);
-    }
+    // Téléchargement lancé tout de suite.
+    loadScene();
     return () => {
       cancelled = true;
       if (idleId !== undefined && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
-  }, [status, SolarSceneComponent]);
+  }, [SolarSceneComponent]);
   // La scène est montée sous l'écran de chargement, qui reste affiché jusqu'à ce que le moteur 3D soit prêt.
   // État : vrai quand la scène est prête.
   const [sceneSettled, setSceneSettled] = useState(false);
