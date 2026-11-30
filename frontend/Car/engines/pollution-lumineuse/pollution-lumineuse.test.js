@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dayLight, mosaicUv, nightAmount, NIGHT_FLOOR, shadowAlpha } from './pollution-lumineuse.math.js';
-import { pollutionFragmentShader, shadowFragmentShader } from './pollution-lumineuse.shader.js';
 import { LightPollutionLayer, POLLUTION_LAYER, POLLUTION_RENDER_ORDER, POLLUTION_SHELL_RADIUS, SHADOW_RENDER_ORDER } from './pollution-lumineuse.layer.js';
 import * as THREE from 'three';
 
@@ -27,10 +26,16 @@ test('nuit : jour sans lumière, nuit noire pleine, crépuscule entre les deux, 
   assert.equal(nightAmount(0.9, 1), 1);
 });
 
-test('shader : même crépuscule, lumière coupée sans ombre ni interrupteur', () => {
-  assert.match(pollutionFragmentShader, /smoothstep\(\.05,-\.12,c\)/);
-  assert.match(pollutionFragmentShader, /if\(lightsOn<\.5\|\|lgOn<\.5\)\{discard;\}/);
-  assert.match(pollutionFragmentShader, /lightView>\.5\?1\.:shade/);
+test('matériaux TSL : couleur des lumières, couleur et opacité de l\'ombre', () => {
+  // Repère et variables des tuiles (faux).
+  const layer = new LightPollutionLayer({ root: new THREE.Object3D(), uniforms: { lgMap: { value: new THREE.Texture() }, lgOn: { value: 1 }, lightsOn: { value: 1 }, lightView: { value: 0 }, ltLinear: { value: 0 } } });
+  // Matériaux à nœuds, avec leurs nœuds de couleur (et d'opacité pour l'ombre).
+  assert.equal(layer.mesh.material.isNodeMaterial, true); assert.ok(layer.mesh.material.colorNode);
+  assert.ok(layer.shadowMesh.material.colorNode && layer.shadowMesh.material.opacityNode);
+  // Lumière ajoutée : source + destination.
+  assert.equal(layer.mesh.material.blendDst, THREE.OneFactor);
+  // Libération.
+  layer.dispose();
 });
 
 test('couche : coque sous les nuages, sur son propre calque, dessinée avant l\'atmosphère, variables partagées', () => {
@@ -60,7 +65,7 @@ test('couche : coque sous les nuages, sur son propre calque, dessinée avant l\'
   // Ombre : même calque, dessinée avant les lumières, mêmes variables, visible avec elles ou seule.
   assert.equal(layer.shadowMesh.parent, root);
   assert.ok(layer.shadowMesh.layers.test(own) && SHADOW_RENDER_ORDER < POLLUTION_RENDER_ORDER);
-  assert.equal(layer.shadowMesh.material.uniforms, layer.uniforms);
+  assert.equal(layer.shadowMesh.material.userData.uniforms, layer.uniforms);
   layer.setVisible(false, true);
   assert.equal(layer.mesh.visible, false); assert.equal(layer.shadowMesh.visible, true);
   // Libération.
@@ -83,8 +88,3 @@ test('ombre : plein jour sans ombre, nuit noire au plancher, terminateur en dég
   assert.ok(Math.abs(shadowAlpha(1, 1) - (1 - NIGHT_FLOOR)) < 1e-12);
 });
 
-test('shader de l\'ombre : mêmes constantes que dayLight', () => {
-  assert.match(shadowFragmentShader, /\(c\+\.28\)\/\.58/);
-  assert.match(shadowFragmentShader, /\.75\+\.25\*clamp\(c,0\.,1\.\)/);
-  assert.match(shadowFragmentShader, /\.96\*k/);
-});
