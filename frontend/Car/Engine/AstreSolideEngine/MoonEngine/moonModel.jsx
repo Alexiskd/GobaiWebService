@@ -1,5 +1,11 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL utilisés.
+import { Fn, dot, faceDirection, float, max, min, mix, modelNormalMatrix, normalLocal, normalize, positionViewDirection, select, smoothstep, uv, vec2, vec3, vec4 } from 'three/tsl';
+// Importe le pont des uniforms partagés (objets { value }) vers TSL.
+import { sharedTexture, sharedUniforms } from '../../shared/lib/three/tslUniforms.js';
 // Importe GLTFLoader, le chargeur de modèles glTF de three.js.
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // Importe DRACOLoader, le décodeur des modèles compressés par Draco.
@@ -21,42 +27,37 @@ const MAX_SAMPLES = 4000;
 // Même éclairage que les tuiles de la Lune (Lommel-Seeliger, terminateur net, lumière cendrée) et mêmes couleurs
 // (texture globale des couleurs naturelles) : le passage modèle ↔ tuiles ne change ni la teinte ni la lumière.
 // Code GLSL du shader de sommets (début).
-const vert = [
-  // Inclusions de three.js : fonctions communes et déclarations de la profondeur logarithmique.
-  '#include <common>', '#include <logdepthbuf_pars_vertex>',
-  // Variables transmises au shader de fragments : coordonnées de texture, normale et direction de la caméra.
-  'varying vec2 vUv;varying vec3 vN;varying vec3 vV;',
-  // Fonction principale : coordonnées de texture, normale dans le repère de la caméra, direction vers la caméra et position à l'écran.
-  'void main(){vUv=uv;vN=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);vV=-mv.xyz;gl_Position=projectionMatrix*mv;',
-  // Inclusion de la profondeur logarithmique, puis fin de la fonction principale.
-  '#include <logdepthbuf_vertex>', '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
-// Code GLSL du shader de fragments (début).
-const frag = [
-  // Inclusion de three.js : déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_fragment>',
-  // Variables uniformes : la texture des couleurs et son interrupteur, la texture propre du modèle et son interrupteur, la direction du Soleil, l'ombre, la lumière cendrée et le type de coordonnées de texture.
-  'uniform sampler2D colorMap;uniform float colorOn;uniform sampler2D ownMap;uniform float ownOn;uniform vec3 sunV;uniform float shade;uniform float earthshine;uniform float gltfUv;',
-  // Variables reçues du shader de sommets.
-  'varying vec2 vUv;varying vec3 vN;varying vec3 vV;',
-  // Début de la fonction principale et inclusion de la profondeur logarithmique.
-  'void main(){', '#include <logdepthbuf_fragment>',
-  // uv glTF : v = 0 au Nord ; la texture des couleurs (flipY) a v = 1 au Nord.
-  // Coordonnées de la texture des couleurs : v inversé pour un modèle glTF.
-  'vec2 cuv=gltfUv>.5?vec2(vUv.x,1.-vUv.y):vUv;',
-  // Couleur : la texture des couleurs si elle est active, sinon la texture propre du modèle, sinon un gris.
-  'vec3 col=colorOn>.5?texture2D(colorMap,cuv).rgb:(ownOn>.5?texture2D(ownMap,vUv).rgb:vec3(.55,.54,.52));',
-  // Normale (retournée vue de l'intérieur) et direction de la caméra ; cosinus de l'angle avec le Soleil, de l'angle de vue et de l'éclairement.
-  'vec3 N=normalize(vN),V=normalize(vV);if(!gl_FrontFacing)N=-N;float d=dot(N,sunV);float mu=max(dot(N,V),0.),m0=max(d,0.);',
-  // Part de jour, progressive autour du terminateur, et couleur éclairée selon la loi de Lommel-Seeliger, plafonnée à 1,4.
-  'float day=smoothstep(-.02,.04,d);vec3 lit=col*min(1.4,.04+2.*m0/(m0+mu+.001));',
-  // Couleur de nuit : très sombre, modulée par la lumière cendrée.
-  'vec3 night=col*vec3(.012,.014,.017)*(.2+.8*earthshine);', // même face nuit que les tuiles (tileShaders.jsx)
-  // Couleur finale : sans ombre la couleur brute, avec ombre le mélange nuit/jour ; opaque. Fin de la fonction principale.
-  'gl_FragColor=vec4(mix(col,mix(night,lit,day),shade),1.);}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+/**
+ * Pixel de la surface de la Lune, en TSL (migration WebGPU) : mêmes calculs que l'ancien GLSL. Couleur : carte des
+ * tuiles (colorMap), sinon texture propre du modèle, sinon gris lunaire ; éclairage Lommel-Seeliger côté jour, face
+ * nuit à peine éclairée par la lumière cendrée (même face nuit que les tuiles). La profondeur logarithmique est gérée
+ * par le moteur.
+ * @param {object} n nœuds : colorOn, ownOn, sunV, shade, earthshine, gltfUv
+ * @param {{ value }} colorMap uniform partagé de la carte des tuiles
+ * @param {{ value }} ownMap uniform de la texture propre du modèle
+ */
+// moonFragment : le pixel (début).
+const moonFragment = (n, colorMap, ownMap) => Fn(() => {
+  // Coordonnées de texture (glTF : v = 0 au Nord, retournées).
+  const vUv = uv();
+  // Coordonnées de la carte.
+  const cuv = select(n.gltfUv.greaterThan(0.5), vec2(vUv.x, float(1).sub(vUv.y)), vUv);
+  // Couleur : carte des tuiles, texture propre, ou gris lunaire.
+  const col = select(n.colorOn.greaterThan(0.5), sharedTexture(colorMap, cuv).rgb, select(n.ownOn.greaterThan(0.5), sharedTexture(ownMap, vUv).rgb, vec3(0.55, 0.54, 0.52))).toVar();
+  // Normale retournée sur la face arrière, direction de vue.
+  const N = normalize(modelNormalMatrix.mul(normalLocal)).mul(faceDirection), V = positionViewDirection;
+  // Cosinus au Soleil, à la caméra et éclairement direct.
+  const d = dot(N, n.sunV).toVar(), mu = max(dot(N, V), 0), m0 = max(d, 0);
+  // Part de jour (terminateur net : pas d'atmosphère).
+  const day = smoothstep(-0.02, 0.04, d);
+  // Côté jour : Lommel-Seeliger.
+  const lit = col.mul(min(1.4, m0.mul(2).div(m0.add(mu).add(0.001)).add(0.04)));
+  // Côté nuit : lumière cendrée.
+  const night = col.mul(vec3(0.012, 0.014, 0.017)).mul(n.earthshine.mul(0.8).add(0.2));
+  // Sans ombre : la couleur pleine.
+  return vec4(mix(col, mix(night, lit, day), n.shade), 1);
+// Fin du pixel.
+})();
 
 /**
  * Remplace les matériaux du modèle par l'éclairage de la Lune du moteur. `uniforms` = ceux des tuiles de la Lune
@@ -69,23 +70,22 @@ const frag = [
 // Déclare et exporte createMoonSurfaceMaterial : les variables uniformes partagées et les options (coordonnées glTF, texture propre, face dessinée).
 export function createMoonSurfaceMaterial(uniforms, { gltfUv = false, ownMap = null, side = THREE.FrontSide } = {}) {
   // Renvoie un matériau à shader (début).
-  return new THREE.ShaderMaterial({
-    // Ses variables uniformes (début).
-    uniforms: {
-      // Celles partagées avec les tuiles : couleurs, interrupteur, Soleil et ombre.
-      colorMap: uniforms.colorMap, colorOn: uniforms.colorOn, sunV: uniforms.sunV, shade: uniforms.shade,
-      // La lumière cendrée partagée, puis la texture propre, son interrupteur et le type de coordonnées.
-      earthshine: uniforms.earthshine, ownMap: { value: ownMap }, ownOn: { value: ownMap ? 1 : 0 }, gltfUv: { value: gltfUv ? 1 : 0 },
-    // Fin des variables uniformes.
-    },
-    // Le shader de sommets.
-    vertexShader: vert,
-    // Le shader de fragments.
-    fragmentShader: frag,
-    // La face dessinée.
-    side,
-  // Fin du matériau.
-  });
+  // Variables : partagées avec les tuiles (carte, Soleil, ombre, lumière cendrée) ; propres au modèle (texture, glTF).
+  const u = {
+    // Partagées.
+    colorMap: uniforms.colorMap, colorOn: uniforms.colorOn, sunV: uniforms.sunV, shade: uniforms.shade, earthshine: uniforms.earthshine,
+    // Propres au modèle.
+    ownMap: { value: ownMap }, ownOn: { value: ownMap ? 1 : 0 }, gltfUv: { value: gltfUv ? 1 : 0 },
+  // Fin des variables.
+  };
+  // Matériau à nœuds, de la face demandée.
+  const material = new MeshBasicNodeMaterial({ side });
+  // Le pixel (variables relues avant chaque rendu).
+  material.fragmentNode = moonFragment(sharedUniforms(u), u.colorMap, u.ownMap);
+  // Variables accessibles (ancien `material.uniforms`).
+  material.userData.uniforms = u;
+  // Le matériau.
+  return material;
 // Fin de createMoonSurfaceMaterial.
 }
 

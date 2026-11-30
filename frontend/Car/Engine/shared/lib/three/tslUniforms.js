@@ -10,6 +10,15 @@
 
 // Importe les fabriques de nœuds uniform et texture de TSL.
 import { texture, uniform } from 'three/tsl';
+// Importe la texture vide de three.js (remplaçante tant qu'une texture partagée n'est pas encore posée).
+import { DataTexture } from 'three';
+
+/** Texture d'un pixel noir, posée tant qu'un uniform de texture partagé est vide (carte pas encore chargée). */
+// Déclare la texture vide (créée au premier besoin).
+let EMPTY = null;
+/** La texture vide. */
+// emptyTexture : la crée une fois.
+const emptyTexture = () => { if (!EMPTY) { EMPTY = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); EMPTY.needsUpdate = true; } return EMPTY; };
 
 /**
  * Nœud uniform TSL qui suit un objet `{ value }` partagé : nombre, booléen (lu en 0 ou 1) ou objet three.js
@@ -37,10 +46,10 @@ export function sharedUniform(shared) {
  */
 // Déclare et exporte sharedTexture (début).
 export function sharedTexture(shared, uvNode) {
-  // Nœud de texture sur la texture actuelle.
-  const node = texture(shared.value, uvNode);
-  // Avant chaque rendu : la texture partagée du moment.
-  node.onRenderUpdate(() => { if (shared.value && node.value !== shared.value) node.value = shared.value; });
+  // Nœud de texture sur la texture actuelle (texture vide tant qu'aucune n'est posée).
+  const node = texture(shared.value || emptyTexture(), uvNode);
+  // Avant chaque rendu : la texture partagée du moment (ou la texture vide).
+  node.onRenderUpdate(() => { const v = shared.value || emptyTexture(); if (node.value !== v) node.value = v; });
   // Le nœud.
   return node;
 // Fin de sharedTexture.
