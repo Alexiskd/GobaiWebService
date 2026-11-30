@@ -9,6 +9,10 @@ import assert from 'node:assert/strict';
 import { forceWebGLWanted, glContextOf, isWebGPU, maxAnisotropy, resolveGpuMs } from './renderer.js';
 // Importe la sonde de performances.
 import { PerfProbe } from '../../../AstreSolideEngine/PerfEngine/perfProbe.jsx';
+// Importe les variables TSL lues dans le matériau de chaque objet (graphe partagé).
+import { materialTexture, materialUniform } from './tslUniforms.js';
+// Importe three.js.
+import * as THREE from 'three';
 
 // Repli WebGL 2 seulement sur demande dans l'adresse.
 test('repli WebGL 2 : ?rendu=webgl, sinon WebGPU', () => {
@@ -78,5 +82,23 @@ test('sonde : temps GPU reçu de three.js publié dans les mesures', () => {
   const perf = probe.frameEnd({ render: { calls: 10, triangles: 100 }, memory: { textures: 2, geometries: 3 } });
   // Temps GPU présent.
   assert.equal(perf.gpuMs, 4);
+// Fin du test.
+});
+
+// Graphe partagé : la valeur et la texture sont celles du matériau de l'objet dessiné.
+test('variables par matériau : valeur et texture lues dans material.uniforms avant chaque objet', () => {
+  // Nœud d'une valeur, 256 par défaut.
+  const size = materialUniform('mapSize', 256);
+  // Deux matériaux (faux), le second sans la case.
+  const a = { uniforms: { mapSize: { value: 512 } } }, b = { uniforms: {} };
+  // Mise à jour avant l'objet du premier, puis du second.
+  size.update({ material: a }); assert.equal(size.value, 512);
+  size.update({ material: b }); assert.equal(size.value, 256);
+  // Texture : celle du matériau, sinon une texture vide (jamais null).
+  const tex = new THREE.Texture(), node = materialTexture('map', null);
+  // Premier matériau.
+  node.update({ material: { uniforms: { map: { value: tex } } } }); assert.equal(node.value, tex);
+  // Matériau sans texture.
+  node.update({ material: b }); assert.ok(node.value && node.value !== tex);
 // Fin du test.
 });
