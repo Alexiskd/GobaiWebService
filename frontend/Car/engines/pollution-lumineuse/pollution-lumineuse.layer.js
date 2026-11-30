@@ -13,8 +13,10 @@
 
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
-// Importe les shaders de la couche.
-import { pollutionFragmentShader, pollutionVertexShader, shadowFragmentShader } from './pollution-lumineuse.shader.js';
+// Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL de la couche.
+import { pollutionColor, pollutionNodes, shadowColor } from './pollution-lumineuse.shader.js';
 
 // Calque three.js de la couche (distinct du calque 0 de la scène et de celui de l'atmosphère, 5).
 export const POLLUTION_LAYER = 6;
@@ -45,16 +47,18 @@ export class LightPollutionLayer {
     // Fin des variables.
     };
     // Matériau (début) :
-    const material = new THREE.ShaderMaterial({
-      // les shaders et les variables ;
-      vertexShader: pollutionVertexShader, fragmentShader: pollutionFragmentShader, uniforms: this.uniforms,
-      // lumière ajoutée sans toucher à l'opacité de la couche (sinon la face de nuit masquerait le globe), sans écrire
-      // la profondeur ; seule la face tournée vers la caméra (pas la face cachée).
+    // Nœuds TSL des uniforms (relus avant chaque rendu dans les objets partagés).
+    const nodes = pollutionNodes(this.uniforms);
+    // Matériau des lumières : lumière ajoutée (source + destination), sans écriture de profondeur.
+    const material = new MeshBasicNodeMaterial({
       transparent: true, depthWrite: false, side: THREE.FrontSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-    // Fin du matériau.
     });
+    // Couleur des lumières (pixel jeté de jour ou lumières coupées).
+    material.colorNode = pollutionColor(nodes, this.uniforms.lgMap);
+    // Uniforms de la couche, accessibles depuis le matériau (comme l'ancien `material.uniforms`).
+    material.userData.uniforms = this.uniforms;
     // La coque.
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(POLLUTION_SHELL_RADIUS, 128, 64), material);
     // Son nom.
@@ -69,15 +73,18 @@ export class LightPollutionLayer {
     root.add(this.mesh);
     // Ombre de la face de nuit (début) : le globe CesiumJS de la Terre n'a plus son propre éclairage (terminateur trop
     // net) ; cette coque l'assombrit avec un terminateur en dégradé large (pollution-lumineuse.math.js, dayLight).
-    const shadowMaterial = new THREE.ShaderMaterial({
-      // les shaders et les variables (les mêmes objets que la couche des lumières) ;
-      vertexShader: pollutionVertexShader, fragmentShader: shadowFragmentShader, uniforms: this.uniforms,
-      // alpha prémultiplié : fond × (1 − alpha) + lueur ; sans écrire la profondeur ; face tournée vers la caméra.
+    // Matériau de l'ombre de la face de nuit : couleur prémultipliée, mélangée par-dessus le globe.
+    const shadowMaterial = new MeshBasicNodeMaterial({
       transparent: true, depthWrite: false, side: THREE.FrontSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-    // Fin du matériau de l'ombre.
     });
+    // Couleur et opacité de l'ombre.
+    const shadow = shadowColor(nodes);
+    // Posées sur le matériau.
+    shadowMaterial.colorNode = shadow.color; shadowMaterial.opacityNode = shadow.alpha;
+    // Uniforms de la couche, accessibles depuis le matériau.
+    shadowMaterial.userData.uniforms = this.uniforms;
     // La coque de l'ombre : même géométrie, même calque, dessinée avant les lumières.
     this.shadowMesh = new THREE.Mesh(this.mesh.geometry, shadowMaterial);
     // Son nom.

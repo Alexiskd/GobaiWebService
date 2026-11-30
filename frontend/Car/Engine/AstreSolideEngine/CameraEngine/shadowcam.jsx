@@ -1,5 +1,9 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL utilisés.
+import { Discard, Fn, If, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 // Importe tileRadius, le rayon d'une tuile d'un niveau donné, depuis tiles/tileGeometry.
 import { tileRadius } from '../MapEngine/tiles/tileGeometry.jsx';
 // Importe lonLatToXYZ, la conversion d'une longitude et d'une latitude en point de la sphère, depuis tiles/mercator.
@@ -8,26 +12,21 @@ import { lonLatToXYZ } from '../MapEngine/mercator.jsx';
 import { buildMosaicGrid } from './shadowcamMath.jsx';
 
 // Code GLSL du shader de sommets (début).
-const vert = [
-  // Inclusions de three.js, et coordonnées de texture transmises au shader de fragments.
-  '#include <common>', '#include <logdepthbuf_pars_vertex>', 'varying vec2 vUv;',
-  // Fonction principale : transmet les coordonnées de texture et calcule la position à l'écran, avec la profondeur logarithmique.
-  'void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);', '#include <logdepthbuf_vertex>', '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
-// Vision ShadowCam : le fond des cratères n'est éclairé que par la lumière renvoyée par les reliefs voisins ; on
-// l'affiche tel que la caméra le voit (gris, légèrement froid), sans l'éclairage du Soleil du moteur. Les zones en
-// plein Soleil (transparentes) laissent voir l'imagerie habituelle.
-// Code GLSL du shader de fragments (début).
-const frag = [
-  // Inclusion de three.js, puis la texture, l'opacité et les coordonnées de texture reçues.
-  '#include <logdepthbuf_pars_fragment>', 'uniform sampler2D map;uniform float opacity;varying vec2 vUv;',
-  // Début de la fonction principale et inclusion de la profondeur logarithmique.
-  'void main(){', '#include <logdepthbuf_fragment>',
-  // Lit la texture ; un pixel transparent n'est pas dessiné ; sinon le gris du canal rouge, légèrement bleuté, multiplié par l'opacité. Fin de la fonction principale.
-  'vec4 t=texture2D(map,vUv);if(t.a<.5)discard;gl_FragColor=vec4(t.r*vec3(.93,.97,1.05)*opacity,1.);}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+/**
+ * Pixel d'une mosaïque ShadowCam, en TSL (migration WebGPU) : mêmes calculs que l'ancien GLSL (zones sans donnée
+ * jetées, teinte légèrement bleutée). La profondeur logarithmique est gérée par le moteur.
+ * @param {import('three').Texture} map la mosaïque ; @param opacity nœud d'intensité
+ */
+// shadowcamFragment : le pixel (début).
+const shadowcamFragment = (map, opacity) => Fn(() => {
+  // Couleur de la mosaïque.
+  const t = texture(map, uv()).toVar();
+  // Sans donnée : rien.
+  If(t.a.lessThan(0.5), () => { Discard(); });
+  // Niveau de gris bleuté.
+  return vec4(vec3(0.93, 0.97, 1.05).mul(t.r).mul(opacity), 1);
+// Fin du pixel.
+})();
 
 /**
  * Pôles Nord et Sud vus par Danuri : mosaïques ShadowCam (NASA) des cratères en ombre permanente, posées sur la
@@ -148,7 +147,7 @@ export class ShadowCamLayer {
       // Ses indices de triangles.
       geo.setIndex(new THREE.BufferAttribute(g.indices, 1));
       // Matériau à shader : la texture et l'opacité, les deux shaders, les deux faces dessinées.
-      const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, opacity: { value: 1 } }, vertexShader: vert, fragmentShader: frag, side: THREE.DoubleSide });
+      const mat = new MeshBasicNodeMaterial({ side: THREE.DoubleSide }); mat.fragmentNode = shadowcamFragment(tex, uniform(1)); mat.userData.uniforms = { map: { value: tex } };
       // Le maillage.
       const mesh = new THREE.Mesh(geo, mat);
       // Sa matrice n'est pas recalculée automatiquement.
@@ -183,7 +182,7 @@ export class ShadowCamLayer {
   }
 
   // disposeMesh : retire un maillage du groupe et libère sa géométrie, sa texture et son matériau.
-  disposeMesh(m) { this.group.remove(m); m.geometry.dispose(); m.material.uniforms.map.value?.dispose(); m.material.dispose(); }
+  disposeMesh(m) { this.group.remove(m); m.geometry.dispose(); m.material.userData.uniforms?.map.value?.dispose(); m.material.dispose(); }
   // clear : libère le maillage de chaque mosaïque et vide la liste.
   clear() { this.items.forEach((it) => it.mesh && this.disposeMesh(it.mesh)); this.items = []; }
   // dispose : vide la couche et retire le groupe du repère.

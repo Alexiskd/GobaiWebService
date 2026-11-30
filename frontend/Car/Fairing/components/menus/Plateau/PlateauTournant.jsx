@@ -1,9 +1,15 @@
 // Importe de React les crochets useEffect, useRef et useState.
 import { useEffect, useRef, useState } from 'react';
 // Importe le réglage du rendu comme three.js 0.128 (sortie sRGB, textures sRGB, intensités des lumières).
-import { LEGACY_LIGHT_SCALE, legacyRenderer, srgbTexture } from '../../../../Engine/shared/lib/three/legacyLook.js';
+import { LEGACY_LIGHT_SCALE, srgbTexture } from '../../../../Engine/shared/lib/three/legacyLook.js';
+// Importe la création du moteur de rendu (WebGPURenderer, repli WebGL 2).
+import { createRenderer, maxAnisotropy } from '../../../../Engine/shared/lib/three/renderer.js';
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL du halo.
+import { Fn, abs, dot, float, modelNormalMatrix, normalLocal, normalize, positionViewDirection, pow, vec3, vec4 } from 'three/tsl';
 
 /**
  * Plateau noir qui tourne, avec un globe habillé du fond de carte actif de l'astre.
@@ -43,7 +49,7 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(false);
 
     // Crée le moteur de rendu WebGL, avec lissage et fond transparent.
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = createRenderer({ antialias: true, alpha: true }, { srgb: true });
     // Densité de pixels : celle de l'écran, plafonnée à 2.
     // Téléphone (pointeur imprécis, sans souris) : densité 1,5 et 30 images par seconde ; ordinateur : 2 et ≈ 60.
     // Sans plafond, ce second rendu 3D tournait au rythme de l'écran (120 Hz) en plus de la scène principale.
@@ -51,8 +57,6 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
     // Durée d'une image du plateau.
     const PLATEAU_FRAME_MS = handheld ? 1000 / 30 : 1000 / 64;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, handheld ? 1.5 : 2));
-    // Couleurs de sortie en sRGB (comme sous three.js 0.128).
-    legacyRenderer(renderer, { srgb: true });
     // Ajoute le canvas au conteneur.
     mount.appendChild(renderer.domElement);
 
@@ -130,16 +134,17 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
     // L'ajoute au plateau.
     turntable.add(globeMesh);
     // Halo lumineux (face arrière, additive) : même esprit que les arêtes des blocs.
-    // Matériau du halo du globe, écrit en GLSL (début).
-    const rimMat = new THREE.ShaderMaterial({
-      // Transparent, sans écriture de profondeur, en mélange additif, dessiné sur la face arrière.
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
-      // Programme de sommets : transmet la normale et la direction de vue.
-      vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-      // Programme de fragments : lueur plus forte là où la surface est vue de biais.
-      fragmentShader: 'varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(vec3(0.85,0.9,1.0) * f, f); }',
-    // Fin du matériau.
-    });
+    // Matériau du halo du globe, en TSL (migration WebGPU) : transparent, sans écriture de profondeur, additif, face
+    // arrière ; lueur plus forte là où la surface est vue de biais (mêmes calculs que l'ancien GLSL).
+    const rimMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide });
+    // Pixel : f = (1 − |N·V|)³, couleur bleutée × f, opacité f.
+    rimMat.fragmentNode = Fn(() => {
+      // Lueur selon l'angle de vue.
+      const f = pow(float(1).sub(abs(dot(normalize(modelNormalMatrix.mul(normalLocal)), positionViewDirection))), 3).toVar();
+      // Le pixel.
+      return vec4(vec3(0.85, 0.9, 1).mul(f), f);
+    // Fin du pixel.
+    })();
     // La sphère du halo, 8 % plus grande que le globe.
     const rimMesh = new THREE.Mesh(new THREE.SphereGeometry(GR * 1.08, 64, 48), rimMat);
     // La place au même endroit que le globe.
@@ -254,7 +259,8 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
       // Fait tourner lentement le globe sur lui-même.
       globeMesh.rotation.y += dt * 0.05; // rotation propre lente
       // Dessine la scène.
-      renderer.render(scene, camera);
+      // Dessine (seulement quand le moteur WebGPU / WebGL 2 est prêt).
+      if (renderer.isReady) renderer.render(scene, camera);
       // Programme l'image suivante.
       raf = requestAnimationFrame(frame);
     // Fin de frame.
@@ -321,7 +327,7 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
         // Répétition horizontale : pas de couture au méridien de raccord.
         tex.wrapS = THREE.RepeatWrapping;
         // Filtrage anisotrope, jusqu'à 8 si la carte graphique le permet.
-        tex.anisotropy = Math.min(8, c.renderer?.capabilities.getMaxAnisotropy() ?? 1);
+        tex.anisotropy = Math.min(8, maxAnisotropy(c.renderer));
         // Garde la texture.
         c.globeTex = tex;
         // La pose sur le matériau.

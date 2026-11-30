@@ -2,8 +2,12 @@
 import * as THREE from 'three';
 // Importe la table des atmosphères, le rayon des nuages, les paramètres de diffusion et le fondu des nuages simulés, depuis atmosphereData.
 import { ATMOSPHERES, atmosphereZoomFade, cloudRadiusFactor, scatterParams, simCloudFade } from './atmosphereData.jsx';
-// Importe les cinq shaders des nuages et de la coquille, depuis atmosphereShaders.
-import { cloudVertexShader, earthCloudFragmentShader, shellFragmentShader, shellVertexShader, venusCloudFragmentShader } from './atmosphereShaders.jsx';
+// Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL des nuages et de la coquille, depuis atmosphereShaders.
+import { earthCloudNodes, shellNodes, venusCloudNodes } from './atmosphereShaders.jsx';
+// Importe le pont des uniforms partagés (objets { value }) vers TSL.
+import { sharedUniforms } from '../../shared/lib/three/tslUniforms.js';
 // Importe la somme des amplitudes du bruit et la qualité des shaders, depuis powerSaver.
 import { QUALITY, fbmNorm } from '../PerfEngine/powerSaver.jsx';
 // Importe la taille de la texture de vent, l'état de l'animation, le contrôle d'une grille et la construction de la texture, depuis weatherFlow.
@@ -57,6 +61,23 @@ function windTexture(grid) {
 
 
 /**
+ * Matériau à nœuds (migration WebGPU) : `fragment` (nœud vec4 : couleur et opacité) devient le pixel dessiné ; les
+ * uniforms `{ value }` restent dans `userData.uniforms`, où le code les modifie comme avant (fondu, vent, mode couche).
+ */
+// nodeMaterial : les uniforms, le nœud du pixel et les options du matériau (début).
+function nodeMaterial(uniforms, fragment, options) {
+  // Matériau sans éclairage de three.js.
+  const material = new MeshBasicNodeMaterial(options);
+  // Pixel calculé par les nœuds.
+  material.fragmentNode = fragment;
+  // Uniforms accessibles (ancien `material.uniforms`).
+  material.userData.uniforms = uniforms;
+  // Le matériau.
+  return material;
+// Fin de nodeMaterial.
+}
+
+/**
  * Atmosphère de l'astre `id` (rayon `radius` en unités de la scène), à ajouter au groupe de l'astre.
  * `uniforms` : uniforms partagés de ses cartes (TileManager.uniforms). Renvoie null si l'astre n'en a pas de modélisée.
  * `getSpin` : rotation propre de l'astre (radians), pour que les nuages tournent avec lui.
@@ -73,7 +94,7 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
   // Qualité des shaders, la même sur tous les appareils.
   const q = QUALITY;
   // Constantes des shaders de nuages : le nombre d'octaves et la somme de leurs amplitudes.
-  const cloudDefines = { CLOUD_OCTAVES: q.octaves, CLOUD_NORM: fbmNorm(q.octaves).toFixed(5) };
+  const cloudNoise = { octaves: q.octaves, norm: Number(fbmNorm(q.octaves).toFixed(5)) };
   // Groupe de l'atmosphère.
   const group = new THREE.Group();
 
@@ -87,20 +108,11 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
     const clouds = new THREE.Mesh(
       // Géométrie : une sphère au rayon des nuages.
       new THREE.SphereGeometry(radius * cloudFactor, 96, 72),
-      // Matériau à shader (début).
-      new THREE.ShaderMaterial({
-        // Ses constantes.
-        defines: cloudDefines,
-        // Ses variables uniformes : la direction du Soleil et l'ombre, partagées ; l'effacement au zoom (1 : opaques).
-        uniforms: { sunV: uniforms.sunV, shade: uniforms.shade, fade: { value: 1 } },
-        // Les shaders des nuages de Vénus, les deux faces dessinées.
-        vertexShader: cloudVertexShader, fragmentShader: venusCloudFragmentShader, side: THREE.DoubleSide,
-      // Fin du matériau.
-      }),
+      // Matériau à nœuds : la direction du Soleil et l'ombre, partagées ; l'effacement au zoom (1 : opaques) ; les
+      // nuages de Vénus, les deux faces dessinées.
+      ((u) => nodeMaterial(u, venusCloudNodes(sharedUniforms(u), cloudNoise), { side: THREE.DoubleSide }))({ sunV: uniforms.sunV, shade: uniforms.shade, fade: { value: 1 } }),
     // Fin de la sphère.
     );
-    // Autorise le shader à écrire la profondeur du fragment.
-    clouds.material.extensions = { fragDepth: true };
     // L'ajoute au groupe.
     group.add(clouds);
     // L'ajoute aux couches qui tournent.
@@ -116,32 +128,21 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
     simClouds = new THREE.Mesh(
       // Géométrie : une sphère à l'altitude des nuages.
       new THREE.SphereGeometry(radius * (1 + spec.simClouds.altitudeKm / spec.radiusKm), 96, 72),
-      // Matériau à shader (début).
-      new THREE.ShaderMaterial({
-        // Ses constantes.
-        defines: cloudDefines,
-        // Ses variables uniformes (début).
-        uniforms: {
-          // Le Soleil et l'ombre partagés, le fondu à 1 et l'opacité de la description.
-          sunV: uniforms.sunV, shade: uniforms.shade, fade: { value: 1 }, opacity: { value: spec.simClouds.opacity },
-          // Vue de la pollution lumineuse (toute la Terre de nuit), partagée avec les tuiles : nuages éteints.
-          lightView: uniforms.lightView || { value: 0 },
-          // La carte de couverture, vide, et son mode à 0.
-          coverMap: { value: null }, coverOn: { value: 0 },
-          // La carte du vent du modèle, l'état de l'animation et son interrupteur à 1.
-          windMap: { value: windTexture(null) }, flow: { value: new THREE.Vector3(0, 0, 0) }, flowOn: { value: 1 },
-        // Fin des variables uniformes.
-        },
-        // Les shaders des nuages de la Terre.
-        vertexShader: cloudVertexShader, fragmentShader: earthCloudFragmentShader,
+      // Matériau à nœuds (début) : ses variables (début).
+      ((u) => nodeMaterial(u, earthCloudNodes(sharedUniforms(u), u.windMap.value, cloudNoise), {
         // Transparent, sans écriture de la profondeur, face avant seulement.
         transparent: true, depthWrite: false, side: THREE.FrontSide,
-      // Fin du matériau.
+      }))({
+        // Le Soleil et l'ombre partagés, le fondu à 1 et l'opacité de la description.
+        sunV: uniforms.sunV, shade: uniforms.shade, fade: { value: 1 }, opacity: { value: spec.simClouds.opacity },
+        // Vue de la pollution lumineuse (toute la Terre de nuit), partagée avec les tuiles : nuages éteints.
+        lightView: uniforms.lightView || { value: 0 },
+        // La carte du vent du modèle, l'état de l'animation et son interrupteur à 1.
+        windMap: { value: windTexture(null) }, flow: { value: new THREE.Vector3(0, 0, 0) }, flowOn: { value: 1 },
+      // Fin des variables et du matériau.
       }),
     // Fin de la sphère.
     );
-    // Autorise le shader à écrire la profondeur du fragment.
-    simClouds.material.extensions = { fragDepth: true };
     // Ordre de dessin : 1.
     simClouds.renderOrder = 1; // après les cartes, avant la coquille de diffusion
     // L'ajoute au groupe.
@@ -153,36 +154,32 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
 
   // Rayon de la coquille : le sommet de l'atmosphère.
   const shellRadius = radius * p.top;
-  // Matériau de la coquille (début).
-  const material = new THREE.ShaderMaterial({
-    // Ses constantes : le nombre de pas de diffusion et de pas vers le Soleil.
-    defines: { SCATTER_STEPS: q.scatterSteps, LIGHT_STEPS: q.lightSteps },
-    // Ses variables uniformes (début).
-    uniforms: {
-      // La direction du Soleil, partagée, et le rayon de l'astre.
-      sunV: uniforms.sunV, planetR: { value: radius },
-      // Vue de la pollution lumineuse (toute la Terre de nuit), partagée avec les tuiles : pas de lumière du jour diffusée.
-      lightView: uniforms.lightView || { value: 0 },
-      // Les coefficients et la hauteur d'échelle de Rayleigh.
-      betaR: { value: new THREE.Vector3(...p.betaR) }, hR: { value: p.hR },
-      // Les coefficients de Mie et d'extinction.
-      betaM: { value: new THREE.Vector3(...p.betaM) }, betaE: { value: new THREE.Vector3(...p.betaE) },
-      // La hauteur d'échelle et l'asymétrie de Mie.
-      hM: { value: p.hM }, gM: { value: p.g },
-      // Le niveau de référence et le sommet de l'atmosphère.
-      rGround: { value: p.ground }, rTop: { value: p.top },
-      // L'intensité du Soleil et la part du voile devant le sol : entière en perspective aérienne.
-      sunI: { value: SUN_INTENSITY }, discGain: { value: spec.aerial ? AERIAL_DISC_GAIN : DISC_GAIN },
-      // Perspective aérienne : le fond est atténué par l'air traversé.
-      aerial: { value: spec.aerial ? 1 : 0 },
-      // Dessin sur la couche au-dessus du globe CesiumJS (voir group.userData.overlayMode) : non par défaut.
-      overlay: { value: 0 },
-      // Translucidité au zoom (Vénus, atmosphereZoomFade) : 1 = atmosphère entière.
-      fade: { value: 1 },
-    // Fin des variables uniformes.
-    },
-    // Les shaders de la coquille.
-    vertexShader: shellVertexShader, fragmentShader: shellFragmentShader,
+  // Variables de la coquille (début).
+  const shellUniforms = {
+    // La direction du Soleil, partagée, et le rayon de l'astre.
+    sunV: uniforms.sunV, planetR: { value: radius },
+    // Vue de la pollution lumineuse (toute la Terre de nuit), partagée avec les tuiles : pas de lumière du jour diffusée.
+    lightView: uniforms.lightView || { value: 0 },
+    // Les coefficients et la hauteur d'échelle de Rayleigh.
+    betaR: { value: new THREE.Vector3(...p.betaR) }, hR: { value: p.hR },
+    // Les coefficients de Mie et d'extinction.
+    betaM: { value: new THREE.Vector3(...p.betaM) }, betaE: { value: new THREE.Vector3(...p.betaE) },
+    // La hauteur d'échelle et l'asymétrie de Mie.
+    hM: { value: p.hM }, gM: { value: p.g },
+    // Le niveau de référence et le sommet de l'atmosphère.
+    rGround: { value: p.ground }, rTop: { value: p.top },
+    // L'intensité du Soleil et la part du voile devant le sol : entière en perspective aérienne.
+    sunI: { value: SUN_INTENSITY }, discGain: { value: spec.aerial ? AERIAL_DISC_GAIN : DISC_GAIN },
+    // Perspective aérienne : le fond est atténué par l'air traversé.
+    aerial: { value: spec.aerial ? 1 : 0 },
+    // Dessin sur la couche au-dessus du globe CesiumJS (voir group.userData.overlayMode) : non par défaut.
+    overlay: { value: 0 },
+    // Translucidité au zoom (Vénus, atmosphereZoomFade) : 1 = atmosphère entière.
+    fade: { value: 1 },
+  // Fin des variables.
+  };
+  // Matériau de la coquille : nœuds de la diffusion (nombre de pas selon la qualité) (début).
+  const material = nodeMaterial(shellUniforms, shellNodes(sharedUniforms(shellUniforms), q), {
     // Transparent, sans écriture de la profondeur, face avant. Mélange : perspective aérienne, lumière diffusée plus le
     // fond multiplié par la part qui traverse l'air (opacité du fragment) ; sinon additif.
     transparent: true, depthWrite: false, side: THREE.FrontSide,
@@ -190,8 +187,6 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
     ...(spec.aerial ? { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor } : { blending: THREE.AdditiveBlending }),
   // Fin du matériau.
   });
-  // Autorise le shader à écrire la profondeur du fragment.
-  material.extensions = { fragDepth: true };
   // La coquille : une sphère au rayon du sommet.
   const shell = new THREE.Mesh(new THREE.SphereGeometry(shellRadius, 96, 72), material);
   // Ordre de dessin : 2.
@@ -213,11 +208,11 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
     // La coquille n'est visible qu'en dessous de la distance maximale, et tant qu'elle n'est pas totalement effacée.
     shell.visible = dist < radius * MAX_VIEW_RADII && zoomFade > 0.001;
     // Son effacement transmis au shader.
-    material.uniforms.fade.value = zoomFade;
+    material.userData.uniforms.fade.value = zoomFade;
     // Couche de nuages opaque (Vénus) : translucide au zoom, laisse voir le fond de carte ; transparente dès qu'elle n'est plus entière.
     if (cloudLayers[0] && cloudFactor) {
       const clouds = cloudLayers[0];
-      clouds.material.uniforms.fade.value = zoomFade;
+      clouds.material.userData.uniforms.fade.value = zoomFade;
       clouds.visible = zoomFade > 0.001;
       const see = zoomFade < 0.999;
       if (clouds.material.transparent !== see) { clouds.material.transparent = see; clouds.material.depthWrite = !see; clouds.material.needsUpdate = true; }
@@ -235,11 +230,11 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
       // État de l'animation du vent.
       const f = flowState(seconds);
       // Le transmet au shader.
-      simClouds.material.uniforms.flow.value.set(f.s0, f.s1, f.weight1);
+      simClouds.material.userData.uniforms.flow.value.set(f.s0, f.s1, f.weight1);
       // Fondu selon l'altitude de la caméra en kilomètres.
       const fade = simCloudFade(id, (dist / radius - 1) * spec.radiusKm);
       // Le transmet au shader.
-      simClouds.material.uniforms.fade.value = fade;
+      simClouds.material.userData.uniforms.fade.value = fade;
       // Les nuages ne sont dessinés que si le fondu n'est pas nul.
       simClouds.visible = fade > 0;
     // Fin de ce cas.
@@ -268,7 +263,7 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
   // overlayMode : allumé ou éteint (début).
   group.userData.overlayMode = (on) => {
     // Le shader sort l'opacité de la couche.
-    material.uniforms.overlay.value = on ? 1 : 0;
+    material.userData.uniforms.overlay.value = on ? 1 : 0;
     // Couche : mélange prémultiplié (couleur + destination × (1 − alpha), même règle pour l'alpha).
     if (on) Object.assign(material, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
     // Scène three.js : mélange d'origine (perspective aérienne ou additif).

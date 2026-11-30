@@ -4,7 +4,9 @@
  */
 import * as THREE from 'three';
 // Importe le réglage du rendu comme three.js 0.128 (sortie linéaire, intensités des lumières).
-import { LEGACY_LIGHT_SCALE, legacyRenderer } from '../../shared/lib/three/legacyLook.js';
+import { LEGACY_LIGHT_SCALE } from '../../shared/lib/three/legacyLook.js';
+// Importe la création du moteur de rendu (WebGPURenderer, repli WebGL 2).
+import { createRenderer } from '../../shared/lib/three/renderer.js';
 import { MAX_TILED_BODIES } from '../BodyEngine/bodyLoading.jsx';
 import { AU_UNITS, centuriesTT, earthPosition, orbitPositions, lonLatToVec } from '../OrbitEngine/ephemeris.jsx';
 import { RELIEF_KEY, TileManager } from '../MapEngine/tiles/tileManager.jsx';
@@ -84,7 +86,7 @@ export const setupMethods = {
     // Planète du système affiché (la caméra est dans sa sphère de Hill) : aucune.
     this.systemHost = null;
     // Moteur de rendu WebGL, avec profondeur logarithmique.
-    const r = legacyRenderer(new THREE.WebGLRenderer({ antialias: this.power.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: false, alpha: this.embed }));
+    const r = createRenderer({ antialias: this.power.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance', stencil: false, alpha: this.embed });
     // Plafond : la densité de l'écran (≤ 2 sur ordinateur et téléphone) ; la résolution adaptative
     // (adaptResolution) descend si besoin jusqu'au plancher du profil (0,75 sur ordinateur, 1,25 sur téléphone).
     this.dprMax = Math.min(devicePixelRatio || 1, this.power.dprMax);
@@ -273,7 +275,7 @@ export const setupMethods = {
         // Ajoute les anneaux au groupe.
         group.add(ring);
         // Note leur réglage d'ombre, s'ils en ont un.
-        if (ring.material.uniforms?.shade) (this.ringShades = this.ringShades || []).push(ring.material.uniforms.shade);
+        { const rs = ring.material.userData?.uniforms?.shade ?? ring.material.uniforms?.shade; if (rs) (this.ringShades = this.ringShades || []).push(rs); }
       // Fin de ce cas.
       }
 

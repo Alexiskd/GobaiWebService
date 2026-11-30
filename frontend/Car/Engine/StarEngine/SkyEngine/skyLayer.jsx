@@ -1,5 +1,11 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe les matériaux à nœuds de WebGPURenderer (fonctionnent aussi en WebGL 2).
+import { MeshBasicNodeMaterial, PointsNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL utilisés.
+import { Discard, Fn, If, Loop, asin, atan, clamp, dot, exp, float, instancedBufferAttribute, length, max, mix, normalize, positionLocal, pow, screenCoordinate, smoothstep, step, uniform, uv, vec3, vec4 } from 'three/tsl';
+// Importe le hachage et le bruit de valeur (les mêmes que les nuages).
+import { cHash, cNoise } from '../../AstreSolideEngine/AtmosphereEngine/atmosphereClouds.jsx';
 // Importe la somme des amplitudes du bruit et la qualité des shaders, depuis powerSaver.
 import { QUALITY, fbmNorm } from '../../AstreSolideEngine/PerfEngine/powerSaver.jsx';
 // Importe la liste des galaxies, le décodage du catalogue, la base d'une galaxie et le repère galactique, depuis skyMath.
@@ -16,161 +22,113 @@ const D = Math.PI / 180;
 // Constante de temps du lissage de l'intensité : 250 ms.
 const FADE_MS = 250; // lissage de l'intensité (éblouissement, jour/nuit)
 
-// Bruit de valeur 3D et FBM : la Voie lactée est calculée dans le repère galactique, sans texture.
-// Code GLSL du bruit, écrit sur les lignes suivantes jusqu'à l'accent grave fermant.
-// hash3 : nombre pseudo-aléatoire entre 0 et 1 à partir d'un point (partie fractionnaire, multiplication par 17, puis partie fractionnaire d'un produit des coordonnées).
-// noise3 : bruit lissé ; partie entière et partie fractionnaire du point, courbe de lissage, puis interpolation entre les huit coins du cube.
-// Constantes par défaut : 5 octaves et un gain de 1, si le matériau ne les a pas définies.
-// fbm : somme des octaves ; à chaque octave le bruit est ajouté avec une amplitude divisée par deux, et le point est multiplié par 2,03 et décalé ; le résultat est multiplié par le gain.
-const NOISE_GLSL = /* glsl */`
-  float hash3(vec3 p) {
-    p = fract(p * 0.3183099 + 0.1);
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+/**
+ * FBM du ciel en TSL (migration WebGPU) : même bruit de valeur que les nuages (cNoise), décalages propres au ciel, et
+ * gain qui garde la luminosité de la version à 5 octaves. Une version par nombre d'octaves.
+ */
+// Fonctions déjà créées, par nombre d'octaves.
+const SKY_FBM = new Map();
+// skyFbmOf : le FBM du ciel pour `octaves` octaves et le gain `gain` (début).
+const skyFbmOf = (octaves, gain) => {
+  // Pas encore créé (début).
+  if (!SKY_FBM.has(octaves)) SKY_FBM.set(octaves, Fn(([p0]) => {
+    // Somme, amplitude et point courant.
+    const v = float(0).toVar(), a = float(0.5).toVar(), p = vec3(p0).toVar();
+    // Chaque octave (début).
+    Loop(octaves, () => {
+      // Ajoute le bruit à son amplitude.
+      v.addAssign(a.mul(cNoise(p)));
+      // Fréquence doublée, décalée.
+      p.assign(p.mul(2.03).add(vec3(17.1, 9.2, 3.7)));
+      // Amplitude divisée par deux.
+      a.mulAssign(0.5);
+    // Fin de l'octave.
+    });
+    // Somme × gain.
+    return v.mul(gain);
+  // Fin de la fonction.
+  }).setLayout({ name: `skyFbm${octaves}`, type: 'float', inputs: [{ name: 'p', type: 'vec3' }] }));
+  // La fonction.
+  return SKY_FBM.get(octaves);
+// Fin de skyFbmOf.
+};
+
+/**
+ * Pixel de la Voie lactée et des galaxies proches, en TSL (migration WebGPU) : mêmes calculs que l'ancien GLSL. Le
+ * ciel est une sphère de rayon 1 rendue dans sa propre scène, sans test de profondeur : l'ancien `gl_Position = p.xyww`
+ * (plan lointain) n'est plus nécessaire.
+ * @param {object} n nœuds : toGal (mat3), intensity
+ * @param {Array<object>} gal galaxies proches : nœuds c, a, b, color, lum
+ * @param fbm fonction FBM du ciel
+ */
+// milkyWayFragment : le pixel (début).
+const milkyWayFragment = (n, gal, fbm) => Fn(() => {
+  // Direction vue.
+  const dir = normalize(positionLocal).toVar();
+  // Couleur cumulée.
+  const col = vec3(0).toVar();
+  // Galaxies proches : Andromède et les Nuages de Magellan (début).
+  for (const g of gal) {
+    // Près de son centre (début).
+    If(dot(dir, g.c).greaterThan(0.95), () => {
+      // Coordonnées réduites sur ses deux axes.
+      const x = dot(dir, g.a), y = dot(dir, g.b), r2 = x.mul(x).add(y.mul(y)).toVar();
+      // Halo et cœur, aspect grumeleux.
+      const lum = exp(r2.mul(-2.5)).mul(g.lum.x).add(exp(r2.mul(-30)).mul(g.lum.y)).mul(mix(float(1), fbm(dir.mul(60)).mul(1.1).add(0.45), g.lum.z));
+      // Ajoutée.
+      col.addAssign(g.color.mul(lum));
+    // Fin du centre.
+    });
+  // Fin des galaxies.
   }
-  float noise3(vec3 x) {
-    vec3 i = floor(x);
-    vec3 f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x),
-          mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
-      mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x),
-          mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
-  }
-  // Octaves du bruit, et gain qui garde la luminosité de la version à 5 octaves : réglables par les « defines » du matériau.
-  #ifndef SKY_OCTAVES
-  #define SKY_OCTAVES 5
-  #define SKY_GAIN 1.0
-  #endif
-  float fbm(vec3 p) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < SKY_OCTAVES; i++) {
-      v += a * noise3(p);
-      p = p * 2.03 + vec3(17.1, 9.2, 3.7);
-      a *= 0.5;
-    }
-    return v * SKY_GAIN;
-  }
-`;
-
-// Code GLSL du shader de sommets de la Voie lactée, écrit sur les lignes suivantes jusqu'à l'accent grave fermant.
-// Il transmet la position du sommet comme direction (vDir), calcule la position à l'écran, puis remplace sa profondeur par sa composante w : le ciel est toujours au plan lointain.
-const MILKY_WAY_VERT = /* glsl */`
-  varying vec3 vDir;
-  void main() {
-    vDir = position;
-    vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    gl_Position = p.xyww; // toujours au plan lointain
-  }
-`;
-
-// Code GLSL du shader de fragments de la Voie lactée, écrit sur les lignes suivantes jusqu'à l'accent grave fermant ; le code du bruit y est inséré après les déclarations.
-// Déclarations : la matrice vers le repère galactique, l'intensité, puis pour les trois galaxies proches leur centre, leurs deux axes, leur couleur et leurs éclats, et la direction reçue du shader de sommets.
-// Fonction principale : direction unitaire et couleur noire au départ.
-// Boucle des trois galaxies : si la direction est proche du centre de la galaxie, ses coordonnées le long des deux axes donnent une distance ; l'éclat est la somme d'un halo large et d'un cœur étroit, modulée par du bruit pour les galaxies grumeleuses, puis ajoutée dans la couleur de la galaxie.
-// Voie lactée : direction en coordonnées galactiques, latitude b, cosinus de la longitude, longitude l, et proximité du centre galactique (de 0 à 1) ; largeur du disque de 0,07 à 0,17 radian ; disque, bulbe et halo en fonctions gaussiennes, dont la somme est la base.
-// Si la base n'est pas négligeable : point étiré le long du plan, deux bruits (nuages et détail) qui modulent la luminosité du disque et du bulbe ; puis la poussière : bandes sombres le long du plan et Grand Rift vers le centre, qui absorbent jusqu'à 85 % de la lumière ; teinte du bleuté au jaune chaud vers le centre, rougie par la poussière ; ajout à la couleur avec un facteur de 0,22.
-// Fin : la couleur est multipliée par l'intensité, un léger tramage est ajouté là où elle n'est pas noire, et le fragment est écrit, opaque.
-const MILKY_WAY_FRAG = /* glsl */`
-  uniform mat3 uToGal;        // scène → repère galactique (x : centre, z : pôle nord)
-  uniform float uIntensity;
-  uniform vec3 uGalC[3];      // galaxies proches : centre, axe majeur / demi-axe, axe mineur / demi-axe
-  uniform vec3 uGalA[3];
-  uniform vec3 uGalB[3];
-  uniform vec3 uGalColor[3];
-  uniform vec3 uGalLum[3];    // halo, cœur, aspect grumeleux
-  varying vec3 vDir;
-  ${NOISE_GLSL}
-
-  void main() {
-    vec3 dir = normalize(vDir);
-    vec3 col = vec3(0.0);
-
-    // Galaxies du ciel austral et Andromède : ellipses gaussiennes à leur position réelle.
-    for (int i = 0; i < 3; i++) {
-      if (dot(dir, uGalC[i]) > 0.95) {
-        float x = dot(dir, uGalA[i]);
-        float y = dot(dir, uGalB[i]);
-        float r2 = x * x + y * y;
-        float g = exp(-r2 * 2.5) * uGalLum[i].x + exp(-r2 * 30.0) * uGalLum[i].y;
-        g *= mix(1.0, 0.45 + 1.1 * fbm(dir * 60.0), uGalLum[i].z);
-        col += uGalColor[i] * g;
-      }
-    }
-
-    // Voie lactée : disque mince, plus large et plus clair vers le centre galactique (Sagittaire), bulbe, halo.
-    vec3 g = uToGal * dir;
-    float b = asin(clamp(g.z, -1.0, 1.0));
-    float horiz = max(length(g.xy), 1e-4);
-    float cl = g.x / horiz;                 // cos(longitude galactique)
-    float l = atan(g.y, g.x);
-    float center = 0.5 + 0.5 * cl;
-    float width = mix(0.07, 0.17, center * center * center);
-    float disk = exp(-(b * b) / (width * width)) * (0.3 + 0.7 * center * center);
-    float bulge = exp(-((l * l) / 0.09 + (b * b) / 0.035));
-    float halo = exp(-(b * b) / 0.12) * 0.1 * (0.4 + 0.6 * center);
-    float base = disk + 0.9 * bulge + halo;
-
-    if (base > 0.003) {
-      vec3 gn = vec3(g.x, g.y, g.z * 2.6);  // structures étirées le long du plan galactique
-      float clouds = fbm(gn * 3.2);
-      float detail = fbm(gn * 13.0 + 5.3);
-      float lum = disk * (0.2 + 1.9 * clouds * clouds) * (0.6 + 0.8 * detail) + 0.9 * bulge * (0.7 + 0.6 * clouds) + halo;
-
-      // Nuages de poussière : bandes sombres le long du plan, Grand Rift vers le centre.
-      float dust = fbm(gn * 7.0 + 11.3);
-      float lanes = smoothstep(0.45, 0.72, dust) * exp(-(b * b) / (width * width * 0.3)) * (0.35 + 0.65 * center);
-      float rift = exp(-((b - 0.012) * (b - 0.012)) / (width * width * 0.035))
-        * smoothstep(0.25, 0.85, center) * smoothstep(0.3, 0.55, fbm(gn * 4.0 + 3.1));
-      float absorb = clamp(lanes + 0.8 * rift, 0.0, 1.0);
-      lum *= 1.0 - 0.85 * absorb;
-
-      vec3 tint = mix(vec3(0.66, 0.73, 1.0), vec3(1.0, 0.86, 0.68), clamp(center * center * 0.8 + bulge * 0.6, 0.0, 1.0));
-      tint *= mix(vec3(1.0), vec3(1.0, 0.78, 0.6), absorb * 0.6);
-      col += tint * lum * 0.22;
-    }
-
-    col *= uIntensity;
-    // Tramage léger contre les bandes de dégradé sur un fond 8 bits.
-    col += (hash3(vec3(gl_FragCoord.xy, 1.0)) - 0.5) / 255.0 * step(0.002, col.r + col.g + col.b);
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
-
-// Code GLSL du shader de sommets des étoiles, écrit sur les lignes suivantes jusqu'à l'accent grave fermant.
-// Il reçoit la magnitude et la couleur de l'étoile, la densité de pixels et l'intensité ; il transmet la couleur, calcule une opacité qui croît quand la magnitude diminue (entre 0,3 et 1, multipliée par l'intensité) et une taille de point de 2,5 à 11 pixels multipliée par la densité, puis place le point au plan lointain.
-const STARS_VERT = /* glsl */`
-  attribute float aMag;
-  attribute vec3 aColor;
-  uniform float uDpr;
-  uniform float uIntensity;
-  varying vec3 vColor;
-  varying float vAlpha;
-  void main() {
-    vColor = aColor;
-    // Plus l'étoile est brillante (magnitude faible), plus le point est grand et opaque.
-    vAlpha = clamp(pow(10.0, -0.4 * (aMag - 3.0)), 0.3, 1.0) * uIntensity;
-    gl_PointSize = clamp(7.4 - 0.82 * aMag, 2.7, 12.0) * uDpr;
-    vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    gl_Position = p.xyww;
-  }
-`;
-
-// Code GLSL du shader de fragments des étoiles, écrit sur les lignes suivantes jusqu'à l'accent grave fermant.
-// Coordonnées du point entre −1 et 1 et carré de la distance au centre ; hors du disque le fragment n'est pas dessiné ; sinon l'éclat est la somme d'un halo large et d'un cœur étroit, multipliée par l'opacité de l'étoile.
-const STARS_FRAG = /* glsl */`
-  varying vec3 vColor;
-  varying float vAlpha;
-  void main() {
-    vec2 p = gl_PointCoord * 2.0 - 1.0;
-    float r2 = dot(p, p);
-    if (r2 > 1.0) discard;
-    float a = 0.55 * exp(-r2 * 3.0) + 0.9 * exp(-r2 * 12.0);
-    gl_FragColor = vec4(vColor, a * vAlpha);
-  }
-`;
+  // Direction dans le repère galactique.
+  const g = n.toGal.mul(dir).toVar();
+  // Latitude galactique.
+  const b = asin(clamp(g.z, -1, 1)).toVar();
+  // Cosinus de la longitude et longitude.
+  const cl = g.x.div(max(length(g.xy), 1e-4)), l = atan(g.y, g.x).toVar();
+  // Proximité du centre galactique.
+  const center = cl.mul(0.5).add(0.5).toVar();
+  // Épaisseur du disque, plus grande vers le centre.
+  const width = mix(0.07, 0.17, center.mul(center).mul(center)).toVar();
+  // Disque, bulbe et halo.
+  const disk = exp(b.mul(b).negate().div(width.mul(width))).mul(center.mul(center).mul(0.7).add(0.3)).toVar();
+  // Bulbe.
+  const bulge = exp(l.mul(l).div(0.09).add(b.mul(b).div(0.035)).negate()).toVar();
+  // Halo.
+  const halo = exp(b.mul(b).negate().div(0.12)).mul(0.1).mul(center.mul(0.6).add(0.4)).toVar();
+  // Lumière de base.
+  const base = disk.add(bulge.mul(0.9)).add(halo);
+  // Assez lumineux pour calculer les détails (début).
+  If(base.greaterThan(0.003), () => {
+    // Structures étirées le long du plan galactique.
+    const gn = vec3(g.x, g.y, g.z.mul(2.6)).toVar();
+    // Nuages et détails.
+    const clouds = fbm(gn.mul(3.2)).toVar(), detail = fbm(gn.mul(13).add(5.3));
+    // Lumière.
+    const lum = disk.mul(clouds.mul(clouds).mul(1.9).add(0.2)).mul(detail.mul(0.8).add(0.6)).add(bulge.mul(0.9).mul(clouds.mul(0.6).add(0.7))).add(halo).toVar();
+    // Poussières : bandes sombres et rift.
+    const lanes = smoothstep(0.45, 0.72, fbm(gn.mul(7).add(11.3))).mul(exp(b.mul(b).negate().div(width.mul(width).mul(0.3)))).mul(center.mul(0.65).add(0.35));
+    // Rift.
+    const rift = exp(b.sub(0.012).mul(b.sub(0.012)).negate().div(width.mul(width).mul(0.035))).mul(smoothstep(0.25, 0.85, center)).mul(smoothstep(0.3, 0.55, fbm(gn.mul(4).add(3.1))));
+    // Absorption.
+    const absorb = clamp(lanes.add(rift.mul(0.8)), 0, 1).toVar();
+    // Lumière absorbée.
+    lum.mulAssign(float(1).sub(absorb.mul(0.85)));
+    // Teinte : bleutée au loin, dorée vers le centre, rougie par la poussière.
+    const tint = mix(vec3(0.66, 0.73, 1), vec3(1, 0.86, 0.68), clamp(center.mul(center).mul(0.8).add(bulge.mul(0.6)), 0, 1)).mul(mix(vec3(1), vec3(1, 0.78, 0.6), absorb.mul(0.6)));
+    // Ajoutée.
+    col.addAssign(tint.mul(lum).mul(0.22));
+  // Fin des détails.
+  });
+  // Intensité (éblouissement, jour).
+  col.mulAssign(n.intensity);
+  // Tramage d'un demi-niveau contre les bandes de dégradé.
+  col.addAssign(cHash(vec3(screenCoordinate.xy, 1)).sub(0.5).div(255).mul(step(0.002, col.r.add(col.g).add(col.b))));
+  // Le pixel.
+  return vec4(col, 1);
+// Fin du pixel.
+})();
 
 /**
  * Ciel au-delà du Système solaire, rendu avant la scène dans une scène séparée :
@@ -213,40 +171,32 @@ export class SkyLayer {
     this.milkyWay = new THREE.Mesh(
       // Géométrie : une sphère de rayon 1.
       new THREE.SphereGeometry(1, 192, 96),
-      // Matériau à shader (début).
-      new THREE.ShaderMaterial({
-        // Ses constantes : le nombre d'octaves et le gain qui garde la luminosité de la version à 5 octaves.
-        defines: { SKY_OCTAVES: octaves, SKY_GAIN: (fbmNorm(5) / fbmNorm(octaves)).toFixed(5) },
-        // Ses variables uniformes (début).
-        uniforms: {
-          // La matrice vers le repère galactique.
-          uToGal: { value: toGal },
-          // L'intensité : 1.
-          uIntensity: { value: 1 },
-          // Le centre de chaque galaxie.
-          uGalC: { value: bases.map((s) => new THREE.Vector3(...s.center)) },
-          // Son grand axe, divisé par le demi-grand axe.
-          uGalA: { value: bases.map((s) => new THREE.Vector3(...s.major).divideScalar(s.a)) },
-          // Son petit axe, divisé par le demi-petit axe.
-          uGalB: { value: bases.map((s) => new THREE.Vector3(...s.minor).divideScalar(s.b)) },
-          // Sa couleur.
-          uGalColor: { value: vecs('color') },
-          // Ses éclats de halo et de cœur, multipliés par 0,16, et son aspect grumeleux.
-          uGalLum: { value: DEEP_SKY.map((o) => new THREE.Vector3(o.glow * 0.16, o.core * 0.16, o.clumpy)) },
-        // Fin des variables uniformes.
-        },
-        // Le shader de sommets.
-        vertexShader: MILKY_WAY_VERT,
-        // Le shader de fragments.
-        fragmentShader: MILKY_WAY_FRAG,
-        // Face intérieure de la sphère.
-        side: THREE.BackSide,
-        // Sans test de profondeur.
-        depthTest: false,
-        // Sans écriture de la profondeur.
-        depthWrite: false,
+      // Matériau à nœuds (début) : face intérieure, sans test ni écriture de la profondeur.
+      (() => {
+        // Le matériau.
+        const material = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthTest: false, depthWrite: false });
+        // Intensité, modifiée à chaque image (render).
+        this.milkyWayIntensity = uniform(1);
+        // Galaxies proches : centre, axes réduits, couleur et éclats (fixés à la création).
+        const gal = bases.map((s, i) => ({
+          // Centre.
+          c: uniform(new THREE.Vector3(...s.center)),
+          // Grand axe ÷ demi-grand axe.
+          a: uniform(new THREE.Vector3(...s.major).divideScalar(s.a)),
+          // Petit axe ÷ demi-petit axe.
+          b: uniform(new THREE.Vector3(...s.minor).divideScalar(s.b)),
+          // Couleur.
+          color: uniform(vecs('color')[i]),
+          // Halo, cœur (× 0,16) et aspect grumeleux.
+          lum: uniform(new THREE.Vector3(DEEP_SKY[i].glow * 0.16, DEEP_SKY[i].core * 0.16, DEEP_SKY[i].clumpy)),
+        // Fin des galaxies.
+        }));
+        // Le pixel : FBM au nombre d'octaves de l'appareil, gain qui garde la luminosité de la version à 5 octaves.
+        material.fragmentNode = milkyWayFragment({ toGal: uniform(toGal), intensity: this.milkyWayIntensity }, gal, skyFbmOf(octaves, Number((fbmNorm(5) / fbmNorm(octaves)).toFixed(5))));
+        // Le matériau.
+        return material;
       // Fin du matériau.
-      })
+      })()
     // Fin de la sphère.
     );
     // Ordre de dessin : 0.
@@ -254,24 +204,10 @@ export class SkyLayer {
     // L'ajoute à la scène du ciel.
     this.scene.add(this.milkyWay);
 
-    // Matériau des étoiles (début).
-    this.starMaterial = new THREE.ShaderMaterial({
-      // Ses variables uniformes : la densité de pixels et l'intensité.
-      uniforms: { uDpr: { value: 1 }, uIntensity: { value: 1 } },
-      // Le shader de sommets.
-      vertexShader: STARS_VERT,
-      // Le shader de fragments.
-      fragmentShader: STARS_FRAG,
-      // Transparent.
-      transparent: true,
-      // En mélange additif.
-      blending: THREE.AdditiveBlending,
-      // Sans test de profondeur.
-      depthTest: false,
-      // Sans écriture de la profondeur.
-      depthWrite: false,
-    // Fin du matériau.
-    });
+    // Intensité des étoiles, modifiée à chaque image (render).
+    this.starIntensity = uniform(1);
+    // Matériau des étoiles (créé avec leurs attributs, voir setStars) : aucun avant le chargement.
+    this.starMaterial = null;
     // Points des étoiles : aucun avant le chargement.
     this.stars = null;
 
@@ -298,17 +234,41 @@ export class SkyLayer {
 
   // setStars : reçoit les positions, les magnitudes et les couleurs (début).
   setStars({ positions, mags, colors }) {
-    // Géométrie.
-    const geo = new THREE.BufferGeometry();
-    // Son attribut de positions.
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    // Son attribut de magnitudes.
-    geo.setAttribute('aMag', new THREE.BufferAttribute(mags, 1));
-    // Son attribut de couleurs.
-    geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
-    // Les points des étoiles.
-    this.stars = new THREE.Points(geo, this.starMaterial);
-    // Jamais écartés par le test de visibilité.
+    // Attributs par étoile (une instance de sprite par étoile) : position, magnitude, couleur.
+    const pos = instancedBufferAttribute(new THREE.InstancedBufferAttribute(positions, 3));
+    // Magnitude.
+    const mag = instancedBufferAttribute(new THREE.InstancedBufferAttribute(mags, 1));
+    // Couleur.
+    const color = instancedBufferAttribute(new THREE.InstancedBufferAttribute(colors, 3));
+    // Matériau à nœuds des étoiles : sprites (WebGPU ne dessine que des points d'un pixel), additifs, sans profondeur.
+    const material = new PointsNodeMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, sizeAttenuation: false });
+    // Position de l'étoile.
+    material.positionNode = pos;
+    // Taille en pixels CSS selon la magnitude (le matériau multiplie par la densité de pixels, comme l'ancien uDpr).
+    material.sizeNode = clamp(float(7.4).sub(mag.mul(0.82)), 2.7, 12);
+    // Couleur et opacité du pixel (début).
+    material.fragmentNode = Fn(() => {
+      // Position dans le sprite, de −1 à 1.
+      const p = uv().mul(2).sub(1).toVar();
+      // Distance au centre, au carré.
+      const r2 = dot(p, p).toVar();
+      // Hors du disque : rien.
+      If(r2.greaterThan(1), () => { Discard(); });
+      // Éclat selon la magnitude, multiplié par l'intensité du ciel.
+      const alpha = clamp(pow(10, mag.sub(3).mul(-0.4)), 0.3, 1).mul(this.starIntensity);
+      // Profil : halo large et cœur serré.
+      const a = exp(r2.mul(-3)).mul(0.55).add(exp(r2.mul(-12)).mul(0.9));
+      // Couleur de l'étoile.
+      return vec4(color, a.mul(alpha));
+    // Fin du pixel.
+    })();
+    // Gardé.
+    this.starMaterial = material;
+    // Les étoiles : un sprite instancié par étoile.
+    this.stars = new THREE.Sprite(material);
+    // Nombre d'étoiles.
+    this.stars.count = mags.length;
+    // Jamais écartées par le test de visibilité.
     this.stars.frustumCulled = false;
     // Ordre de dessin : 1.
     this.stars.renderOrder = 1;
@@ -352,11 +312,9 @@ export class SkyLayer {
     c.updateMatrixWorld();
 
     // Transmet l'intensité à la Voie lactée.
-    this.milkyWay.material.uniforms.uIntensity.value = this.intensity;
+    this.milkyWayIntensity.value = this.intensity;
     // Transmet l'intensité aux étoiles.
-    this.starMaterial.uniforms.uIntensity.value = this.intensity;
-    // Transmet la densité de pixels aux étoiles.
-    this.starMaterial.uniforms.uDpr.value = renderer.getPixelRatio();
+    this.starIntensity.value = this.intensity;
     // Dessine la scène du ciel.
     renderer.render(this.scene, c);
   // Fin de render.
@@ -372,10 +330,8 @@ export class SkyLayer {
     this.milkyWay.geometry.dispose();
     // Libère son matériau.
     this.milkyWay.material.dispose();
-    // Libère la géométrie des étoiles.
-    this.stars?.geometry.dispose();
-    // Libère leur matériau.
-    this.starMaterial.dispose();
+    // Libère le matériau des étoiles (la géométrie du sprite est partagée par three.js).
+    this.starMaterial?.dispose();
   // Fin de dispose.
   }
 // Fin de la classe SkyLayer.

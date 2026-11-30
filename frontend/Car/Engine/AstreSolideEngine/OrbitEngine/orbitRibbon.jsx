@@ -1,5 +1,11 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL utilisés.
+import { Discard, Fn, If, abs, attribute, cameraProjectionMatrix, clamp, exp, length, max, mix, modelViewMatrix, positionGeometry, select, varying, vec2, vec4 } from 'three/tsl';
+// Importe le pont des uniforms partagés (objets { value }) vers TSL.
+import { sharedUniforms } from '../../shared/lib/three/tslUniforms.js';
 // Importe les réglages du style et la couleur éclaircie d'un tracé.
 import { ORBIT_STYLE, tintColor } from './orbitRibbonMath.jsx';
 
@@ -40,137 +46,76 @@ export function updateOrbitShared(renderer) {
 // Fin de updateOrbitShared.
 }
 
-// Shader de sommets, une ligne GLSL par chaîne : projette les deux bouts du segment, ramène sur le plan proche un bout
-// passé derrière la caméra, écarte le coin de la demi-largeur perpendiculairement au segment, à l'écran.
-const vertexShader = [
-  // Outils communs de three.js.
-  '#include <common>',
-  // Déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_vertex>',
-  // Début du segment (point i du tracé).
-  'attribute vec3 iStart;',
-  // Fin du segment (point i + 1).
-  'attribute vec3 iEnd;',
-  // Opacité au début du segment.
-  'attribute float aStart;',
-  // Opacité à la fin du segment.
-  'attribute float aEnd;',
-  // Taille du tampon de dessin, en pixels.
-  'uniform vec2 resolution;',
-  // Pixels de dessin par point CSS.
-  'uniform float pixelRatio;',
-  // Épaisseur du trait, en points CSS.
-  'uniform float width;',
-  // Largeur du halo, en points CSS.
-  'uniform float glow;',
-  // Opacité transmise au shader de fragments.
-  'varying float vAlpha;',
-  // Distance signée au centre du trait, en pixels de dessin.
-  'varying float vSide;',
-  // Demi-largeur du trait, en pixels de dessin.
-  'varying float vHalf;',
-  // trimSegment : ramène `end` sur le plan proche, le long du segment (comme LineMaterial de three.js).
-  'void trimSegment(const in vec4 start, inout vec4 end) {',
-  // Coefficients de la projection.
-  '  float a = projectionMatrix[2][2];',
-  // Suite des coefficients.
-  '  float b = projectionMatrix[3][2];',
-  // Profondeur du plan proche, dans le repère de la caméra.
-  '  float nearEstimate = -0.5 * b / a;',
-  // Part du segment jusqu'au plan proche.
-  '  float t = (nearEstimate - start.z) / (end.z - start.z);',
-  // Le bout est déplacé sur le plan proche.
-  '  end.xyz = mix(start.xyz, end.xyz, t);',
-  // Fin de trimSegment.
-  '}',
-  // Programme principal (début).
-  'void main() {',
-  // Début du segment, dans le repère de la caméra.
-  '  vec4 s = modelViewMatrix * vec4(iStart, 1.0);',
-  // Fin du segment, dans le repère de la caméra.
-  '  vec4 e = modelViewMatrix * vec4(iEnd, 1.0);',
-  // Début devant la caméra et fin derrière : la fin est ramenée sur le plan proche.
-  '  if (s.z < 0.0 && e.z >= 0.0) trimSegment(s, e);',
-  // Fin devant et début derrière : le début est ramené.
-  '  else if (e.z < 0.0 && s.z >= 0.0) trimSegment(e, s);',
-  // Début projeté à l'écran.
-  '  vec4 cs = projectionMatrix * s;',
-  // Fin projetée à l'écran.
-  '  vec4 ce = projectionMatrix * e;',
-  // Direction du segment à l'écran, en pixels.
-  '  vec2 dir = (ce.xy / ce.w - cs.xy / cs.w) * resolution;',
-  // Sa longueur.
-  '  float len = length(dir);',
-  // Rendue unitaire (segment nul : direction quelconque).
-  '  dir = len > 1e-6 ? dir / len : vec2(1.0, 0.0);',
-  // Perpendiculaire à l'écran.
-  '  vec2 normal = vec2(-dir.y, dir.x);',
-  // Demi-largeur du trait, en pixels de dessin.
-  '  vHalf = 0.5 * width * pixelRatio;',
-  // Demi-largeur dessinée : trait, halo et un pixel d'anticrénelage.
-  '  float reach = vHalf + glow * pixelRatio + 1.0;',
-  // Ce coin, d'un côté ou de l'autre.
-  '  vSide = position.y * reach;',
-  // Le bout du segment auquel ce coin appartient.
-  '  vec4 clip = position.x < 0.5 ? cs : ce;',
-  // Écarté perpendiculairement de vSide pixels (converti en coordonnées d'écran, puis par w).
-  '  clip.xy += normal * (vSide * 2.0 / resolution) * clip.w;',
-  // Position finale.
-  '  gl_Position = clip;',
-  // Opacité du bout.
-  '  vAlpha = position.x < 0.5 ? aStart : aEnd;',
-  // Profondeur logarithmique.
-  '  #include <logdepthbuf_vertex>',
-  // Fin du programme principal.
-  '}',
-// Lignes réunies en un seul texte.
-].join('\n');
-
-// Shader de fragments, une ligne GLSL par chaîne : trait net au bord adouci sur un pixel, halo en cloche autour, le
-// tout multiplié par l'opacité du point et l'opacité générale.
-const fragmentShader = [
-  // Déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_fragment>',
-  // Couleur du tracé.
-  'uniform vec3 color;',
-  // Opacité générale.
-  'uniform float opacity;',
-  // Largeur du halo, en points CSS.
-  'uniform float glow;',
-  // Intensité du halo.
-  'uniform float glowStrength;',
-  // Pixels de dessin par point CSS.
-  'uniform float pixelRatio;',
-  // Opacité du point.
-  'varying float vAlpha;',
-  // Distance signée au centre du trait.
-  'varying float vSide;',
-  // Demi-largeur du trait.
-  'varying float vHalf;',
-  // Programme principal (début).
-  'void main() {',
-  // Profondeur logarithmique.
-  '  #include <logdepthbuf_fragment>',
-  // Distance au centre du trait, en pixels de dessin.
-  '  float d = abs(vSide);',
-  // Trait : plein jusqu'à la demi-largeur, bord adouci sur un pixel.
-  '  float core = clamp(vHalf + 0.5 - d, 0.0, 1.0);',
-  // Largeur du halo, en pixels de dessin (jamais nulle).
-  '  float g = max(glow * pixelRatio, 1e-3);',
-  // Distance au bord du trait, rapportée au halo.
-  '  float x = max(d - vHalf, 0.0) / (0.5 * g);',
-  // Halo en cloche.
-  '  float halo = glowStrength * exp(-x * x);',
-  // Opacité de ce pixel : trait ou halo, fois celle du point, fois l'opacité générale.
-  '  float a = max(core, halo) * vAlpha * opacity;',
-  // Presque transparent : abandonné.
-  '  if (a < 0.003) discard;',
-  // Couleur et opacité.
-  '  gl_FragColor = vec4(color, a);',
-  // Fin du programme principal.
-  '}',
-// Lignes réunies en un seul texte.
-].join('\n');
+/**
+ * Nœuds TSL du ruban (migration WebGPU) : mêmes calculs que les anciens shaders GLSL.
+ *  - sommet : les deux bouts du segment, ramenés devant la caméra si l'un est derrière (comme LineMaterial), projetés,
+ *    puis écartés perpendiculairement au segment de la demi-largeur à l'écran ;
+ *  - fragment : cœur net au bord adouci sur un pixel, halo gaussien, opacité le long du tracé.
+ * La profondeur logarithmique est gérée par le moteur.
+ * @param {object} n nœuds : resolution, pixelRatio, width, glow, glowStrength, color, opacity
+ */
+// ribbonNodes : sommet et pixel (début).
+function ribbonNodes(n) {
+  // Coin du rectangle : x = bout (0 début, 1 fin), y = côté (−1, 1).
+  const corner = positionGeometry;
+  // Demi-largeur et portée (avec le halo), en pixels de l'image.
+  const half = n.width.mul(n.pixelRatio).mul(0.5), reach = half.add(n.glow.mul(n.pixelRatio)).add(1);
+  // Distance signée au milieu du ruban, en pixels (transmise au fragment).
+  const vSide = varying(corner.y.mul(reach), 'vSide');
+  // Demi-largeur transmise.
+  const vHalf = varying(half, 'vHalf');
+  // Opacité du point de ce bout (transmise).
+  const vAlpha = varying(select(corner.x.lessThan(0.5), attribute('aStart', 'float'), attribute('aEnd', 'float')), 'vAlpha');
+  // Sommet (début).
+  const vertex = Fn(() => {
+    // Les deux bouts dans le repère caméra.
+    const s = modelViewMatrix.mul(vec4(attribute('iStart', 'vec3'), 1)).toVar(), e = modelViewMatrix.mul(vec4(attribute('iEnd', 'vec3'), 1)).toVar();
+    // Plan proche estimé d'après la projection.
+    const P = cameraProjectionMatrix, nearZ = P.element(3).z.mul(-0.5).div(P.element(2).z);
+    // Début derrière la caméra, fin devant : la fin est ramenée sur le plan proche.
+    If(s.z.lessThan(0).and(e.z.greaterThanEqual(0)), () => { e.assign(vec4(mix(s.xyz, e.xyz, nearZ.sub(s.z).div(e.z.sub(s.z))), e.w)); })
+      // Et l'inverse.
+      .ElseIf(e.z.lessThan(0).and(s.z.greaterThanEqual(0)), () => { s.assign(vec4(mix(e.xyz, s.xyz, nearZ.sub(e.z).div(s.z.sub(e.z))), s.w)); });
+    // Projetés.
+    const cs = P.mul(s).toVar(), ce = P.mul(e).toVar();
+    // Direction du segment à l'écran, en pixels.
+    const dir0 = ce.xy.div(ce.w).sub(cs.xy.div(cs.w)).mul(n.resolution).toVar();
+    // Unitaire (sinon horizontale).
+    const len = length(dir0), dir = select(len.greaterThan(1e-6), dir0.div(len), vec2(1, 0));
+    // Perpendiculaire.
+    const normal = vec2(dir.y.negate(), dir.x);
+    // Bout de ce sommet.
+    const clip = select(corner.x.lessThan(0.5), cs, ce).toVar();
+    // Écarté de la distance signée.
+    clip.assign(vec4(clip.xy.add(normal.mul(vSide.mul(2).div(n.resolution)).mul(clip.w)), clip.z, clip.w));
+    // Position à l'écran.
+    return clip;
+  // Fin du sommet.
+  })();
+  // Pixel (début).
+  const fragment = Fn(() => {
+    // Distance au milieu du ruban.
+    const d = abs(vSide).toVar();
+    // Cœur au bord adouci.
+    const core = clamp(vHalf.add(0.5).sub(d), 0, 1);
+    // Largeur du halo.
+    const g = max(n.glow.mul(n.pixelRatio), 1e-3);
+    // Distance réduite hors du cœur.
+    const x = max(d.sub(vHalf), 0).div(g.mul(0.5)).toVar();
+    // Halo gaussien.
+    const halo = n.glowStrength.mul(exp(x.mul(x).negate()));
+    // Opacité.
+    const a = max(core, halo).mul(vAlpha).mul(n.opacity).toVar();
+    // Trop faible : rien.
+    If(a.lessThan(0.003), () => { Discard(); });
+    // Couleur et opacité (mélange additif).
+    return vec4(n.color, a);
+  // Fin du pixel.
+  })();
+  // Les deux nœuds.
+  return { vertex, fragment };
+// Fin de ribbonNodes.
+}
 
 // Coins du rectangle d'un segment : x = 0 au début, 1 à la fin ; y = −1 d'un côté, +1 de l'autre.
 const CORNERS = new Float32Array([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0]);
@@ -217,35 +162,26 @@ export class OrbitRibbon {
     // Un rectangle par segment : un de moins que de points.
     geometry.instanceCount = this.count - 1;
     // Matériau à shader (début).
-    this.material = new THREE.ShaderMaterial({
-      // Variables uniformes (début) :
-      uniforms: {
-        // la couleur de l'astre, éclaircie ;
-        color: { value: new THREE.Color(tintColor(color)) },
-        // l'opacité générale ;
-        opacity: { value: ORBIT_STYLE.opacity },
-        // l'épaisseur du trait, en points CSS ;
-        width: { value: ORBIT_STYLE.width },
-        // la largeur du halo, en points CSS ;
-        glow: { value: ORBIT_STYLE.glow },
-        // l'intensité du halo ;
-        glowStrength: { value: ORBIT_STYLE.glowStrength },
-        // la taille du tampon de dessin et la densité de pixels, partagées par tous les rubans.
-        resolution: ORBIT_SHARED.resolution, pixelRatio: ORBIT_SHARED.pixelRatio,
-      // Fin des variables.
-      },
-      // Le shader de sommets.
-      vertexShader,
-      // Le shader de fragments.
-      fragmentShader,
-      // Transparent.
-      transparent: true,
-      // Sans écriture de la profondeur : les tracés ne se masquent pas entre eux.
-      depthWrite: false,
-      // Mélange additif : la lumière du tracé s'ajoute au fond.
-      blending: THREE.AdditiveBlending,
-    // Fin du matériau.
-    });
+    // Variables du ruban (objets { value }, modifiés par setFocused) et réglages partagés par tous les rubans.
+    this.uniforms = {
+      // Couleur éclaircie, opacité, largeur et halo.
+      color: { value: new THREE.Color(tintColor(color)) },
+      opacity: { value: ORBIT_STYLE.opacity },
+      width: { value: ORBIT_STYLE.width },
+      glow: { value: ORBIT_STYLE.glow },
+      glowStrength: { value: ORBIT_STYLE.glowStrength },
+      // Taille de l'image et densité de pixels, partagées.
+      resolution: ORBIT_SHARED.resolution, pixelRatio: ORBIT_SHARED.pixelRatio,
+    // Fin des variables.
+    };
+    // Nœuds du sommet et du pixel.
+    const nodes = ribbonNodes(sharedUniforms(this.uniforms));
+    // Matériau à nœuds : transparent, sans écriture de la profondeur, additif.
+    this.material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    // Sommet et pixel calculés.
+    this.material.vertexNode = nodes.vertex; this.material.fragmentNode = nodes.fragment;
+    // Variables accessibles (ancien `material.uniforms`).
+    this.material.userData.uniforms = this.uniforms;
     // Le maillage du ruban.
     this.mesh = new THREE.Mesh(geometry, this.material);
     // Son nom.
@@ -286,9 +222,9 @@ export class OrbitRibbon {
     // Le garde.
     this.focused = on;
     // Épaisseur du trait.
-    this.material.uniforms.width.value = on ? ORBIT_STYLE.focusWidth : ORBIT_STYLE.width;
+    this.uniforms.width.value = on ? ORBIT_STYLE.focusWidth : ORBIT_STYLE.width;
     // Opacité générale.
-    this.material.uniforms.opacity.value = on ? ORBIT_STYLE.focusOpacity : ORBIT_STYLE.opacity;
+    this.uniforms.opacity.value = on ? ORBIT_STYLE.focusOpacity : ORBIT_STYLE.opacity;
   // Fin de setFocused.
   }
 

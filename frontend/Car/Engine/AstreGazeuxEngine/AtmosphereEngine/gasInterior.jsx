@@ -1,5 +1,9 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL utilisés.
+import { Fn, abs, asin, atan, clamp, dot, float, mix, modelNormalMatrix, normalLocal, normalize, positionLocal, positionViewDirection, sin, uniform, vec4 } from 'three/tsl';
 // Importe gasShells, la liste des coquilles d'un astre, depuis gasInteriorMath.
 import { gasShells } from './gasInteriorMath.jsx';
 
@@ -7,49 +11,31 @@ import { gasShells } from './gasInteriorMath.jsx';
 // nuageux jusqu'au noyau dilué. Chaque sphère porte la couleur de la couche qu'elle délimite, vue des deux côtés :
 // de dehors on voit la couche où l'on va entrer, de dedans celle où l'on se trouve. Voir gasInteriorMath.jsx.
 
-// Code GLSL du shader de sommets (début).
-const vertexShader = [
-  // Inclusions de three.js : fonctions communes et déclarations de la profondeur logarithmique.
-  '#include <common>', '#include <logdepthbuf_pars_vertex>',
-  // Variables transmises au shader de fragments : position unitaire, normale et direction de la caméra.
-  'varying vec3 vP;varying vec3 vN;varying vec3 vV;',
-  // Fonction principale : position rendue unitaire, position dans le repère de la caméra, normale, direction vers la caméra et position à l'écran.
-  'void main(){vP=normalize(position);vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-mv.xyz;gl_Position=projectionMatrix*mv;',
-  // Inclusion de la profondeur logarithmique, puis fin de la fonction principale.
-  '#include <logdepthbuf_vertex>', '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
-
-// Code GLSL du shader de fragments (début).
-const fragmentShader = [
-  // Inclusion de three.js : déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_fragment>',
-  // Variables uniformes : couleur de la couche, intensité des bandes et opacité.
-  'uniform vec3 color;uniform float bands;uniform float opacity;',
-  // Variables reçues du shader de sommets.
-  'varying vec3 vP;varying vec3 vN;varying vec3 vV;',
-  // Début de la fonction principale.
-  'void main(){',
-  // Inclusion de la profondeur logarithmique.
-  '#include <logdepthbuf_fragment>',
-  // Latitude et longitude du point sur la sphère.
-  '  float lat=asin(clamp(vP.y,-1.,1.));float lon=atan(vP.z,vP.x);',
-  // Nuages : bandes parallèles à l'équateur, ondulées, comme les zones et ceintures de la planète.
+/**
+ * Couleur et opacité d'une coquille, en TSL (migration WebGPU) : mêmes calculs que l'ancien GLSL. Bandes et
+ * moutonnement le long des parallèles, et assombrissement vers le limbe (cosinus entre la normale et la direction de
+ * vue, en valeur absolue : la sphère est vue de dehors comme de dedans). La profondeur logarithmique est gérée par le
+ * moteur.
+ * @param color nœud de la couleur ; @param bands nœud de l'intensité des bandes ; @param opacity nœud de l'opacité
+ */
+// shellFragment : le pixel d'une coquille (début).
+const shellFragment = (color, bands, opacity) => Fn(() => {
+  // Point de la sphère unité.
+  const p = normalize(positionLocal).toVar();
+  // Latitude et longitude du point.
+  const lat = asin(clamp(p.y, -1, 1)).toVar(), lon = atan(p.z, p.x).toVar();
   // Bandes : sinus de la latitude, ondulé par la longitude, ramené entre 0 et 1.
-  '  float w=sin(lat*46.+1.6*sin(lon*5.+lat*13.))*.5+.5;',
+  const w = sin(lat.mul(46).add(sin(lon.mul(5).add(lat.mul(13))).mul(1.6))).mul(0.5).add(0.5);
   // Moutonnement : produit de deux sinus croisés, ramené entre 0 et 1.
-  '  float puff=sin(lon*23.+lat*31.)*sin(lat*57.-lon*7.)*.5+.5;',
-  // Couleur assombrie par les bandes et le moutonnement, selon l'intensité bands.
-  '  vec3 c=color*(1.-bands*(.55*w+.45*puff));',
-  // Relief : la sphère s'assombrit vers son limbe, vue de dehors comme de dedans.
+  const puff = sin(lon.mul(23).add(lat.mul(31))).mul(sin(lat.mul(57).sub(lon.mul(7)))).mul(0.5).add(0.5);
+  // Couleur assombrie par les bandes et le moutonnement.
+  const c = color.mul(float(1).sub(bands.mul(w.mul(0.55).add(puff.mul(0.45)))));
   // Cosinus, en valeur absolue, de l'angle entre la normale et la direction de la caméra.
-  '  float f=abs(dot(normalize(vN),normalize(vV)));',
+  const f = abs(dot(normalize(modelNormalMatrix.mul(normalLocal)), positionViewDirection));
   // Couleur finale : de 45 % au limbe à 100 % de face, avec l'opacité.
-  '  gl_FragColor=vec4(c*mix(.45,1.,f),opacity);',
-  // Fin de la fonction principale.
-  '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+  return vec4(c.mul(mix(0.45, 1, f)), opacity);
+// Fin du pixel.
+})();
 
 // shell : crée une sphère de rayon et de couleur donnés ; bandes à 0 et opacité à 1 par défaut.
 function shell(radius, color, { bands = 0, opacity = 1 } = {}) {
@@ -59,12 +45,11 @@ function shell(radius, color, { bands = 0, opacity = 1 } = {}) {
   return new THREE.Mesh(
     // Géométrie : une sphère de 96 segments sur 64.
     new THREE.SphereGeometry(radius, 96, 64),
-    // Matériau à shader (début).
-    new THREE.ShaderMaterial({
-      // Ses variables uniformes : la couleur, les bandes et l'opacité.
-      uniforms: { color: { value: new THREE.Color(color) }, bands: { value: bands }, opacity: { value: opacity } },
-      // Les deux shaders, les deux faces dessinées, la transparence, et l'écriture de la profondeur seulement pour une sphère opaque.
-      vertexShader, fragmentShader, side: THREE.DoubleSide, transparent, depthWrite: !transparent,
+    // Matériau à nœuds : les deux faces, la transparence, et l'écriture de la profondeur seulement pour une sphère
+    // opaque ; couleur, bandes et opacité en nœuds uniform (fixés à la création).
+    Object.assign(new MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent, depthWrite: !transparent }), {
+      // Le pixel.
+      fragmentNode: shellFragment(uniform(new THREE.Color(color)), uniform(bands), uniform(opacity)),
     // Fin du matériau.
     })
   // Fin du maillage.

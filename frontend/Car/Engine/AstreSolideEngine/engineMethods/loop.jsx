@@ -3,6 +3,8 @@
  * Installées sur SolarEngine.prototype par installMethods : `this` est le moteur.
  */
 import * as THREE from 'three';
+// Importe le contexte WebGL du moteur (null en WebGPU) pour la sonde de performances.
+import { glContextOf } from '../../shared/lib/three/renderer.js';
 import { calculateOrbitPosition } from '../OrbitEngine/orbitCalculation.jsx';
 import { hiddenByAny } from '../LabelEngine/labelOcclusion.jsx';
 import { pixelScale } from '../BodyEngine/bodyLoading.jsx';
@@ -40,6 +42,8 @@ export const loopMethods = {
   frame(now) {
     // Moteur arrêté, en pause (onglet caché) ou suspendu : rien.
     if (this.stopped || this.paused || this.suspended || this.cesiumHold) return;
+    // Moteur de rendu pas encore prêt (WebGPURenderer s'initialise de façon asynchrone) : rien.
+    if (this.renderer.isReady === false) return;
     // Temps écoulé depuis la dernière image.
     const rawDt = now - this.lastNow;
     // 50 images par seconde au plus (20 au repos sur téléphone) : les rappels en trop sont sautés, rien n'est calculé
@@ -56,7 +60,7 @@ export const loopMethods = {
     // Qualité du rendu : une image de plus dans la fenêtre d'une seconde (aucune allocation).
     this.renderQuality.recordFrame(now, rawDt);
     // Moniteur CPU / GPU (voir perfProbe.jsx) : créé à la première image, quand le moteur de rendu existe.
-    const probe = this.perfProbe || (this.perfProbe = new PerfProbe(this.renderer.getContext()));
+    const probe = this.perfProbe || (this.perfProbe = new PerfProbe(glContextOf(this.renderer)));
     // Début de la mesure de l'image.
     probe.frameStart(rawDt);
     // Recalcule la durée visée d'une image.

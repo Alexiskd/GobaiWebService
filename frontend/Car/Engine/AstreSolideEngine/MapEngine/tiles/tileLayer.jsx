@@ -11,7 +11,7 @@ import { TileLoader } from './tileLoader.jsx';
 // Importe le maillage d'une tuile, l'écart entre niveaux et le rayon d'un niveau, depuis tileGeometry.
 import { buildTileGrid, levelGap, tileRadius } from './tileGeometry.jsx';
 // Importe les deux shaders des tuiles, depuis tileShaders.
-import { tileFragmentShader, tileVertexShader } from './tileShaders.jsx';
+import { createTileMaterial } from './tileShaders.jsx';
 // Importe la projection Mercator, le choix d'une projection et l'emprise d'une tuile, depuis projection.
 import { EQUIRECTANGULAR, MERCATOR, projectionOf, tileBoundsIn } from '../projection.jsx';
 // Importe les constantes et les fonctions du relief, depuis relief.
@@ -1161,10 +1161,8 @@ export class TileLayer {
     const map = this.texture(base);
     // Texture du calque, si c'est toujours le même calque.
     const ovMap = ov && overlay === this.overlay ? this.texture(ov) : null;
-    // Matériau (début).
-    const material = new THREE.ShaderMaterial({
-      // Variables uniformes (début).
-      uniforms: {
+    // Matériau à nœuds (TSL, migration WebGPU), variables gardées dans material.uniforms (début).
+    const material = createTileMaterial({
         // Image du fond.
         map: { value: map },
         // Côté de l'image du fond en pixels (256 ou 512 selon le fournisseur ; 256 si inconnu) : grille de l'agrandissement lissé.
@@ -1289,16 +1287,8 @@ export class TileLayer {
         ) },
       // Fin des variables uniformes.
       },
-      // Shader de sommet.
-      vertexShader: tileVertexShader,
-      // Shader de fragment.
-      fragmentShader: tileFragmentShader,
-    // Fin du matériau.
-    });
-    // Extensions : profondeur par fragment et dérivées.
-    material.extensions = { fragDepth: true, derivatives: true, shaderTextureLOD: true }; // dérivées : taille du pixel (détail simulé, niveau des lumières) ; lecture à niveau imposé des lumières (WebGL 1)
-    // Deux faces.
-    material.side = THREE.DoubleSide; // jupes visibles quel que soit leur sens
+    // Deux faces : jupes visibles quel que soit leur sens.
+    { side: THREE.DoubleSide });
 
     // Atlas expérimental : ne remplace le fond classique que si l'entrée atlas est immédiatement prête.
     // Les images d'altitude et de nuit conservent leur pipeline spécialisé existant.

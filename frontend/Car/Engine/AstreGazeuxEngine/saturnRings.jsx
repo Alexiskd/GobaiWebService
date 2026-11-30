@@ -1,5 +1,11 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe le matériau à nœuds de WebGPURenderer (fonctionne aussi en WebGL 2).
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL utilisés.
+import { Discard, Fn, If, abs, clamp, dot, exp, float, length, max, mix, normalize, positionLocal, select, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+// Importe le pont des uniforms partagés (objets { value }) vers TSL.
+import { sharedUniforms } from '../shared/lib/three/tslUniforms.js';
 // Importe le rayon intérieur, le rayon extérieur, l'épaisseur optique maximale et la construction du profil des anneaux, depuis saturnRingsMath.
 import { RING_INNER, RING_OUTER, TAU_MAX, buildRingProfile } from './saturnRingsMath.jsx';
 
@@ -7,78 +13,48 @@ import { RING_INNER, RING_OUTER, TAU_MAX, buildRingProfile } from './saturnRings
 // (anneaux D, C, B, division de Cassini, A avec les lacunes d'Encke et de Keeler, F). Voir saturnRingsMath.jsx.
 // Tout est calculé dans le repère du disque (plan xy, pôle = z, Saturne au centre) : pas de perte de précision loin du Soleil.
 
-// Code GLSL du shader de sommets (début).
-const vertexShader = [
-  // Inclusions de three.js : fonctions communes et déclarations de la profondeur logarithmique.
-  '#include <common>', '#include <logdepthbuf_pars_vertex>',
-  // Variable transmise au shader de fragments : la position dans le plan du disque.
-  'varying vec2 vP;',
-  // Fonction principale : garde les coordonnées x et y du sommet et calcule sa position à l'écran.
-  'void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);',
-  // Inclusion de la profondeur logarithmique, puis fin de la fonction principale.
-  '#include <logdepthbuf_vertex>', '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
-
-// Code GLSL du shader de fragments (début).
-const fragmentShader = [
-  // Inclusion de three.js : déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_fragment>',
-  // Variables uniformes : le profil, la direction du Soleil, la position de la caméra, le rayon de Saturne, les rayons intérieur et extérieur, l'épaisseur optique maximale, l'aplatissement et le réglage de l'ombre.
-  'uniform sampler2D profile;uniform vec3 sunL;uniform vec3 camL;uniform float radius;uniform float inner;uniform float outer;uniform float tauMax;uniform float flatten;uniform float shade;',
-  // Position reçue du shader de sommets.
-  'varying vec2 vP;',
-  // Début de la fonction principale.
-  'void main(){',
-  // Inclusion de la profondeur logarithmique.
-  '#include <logdepthbuf_fragment>',
-  // Distance au centre, en rayons de Saturne.
-  '  float rho=length(vP)/radius;',
-  // Position entre le bord intérieur (0) et le bord extérieur (1).
-  '  float u=(rho-inner)/(outer-inner);',
-  // En dehors des anneaux : le fragment n'est pas dessiné.
-  '  if(u<0.||u>1.)discard;',
-  // Lecture du profil à cette position.
-  '  vec4 t=texture2D(profile,vec2(u,.5));',
-  // Épaisseur optique : le maximum multiplié par le carré de la valeur alpha du profil.
-  '  float tau=tauMax*t.a*t.a;',
-  // Point du disque, dans le plan z = 0.
-  '  vec3 P=vec3(vP,0.);',
-  // Direction du point vers la caméra.
-  '  vec3 V=normalize(camL-P);',
-  // Valeur absolue de la composante z de cette direction, au moins 0,03.
-  '  float mv=max(abs(V.z),.03);',      // cosinus de l'angle de vue par rapport au pôle
-  // Valeur absolue de la composante z de la direction du Soleil, au moins 0,03.
-  '  float ms=max(abs(sunL.z),.03);',   // idem pour le Soleil : faible près de l'équinoxe de Saturne
-  // Vus par la tranche, les anneaux ténus s'épaississent : opacité le long de la ligne de visée.
-  // Opacité : 1 − e^(−tau/mv).
-  '  float alpha=1.-exp(-tau/mv);',
-  // Épaisseur traversée par la lumière, à l'aller depuis le Soleil et au retour vers la caméra.
-  '  float x=tau*(1./ms+1./mv);',
-  // Éclat de la face éclairée.
-  '  float lit=(1.-exp(-x))*ms/(ms+mv)*2.4;',   // face éclairée : lumière renvoyée par les particules
-  // Éclat de la face sombre.
-  '  float through=1.9*(.5*x)*exp(-.5*x);',     // face sombre : lumière qui traverse (C et Cassini ressortent, B s'éteint)
-  // Face éclairée si le Soleil et la caméra sont du même côté du disque ; sinon face sombre, à 60 %.
-  '  float b=sunL.z*V.z>0.?lit:through*.6;',
-  // Éclat ramené entre 0,22 et 1.
-  '  b=.22+.78*clamp(b,0.,1.);',
-  // Ombre de Saturne (ellipsoïde aplati aux pôles) portée sur les anneaux.
+/**
+ * Couleur et opacité des anneaux, en TSL (migration WebGPU) : mêmes calculs que l'ancien GLSL. La profondeur
+ * logarithmique est gérée par le moteur.
+ * @param {object} n nœuds : sunL, camL (repère du disque), radius, inner, outer, tauMax, flatten, shade
+ * @param {import('three').Texture} profile profil radial (couleur, opacité)
+ */
+// ringFragment : le pixel du disque (début).
+const ringFragment = (n, profile) => Fn(() => {
+  // Point du disque (plan xy).
+  const P2 = positionLocal.xy.toVar();
+  // Distance au centre en rayons de Saturne, puis position dans le profil (0 au bord intérieur, 1 au bord extérieur).
+  const u = length(P2).div(n.radius).sub(n.inner).div(n.outer.sub(n.inner)).toVar();
+  // Hors des anneaux : rien.
+  If(u.lessThan(0).or(u.greaterThan(1)), () => { Discard(); });
+  // Profil à cette distance : couleur et densité.
+  const t = texture(profile, vec2(u, 0.5)).toVar();
+  // Épaisseur optique.
+  const tau = n.tauMax.mul(t.a).mul(t.a).toVar();
+  // Point en 3D et direction de la caméra.
+  const P = vec3(P2, 0).toVar(), V = normalize(n.camL.sub(P)).toVar();
+  // Cosinus de vue et du Soleil par rapport au pôle (faibles près de l'équinoxe de Saturne).
+  const mv = max(abs(V.z), 0.03).toVar(), ms = max(abs(n.sunL.z), 0.03).toVar();
+  // Opacité.
+  const alpha = float(1).sub(exp(tau.negate().div(mv)));
+  // Épaisseur traversée par la lumière.
+  const x = tau.mul(float(1).div(ms).add(float(1).div(mv))).toVar();
+  // Face éclairée : lumière renvoyée par les particules.
+  const lit = float(1).sub(exp(x.negate())).mul(ms).div(ms.add(mv)).mul(2.4);
+  // Face sombre : lumière qui traverse (C et Cassini ressortent, B s'éteint).
+  const through = x.mul(0.5).mul(exp(x.mul(-0.5))).mul(1.9);
+  // Face éclairée si le Soleil et la caméra sont du même côté ; sinon face sombre à 60 %, ramené entre 0,22 et 1.
+  const b = clamp(select(n.sunL.z.mul(V.z).greaterThan(0), lit, through.mul(0.6)), 0, 1).mul(0.78).add(0.22);
   // Direction du Soleil dans un repère où Saturne aplatie devient une sphère.
-  '  vec3 s=normalize(vec3(sunL.xy,sunL.z/flatten));',
-  // Distance, le long de cette direction, du point au plus près du centre ; positive quand Saturne est entre le point et le Soleil.
-  '  float tca=-dot(P,s);',
-  // Ombre : 1, aucune au départ.
-  '  float shadow=1.;',
-  // Du côté opposé au Soleil : distance du rayon au centre, et ombre progressive entre 0,985 et 1,02 rayon.
-  '  if(tca>0.){float d=length(P+tca*s);shadow=smoothstep(radius*.985,radius*1.02,d);}',
-  // `shade` = réglage « Ombre » (0 : anneaux entièrement éclairés ; 1 : éclairage réel et ombre de la planète).
-  // Couleur finale : le profil, multiplié par l'éclat et l'ombre selon le réglage shade ; opacité alpha.
-  '  gl_FragColor=vec4(t.rgb*mix(1.,b*mix(.03,1.,shadow),shade),alpha);',
-  // Fin de la fonction principale.
-  '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+  const s = normalize(vec3(n.sunL.xy, n.sunL.z.div(n.flatten))).toVar();
+  // Distance, le long de cette direction, du point au plus près du centre (positive : Saturne entre le point et le Soleil).
+  const tca = dot(P, s).negate().toVar();
+  // Ombre de Saturne progressive entre 0,985 et 1,02 rayon ; aucune du côté du Soleil.
+  const shadow = select(tca.greaterThan(0), smoothstep(n.radius.mul(0.985), n.radius.mul(1.02), length(P.add(s.mul(tca)))), float(1));
+  // Couleur du profil × éclat et ombre selon le réglage « Ombre » ; opacité.
+  return vec4(t.rgb.mul(mix(float(1), b.mul(mix(0.03, 1, shadow)), n.shade)), alpha);
+// Fin du pixel.
+})();
 
 /**
  * Crée le disque des anneaux pour une Saturne de rayon équatorial `radius` (unités de la scène).
@@ -123,8 +99,15 @@ export function createSaturnRings(radius, sunPosition) {
   const mesh = new THREE.Mesh(
     // Géométrie : un anneau plat entre les deux rayons, en 256 secteurs.
     new THREE.RingGeometry(radius * RING_INNER, radius * RING_OUTER, 256, 1),
-    // Matériau à shader : les deux faces dessinées, transparent, sans écriture de la profondeur.
-    new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide, transparent: true, depthWrite: false })
+    // Matériau à nœuds : les deux faces dessinées, transparent, sans écriture de la profondeur ; uniforms gardés dans
+    // userData (réglage « Ombre » piloté par le moteur, voir setup.jsx).
+    Object.assign(new MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }), {
+      // Le pixel (variables relues avant chaque rendu).
+      fragmentNode: ringFragment(sharedUniforms(uniforms), profile),
+      // Les uniforms.
+      userData: { uniforms },
+    // Fin du matériau.
+    })
   // Fin du maillage.
   );
   // Avant chaque rendu du maillage (début).

@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 // Importe le réglage du rendu comme three.js 0.128 (sortie linéaire).
-import { legacyRenderer } from '../../shared/lib/three/legacyLook.js';
+import { createRenderer } from '../../shared/lib/three/renderer.js';
 import { D, lonLatToVec } from '../OrbitEngine/ephemeris.jsx';
 import { TILT_MAX_ANGLE } from '../CameraEngine/cameraTilt.jsx';
 import { bodyId } from '../LabelEngine/bodyPlaces.jsx';
@@ -587,7 +587,7 @@ export const compassMethods = {
       // Son nom.
       canvas.dataset.engine = 'atmosphere-overlay';
       // Moteur de rendu transparent sur ce canevas.
-      const renderer = legacyRenderer(new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, logarithmicDepthBuffer: this.renderer.capabilities.logarithmicDepthBuffer }));
+      const renderer = createRenderer({ canvas, alpha: true, antialias: false, logarithmicDepthBuffer: Boolean(this.renderer.logarithmicDepthBuffer ?? this.renderer.capabilities?.logarithmicDepthBuffer) });
       // Fond transparent.
       renderer.setClearColor(0x000000, 0);
       // Gardée.
@@ -629,7 +629,8 @@ export const compassMethods = {
     // Coquille de l'atmosphère en mode couche : le sol du globe n'est plus assombri sous la caméra.
     atmo?.userData.overlayMode?.(true);
     // Une image de la pollution lumineuse, de l'atmosphère et des nuages.
-    o.renderer.render(this.scene, cam);
+    // Couche pas encore prête (WebGPURenderer asynchrone) : rien cette image.
+    if (o.renderer.isReady) o.renderer.render(this.scene, cam);
     // Mode d'origine rendu pour la scène three.js.
     atmo?.userData.overlayMode?.(false);
     // Calques de la caméra rendus.
@@ -651,7 +652,7 @@ export const compassMethods = {
     // L'astre tuilé et son repère.
     const tb = this.tiledById?.[bodyId];
     // Sans astre, moteur arrêté ou en pause : rien.
-    if (!tb || this.stopped || this.paused || this.suspended) return;
+    if (!tb || this.stopped || this.paused || this.suspended || this.renderer.isReady === false) return;
     // Repère des tuiles de l'astre (sphère de rayon 1, axe des pôles = +Y), matrices à jour.
     const root = tb.tiles.root;
     // Matrices du repère à jour.

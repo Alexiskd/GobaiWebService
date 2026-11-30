@@ -1,77 +1,100 @@
 /**
- * Shader de la couche de pollution lumineuse : une coque à peine au-dessus du sol de la Terre, sous les nuages,
- * qui montre la mosaïque mondiale des lumières (atlas 2025 en couleurs naturelles, déjà chargée par les tuiles de la
- * Terre) seulement sur la face de nuit, en lumière ajoutée. Mêmes formules que pollution-lumineuse.math.js.
+ * Shaders de la couche de pollution lumineuse, en TSL (migration WebGPU) : une coque à peine au-dessus du sol de la
+ * Terre, sous les nuages, qui montre la mosaïque mondiale des lumières (atlas 2025 en couleurs naturelles, déjà
+ * chargée par les tuiles de la Terre) seulement sur la face de nuit, en lumière ajoutée ; et l'ombre de la face de
+ * nuit posée sur le globe CesiumJS. Mêmes formules que pollution-lumineuse.math.js (testées là-bas) et que les
+ * anciens shaders GLSL. La profondeur logarithmique est gérée par le moteur.
  */
 
-// Déclare et exporte le shader de sommets (début).
-export const pollutionVertexShader = [
-  // Direction du point dans le repère des tuiles (sphère de rayon 1, axe des pôles = +Y).
-  'varying vec3 vDir;',
-  // Profondeur logarithmique de three.js, si le moteur de rendu l'utilise.
-  '#include <common>',
-  // Déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_vertex>',
-  // Fonction principale : la direction, puis la position à l'écran.
-  'void main(){vDir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);',
-  // Profondeur logarithmique. Fin de la fonction principale.
-  '#include <logdepthbuf_vertex>', '}',
-// Fin du shader de sommets.
-].join('\n');
+// Importe les nœuds TSL utilisés.
+import { Discard, Fn, If, asin, atan, clamp, dot, exp, float, log, max, normalize, positionLocal, pow, select, smoothstep, tan, vec2, vec3 } from 'three/tsl';
+// Importe le pont des uniforms partagés (objets { value }) vers TSL.
+import { sharedTexture, sharedUniform } from '../../Engine/shared/lib/three/tslUniforms.js';
 
-// Déclare et exporte le shader de fragments (début).
-export const pollutionFragmentShader = [
-  // Mosaïque des lumières, sa présence, la direction du Soleil (repère des tuiles), l'ombre, l'interrupteur et la vue
-  // de nuit, le stockage en lumière linéaire, l'intensité.
-  'uniform sampler2D lgMap;uniform float lgOn;uniform vec3 sunDir;uniform float shade;uniform float lightsOn;uniform float lightView;uniform float ltLinear;uniform float intensity;',
-  // Direction du point.
-  'varying vec3 vDir;',
-  // Déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_fragment>',
-  // Fonction principale (début) : profondeur logarithmique.
-  'void main(){',
-  // Profondeur logarithmique.
-  '#include <logdepthbuf_fragment>',
-  // Lumières coupées ou mosaïque absente : rien.
-  'if(lightsOn<.5||lgOn<.5){discard;}',
-  // Direction normalisée, longitude et latitude (bornée au Web Mercator).
-  'vec3 d=normalize(vDir);float lon=atan(-d.z,d.x);float lat=clamp(asin(clamp(d.y,-1.,1.)),-1.48442,1.48442);',
-  // Position dans la mosaïque : u = longitude, v = ordonnée Mercator (texture retournée : nord en haut).
-  'vec2 uv=vec2(lon/6.2831853+.5,.5+log(tan(.78539816+lat*.5))/6.2831853);',
-  // Part de nuit : crépuscule de +0,05 à −0,12 ; vue de nuit : partout.
-  'float c=dot(d,normalize(sunDir));float night=lightView>.5?1.:smoothstep(.05,-.12,c);',
-  // Rien de jour, ni sans ombre (bouton « Ombre » coupé : astres entièrement éclairés).
-  'float k=night*(lightView>.5?1.:shade)*intensity;if(k<.002){discard;}',
-  // Couleur de la mosaïque ; stockée en lumière linéaire : ramenée en sRGB pour l'écran.
-  'vec3 col=texture2D(lgMap,uv).rgb;if(ltLinear>.5){col=pow(col,vec3(1./2.2));}',
-  // Lumière ajoutée (fond transparent, mélange additif). Fin de la fonction principale.
-  'gl_FragColor=vec4(col*k,1.);}',
-// Fin du shader de fragments.
-].join('\n');
+/** Latitude maximale du Web Mercator (rad), comme dans la mosaïque. */
+// Déclare et exporte la limite.
+export const MERCATOR_LAT_MAX = 1.48442;
 
-// Déclare et exporte le shader de fragments de l'ombre (début) : face de nuit de la Terre posée sur le globe CesiumJS,
-// en alpha prémultiplié (fond × (1 − alpha) + lueur du crépuscule). Mêmes formules que dayLight et shadowAlpha
-// (pollution-lumineuse.math.js).
-export const shadowFragmentShader = [
-  // Direction du Soleil (repère des tuiles), ombre, vue de nuit et intensité (fondu du zoom).
-  'uniform vec3 sunDir;uniform float shade;uniform float lightView;uniform float intensity;',
-  // Direction du point.
-  'varying vec3 vDir;',
-  // Déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_fragment>',
-  // Fonction principale (début) et profondeur logarithmique.
-  'void main(){', '#include <logdepthbuf_fragment>',
-  // Force de l'ombre : bouton « Ombre » × fondu du zoom (vue de nuit : entière).
-  'float k=(lightView>.5?1.:shade)*intensity;if(k<.002){discard;}',
-  // Cosinus de la hauteur du Soleil au point.
-  'float c=dot(normalize(vDir),normalize(sunDir));',
-  // Lumière du sol : dégradé en S de −0,28 (fin du crépuscule) à +0,30 (plein jour), jour atténué quand le Soleil est bas.
-  'float t=clamp((c+.28)/.58,0.,1.);float l=t*t*(3.-2.*t)*(.75+.25*clamp(c,0.,1.));if(lightView>.5){l=0.;}',
-  // Opacité de l'ombre (plancher de nuit 4 %).
-  'float a=(1.-l)*.96*k;if(a<.002){discard;}',
-  // Lueur chaude du crépuscule, juste après le coucher (bande étroite, discrète).
-  'float g=exp(-pow((c+.04)/.06,2.))*.05*k*(1.-lightView);',
-  // Alpha prémultiplié. Fin de la fonction principale.
-  'gl_FragColor=vec4(vec3(1.,.48,.22)*g,a);}',
-// Fin du shader de l'ombre.
-].join('\n');
+/**
+ * Nœuds des uniforms de la couche, à partir de ses objets `{ value }` (partagés avec les tuiles de la Terre).
+ * @param {object} u uniforms de la couche (LightPollutionLayer.uniforms)
+ */
+// Déclare et exporte pollutionNodes (début).
+export function pollutionNodes(u) {
+  // Chaque uniform relu avant chaque rendu.
+  return {
+    // Interrupteurs et réglages (nombres).
+    lgOn: sharedUniform(u.lgOn), lightsOn: sharedUniform(u.lightsOn), lightView: sharedUniform(u.lightView),
+    ltLinear: sharedUniform(u.ltLinear), shade: sharedUniform(u.shade), intensity: sharedUniform(u.intensity),
+    // Direction du Soleil (repère des tuiles).
+    sunDir: sharedUniform(u.sunDir),
+  // Fin des nœuds.
+  };
+// Fin de pollutionNodes.
+}
+
+/**
+ * Couleur des lumières de la nuit (lumière ajoutée) ; pixel jeté si les lumières sont coupées ou de jour.
+ * @param {object} n nœuds (pollutionNodes)
+ * @param {{ value: import('three').Texture }} lgMap uniform partagé de la mosaïque des lumières
+ */
+// Déclare et exporte pollutionColor (début).
+export const pollutionColor = (n, lgMap) => Fn(() => {
+  // Lumières coupées (interrupteur ou mosaïque absente) : rien.
+  If(n.lightsOn.lessThan(0.5).or(n.lgOn.lessThan(0.5)), () => { Discard(); });
+  // Direction du point sur la coque (sphère de rayon ≈ 1, centrée sur la Terre).
+  const d = normalize(positionLocal).toVar();
+  // Longitude (−z = est) et latitude bornée au Web Mercator.
+  const lon = atan(d.z.negate(), d.x), lat = clamp(asin(clamp(d.y, -1, 1)), -MERCATOR_LAT_MAX, MERCATOR_LAT_MAX);
+  // Coordonnées dans la mosaïque Web Mercator.
+  const uv = vec2(lon.div(6.2831853).add(0.5), log(tan(lat.mul(0.5).add(0.78539816))).div(6.2831853).add(0.5));
+  // Cosinus de l'angle au Soleil.
+  const c = dot(d, normalize(n.sunDir));
+  // Part de nuit (vue de nuit : partout).
+  const night = select(n.lightView.greaterThan(0.5), float(1), smoothstep(0.05, -0.12, c));
+  // Intensité : nuit × ombre × fondu du zoom.
+  const k = night.mul(select(n.lightView.greaterThan(0.5), float(1), n.shade)).mul(n.intensity).toVar();
+  // Trop faible : rien.
+  If(k.lessThan(0.002), () => { Discard(); });
+  // Couleur de la mosaïque, ramenée en sRGB si elle est lue en lumière linéaire.
+  const raw = sharedTexture(lgMap, uv).rgb;
+  // Couleur lue.
+  const col = select(n.ltLinear.greaterThan(0.5), pow(raw, vec3(1 / 2.2)), raw);
+  // Lumière ajoutée.
+  return col.mul(k);
+// Fin de pollutionColor.
+})();
+
+/**
+ * Ombre de la face de nuit : couleur (lueur orangée du terminateur) et opacité ; pixel jeté là où il fait jour.
+ * @param {object} n nœuds (pollutionNodes)
+ * @returns {{ color, alpha }} nœuds de la couleur et de l'opacité
+ */
+// Déclare et exporte shadowColor (début).
+export function shadowColor(n) {
+  // Intensité : ombre × fondu du zoom (vue de nuit : pleine).
+  const k = select(n.lightView.greaterThan(0.5), float(1), n.shade).mul(n.intensity);
+  // Cosinus de l'angle au Soleil.
+  const c = dot(normalize(positionLocal), normalize(n.sunDir));
+  // Lumière du jour (même courbe que dayLight) ; vue de nuit : aucune.
+  const t = clamp(c.add(0.28).div(0.58), 0, 1);
+  // Lissage et assombrissement près du terminateur.
+  const l = select(n.lightView.greaterThan(0.5), float(0), t.mul(t).mul(t.mul(-2).add(3)).mul(clamp(c, 0, 1).mul(0.25).add(0.75)));
+  // Opacité de l'ombre.
+  const alpha = Fn(() => {
+    // Trop faible : rien.
+    If(k.lessThan(0.002), () => { Discard(); });
+    // Opacité.
+    const a = float(1).sub(l).mul(0.96).mul(k).toVar();
+    // Trop faible : rien.
+    If(a.lessThan(0.002), () => { Discard(); });
+    // L'opacité.
+    return a;
+  // Fin de l'opacité.
+  })();
+  // Lueur orangée au terminateur (absente en vue de nuit).
+  const g = exp(pow(c.add(0.04).div(0.06), 2).negate()).mul(0.05).mul(k).mul(float(1).sub(n.lightView));
+  // Couleur et opacité.
+  return { color: vec3(1, 0.48, 0.22).mul(max(g, 0)), alpha };
+// Fin de shadowColor.
+}

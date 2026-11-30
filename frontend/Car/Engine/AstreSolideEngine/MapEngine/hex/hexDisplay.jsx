@@ -1,5 +1,7 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe la création d'un matériau de tuile (TSL).
+import { createTileMaterial } from '../tiles/tileShaders.jsx';
 // Importe tileKey, la clé d'une tuile, depuis mercator.
 import { tileKey } from '../mercator.jsx';
 // Importe tileRadius, le rayon auquel un niveau est posé, depuis tileGeometry.
@@ -638,29 +640,18 @@ export class HexDisplay {
     const base = pair.base;
     // Matériau libre, s'il y en a un.
     let mat = this.pool.pop();
-    // Sinon (début).
+    // Sinon (début) : nouveau matériau de tuile (TSL), sur un objet de variables propre ; opaque, le fondu se fait en
+    // tramage dans le shader (des pixels non dessinés), pas par transparence ; mêmes faces.
     if (!mat) {
-      // Nouveau matériau (début).
-      mat = new THREE.ShaderMaterial({
-        // Sans variable pour l'instant.
-        uniforms: {},
-        // Même shader de sommet.
-        vertexShader: base.vertexShader,
-        // Même shader de fragment.
-        fragmentShader: base.fragmentShader,
-        // Opaque : le fondu se fait en tramage dans le shader (des pixels non dessinés), pas par transparence.
-        transparent: false,
-      // Fin du matériau.
-      });
-      // Mêmes extensions.
-      mat.extensions = base.extensions;
-      // Mêmes faces.
-      mat.side = base.side;
       // Son opacité propre.
-      mat.fadeAlpha = { value: 0 };
+      const fadeAlpha = { value: 0 };
+      // Le matériau, sur une copie des variables de la tuile (relues avant chaque rendu, cases remplaçables).
+      mat = createTileMaterial({ ...base.uniforms, alpha: fadeAlpha }, { side: base.side, transparent: false });
+      // Garde son opacité.
+      mat.fadeAlpha = fadeAlpha;
     // Fin de ce cas.
     }
-    // Sur place : le moteur de rendu garde cet objet `uniforms`, seules ses cases changent de propriétaire.
+    // Sur place : les nœuds du matériau relisent cet objet `uniforms`, seules ses cases changent de propriétaire.
     // Recopie les variables uniformes de la tuile.
     Object.assign(mat.uniforms, base.uniforms);
     // Remplace l'opacité par la sienne.

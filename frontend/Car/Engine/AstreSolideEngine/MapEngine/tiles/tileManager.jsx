@@ -1,5 +1,7 @@
 // Importe et lance la remise à zéro des anciens choix de calques (tous actifs depuis la refonte).
 import '../../../shared/lib/settings/resetLayerChoices.js';
+// Importe le filtrage anisotrope maximal du moteur (WebGPU ou WebGL).
+import { maxAnisotropy } from '../../../shared/lib/three/renderer.js';
 // Importe uploadShare, la part des envois de tuiles autorisée, depuis powerSaver.
 import { uploadShare } from '../../PerfEngine/powerSaver.jsx';
 
@@ -498,7 +500,7 @@ export class TileManager {
       uniforms: this.uniforms,
       // Filtrage anisotrope des tuiles : celui du profil (16 ; l'horizon et la vue 3/4 restent nets au lieu de baver),
       // sans dépasser celui de la carte graphique.
-      maxAnisotropy: tileAnisotropy(engine.power, engine.renderer.capabilities.getMaxAnisotropy()),
+      maxAnisotropy: tileAnisotropy(engine.power, maxAnisotropy(engine.renderer)),
       // Nombre de tuiles gardées : 260.
       capacity: 260,
       // Téléchargements simultanés : ceux de l'astre (davantage pour un astre servi en HTTP/2 par l'API), sinon 6.
