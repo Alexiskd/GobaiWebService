@@ -1,5 +1,7 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe les points de taille fixe à l'écran, compatibles WebGPU (sprites instanciés).
+import { createScreenPoints, pointAttribute } from '../../shared/lib/three/screenPoints.js';
 // Importe la mise en sRGB d'une texture (ancien encoding = sRGBEncoding).
 import { srgbTexture } from '../../shared/lib/three/legacyLook.js';
 // Importe Line2, la ligne à largeur réglable en pixels, des exemples de three.js.
@@ -651,27 +653,27 @@ export class MoonOrbiters {
     // Géométrie du point de la sonde.
     const dotGeo = new THREE.BufferGeometry();
     // Une seule position.
-    dotGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+    dotGeo.setAttribute('position', pointAttribute(new Float32Array(3)));
     // Point net (début).
-    const dot = noCull(new THREE.Points(dotGeo, new THREE.PointsMaterial({
+    const dot = noCull(createScreenPoints(dotGeo.attributes.position, {
       // Couleur, taille fixe à l'écran et texture du disque net.
-      color, size: STYLE.dot, sizeAttenuation: false, map: this.textures.dot,
+      color, size: STYLE.dot, map: this.textures.dot,
       // Transparent, sans écriture de profondeur.
       transparent: true, alphaTest: 0.05, depthWrite: false,
     // Fin du point.
-    })));
+    }));
     // Masqué au départ.
     dot.visible = false;
     // Rang de dessin 5.
     dot.renderOrder = 5;
     // Aura (début).
-    const halo = noCull(new THREE.Points(dotGeo, new THREE.PointsMaterial({
+    const halo = noCull(createScreenPoints(dotGeo.attributes.position, {
       // Couleur, taille fixe à l'écran et texture du dégradé.
-      color, size: STYLE.halo, sizeAttenuation: false, map: this.textures.halo,
+      color, size: STYLE.halo, map: this.textures.halo,
       // Transparente, opacité 0,85, en mélange additif.
       transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending,
     // Fin de l'aura.
-    })));
+    }));
     // Masquée au départ.
     halo.visible = false;
     // Rang de dessin 3.
@@ -681,15 +683,15 @@ export class MoonOrbiters {
     // Géométrie des apsides.
     const apsisGeo = new THREE.BufferGeometry();
     // Deux positions.
-    apsisGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    apsisGeo.setAttribute('position', pointAttribute(new Float32Array(6)));
     // Points des apsides (début).
-    const apsis = noCull(new THREE.Points(apsisGeo, new THREE.PointsMaterial({
+    const apsis = noCull(createScreenPoints(apsisGeo.attributes.position, {
       // Couleur de la sonde éclaircie de 40 %, taille fixe à l'écran.
       color: color.clone().lerp(new THREE.Color('#ffffff'), 0.4), size: STYLE.apsis, sizeAttenuation: false,
       // Texture du disque net, transparent, sans écriture de profondeur.
       map: this.textures.dot, transparent: true, alphaTest: 0.05, depthWrite: false,
     // Fin des points.
-    })));
+    }));
     // Masqués au départ.
     apsis.visible = false;
     // Rang de dessin 4.

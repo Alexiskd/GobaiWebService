@@ -3,6 +3,8 @@
  * Installées sur SolarEngine.prototype par installMethods : `this` est le moteur.
  */
 import * as THREE from 'three';
+// Importe les points de taille fixe à l'écran, compatibles WebGPU (étoiles Gaia).
+import { createScreenPoints } from '../../shared/lib/three/screenPoints.js';
 // Importe le réglage du rendu comme three.js 0.128 (sortie linéaire, intensités des lumières).
 import { LEGACY_LIGHT_SCALE } from '../../shared/lib/three/legacyLook.js';
 // Importe la création du moteur de rendu (WebGPURenderer, repli WebGL 2).
@@ -1010,7 +1012,7 @@ export const setupMethods = {
     this.interstellarConfig = config;
     this.interstellarCatalog = createAstronomicalCatalogService({ maxRows: 500 });
     this.gaiaSectorStreamer = new GaiaDR3SectorStreamer({ catalogService: this.interstellarCatalog, maxConcurrent: 2, maxStarsPerCone: 500 });
-    this.gaiaStarfieldLayer = new GaiaStarfieldLayer({ THREE, scene: this.scene, parsecToSceneUnits: config.parsecToSceneUnits });
+    this.gaiaStarfieldLayer = new GaiaStarfieldLayer({ THREE, screenPoints: { create: createScreenPoints }, scene: this.scene, parsecToSceneUnits: config.parsecToSceneUnits });
     this.gaiaLoadedStars = new Map();
     this.gaiaStarOwners = new Map();
     this.gaiaManualStarIds = new Set();
