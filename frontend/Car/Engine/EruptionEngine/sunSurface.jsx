@@ -1,5 +1,11 @@
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
+// Importe les matériaux à nœuds de WebGPURenderer (fonctionnent aussi en WebGL 2).
+import { MeshBasicNodeMaterial, PointsNodeMaterial } from 'three/webgpu';
+// Importe les nœuds TSL utilisés.
+import { Break, Discard, Fn, If, Loop, PI, abs, clamp, dot, float, instancedBufferAttribute, length, max, mix, mod, modelNormalMatrix, modelViewMatrix, normalLocal, normalize, positionLocal, positionViewDirection, pow, sin, smoothstep, step, uniform, uniformArray, uv, vec3, vec4 } from 'three/tsl';
+// Importe le bruit de valeur (le même que les nuages).
+import { cNoise } from '../AstreSolideEngine/AtmosphereEngine/atmosphereClouds.jsx';
 // Importe les constantes et les calculs des éruptions, depuis sunSurfaceMath.
 import { ERUPTION_BURST_S, ERUPTION_GRAVITY, MAX_SITES, buildEruptionAttributes, eruptionSites } from './sunSurfaceMath.jsx';
 
@@ -10,184 +16,133 @@ import { ERUPTION_BURST_S, ERUPTION_GRAVITY, MAX_SITES, buildEruptionAttributes,
 // processeur ne fait rien à chaque image, à part donner l'heure. Tout est exprimé dans le repère du Soleil (axe y =
 // pôle nord) : la surface et les éruptions tournent avec lui.
 
-// Code GLSL du bruit procédural, commun aux deux profils (début).
-const noiseChunk = [
-  // Nombre pseudo-aléatoire entre 0 et 1 à partir d'un point de l'espace.
-  'float sHash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}',
-  // Bruit lissé : mélange des huit valeurs aux coins du cube qui contient le point (début).
-  'float sNoise(vec3 x){vec3 i=floor(x);vec3 f=fract(x);f=f*f*(3.-2.*f);',
-  // Face du bas du cube.
-  '  float a=mix(mix(sHash(i),sHash(i+vec3(1.,0.,0.)),f.x),mix(sHash(i+vec3(0.,1.,0.)),sHash(i+vec3(1.,1.,0.)),f.x),f.y);',
-  // Face du haut du cube.
-  '  float b=mix(mix(sHash(i+vec3(0.,0.,1.)),sHash(i+vec3(1.,0.,1.)),f.x),mix(sHash(i+vec3(0.,1.,1.)),sHash(i+vec3(1.,1.,1.)),f.x),f.y);',
-  // Mélange des deux faces, puis fin de la fonction.
-  '  return mix(a,b,f.z);}',
-  // Bruit fractal : somme de OCTAVES bruits de plus en plus fins et de moins en moins forts, ramenée entre 0 et 1.
-  'float sFbm(vec3 p){float a=.5;float s=0.;float n=0.;for(int i=0;i<OCTAVES;i++){s+=a*sNoise(p);n+=a;p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s/n;}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+/**
+ * FBM du Soleil en TSL (migration WebGPU) : même bruit de valeur que les nuages (cNoise), normalisé par la somme des
+ * amplitudes, 5 octaves. Fonction écrite une seule fois dans le shader.
+ */
+// Déclare sFbm (nœud : p).
+const sFbm = /*@__PURE__*/ Fn(([p0]) => {
+  // Amplitude, somme, total des amplitudes et point courant.
+  const a = float(0.5).toVar(), s = float(0).toVar(), n = float(0).toVar(), p = vec3(p0).toVar();
+  // Cinq octaves (début).
+  Loop(5, () => {
+    // Ajoute le bruit.
+    s.addAssign(a.mul(cNoise(p))); n.addAssign(a);
+    // Fréquence doublée, décalée ; amplitude divisée par deux.
+    p.assign(p.mul(2.03).add(vec3(1.7, 9.2, 3.1))); a.mulAssign(0.5);
+  // Fin de l'octave.
+  });
+  // Somme normalisée.
+  return s.div(n);
+// Fin de sFbm.
+}).setLayout({ name: 'sFbm', type: 'float', inputs: [{ name: 'p', type: 'vec3' }] });
 
-// Code GLSL du shader de sommets de la surface (début).
-const surfaceVertex = [
-  // Inclusions de three.js : fonctions communes et déclarations de la profondeur logarithmique.
-  '#include <common>', '#include <logdepthbuf_pars_vertex>',
-  // Variables transmises au shader de fragments : le point dans le repère du Soleil, la normale et la direction de la caméra.
-  'varying vec3 vDir;varying vec3 vN;varying vec3 vV;',
-  // Début de la fonction principale.
-  'void main(){',
-  // Point de la surface dans le repère du Soleil : le bruit y est accroché et tourne avec lui.
-  '  vDir=position;',
-  // Normale dans le repère de la caméra.
-  '  vN=normalMatrix*normal;',
-  // Position dans le repère de la caméra.
-  '  vec4 mv=modelViewMatrix*vec4(position,1.);',
-  // Direction du point vers la caméra.
-  '  vV=-mv.xyz;',
-  // Position à l'écran.
-  '  gl_Position=projectionMatrix*mv;',
-  // Inclusion de la profondeur logarithmique, puis fin de la fonction principale.
-  '#include <logdepthbuf_vertex>', '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+/**
+ * Pixel de la surface du Soleil, en TSL : cellules de convection, granulation, filaments sombres, assombrissement du
+ * bord, régions actives (taches brillantes et pieds d'éruption). Mêmes calculs que l'ancien GLSL.
+ * @param {object} n nœuds : time, burst, siteCount, siteDir (tableau vec3), siteCycle (tableau vec2)
+ */
+// surfaceFragment : le pixel (début).
+const surfaceFragment = (n) => Fn(() => {
+  // Point de la sphère unité et temps lent.
+  const p = normalize(positionLocal).toVar(), t = n.time.mul(0.04).toVar();
+  // Cellules et grains.
+  const cells = sFbm(p.mul(6).add(vec3(0, t, 0))).toVar(), grains = sFbm(p.mul(28).add(vec3(t.mul(2), 0, t.negate()))).toVar();
+  // Chaleur.
+  const heat = cells.mul(0.6).add(grains.mul(0.4)).toVar();
+  // Filaments sombres hors des cellules chaudes.
+  const filament = float(1).sub(smoothstep(0, 0.03, abs(sFbm(p.mul(3.2).add(vec3(11, t.mul(-0.3), 5))).sub(0.5)))).mul(float(1).sub(smoothstep(0.44, 0.5, cells)));
+  // Cosinus de l'angle de vue (assombrissement du bord).
+  const mu = max(dot(normalize(modelNormalMatrix.mul(normalLocal)), positionViewDirection), 0).toVar();
+  // Couleur selon la chaleur.
+  const col = mix(vec3(0.36, 0.05, 0), vec3(0.92, 0.3, 0.03), smoothstep(0.38, 0.52, heat)).toVar();
+  // Plus chaud : orangé clair.
+  col.assign(mix(col, vec3(1, 0.6, 0.12), smoothstep(0.54, 0.68, heat)));
+  // Filaments et bord.
+  col.mulAssign(mix(1, 0.3, filament)); col.mulAssign(pow(mu, 0.5).mul(0.28).add(0.72));
+  // Lueur des régions et éruptions.
+  const glow = float(0).toVar(), flare = float(0).toVar();
+  // Chaque région (début).
+  Loop(MAX_SITES, ({ i }) => {
+    // Au-delà des régions posées : fin.
+    If(float(i).greaterThanEqual(n.siteCount), () => { Break(); });
+    // Cycle de la région : période (x) et décalage (y).
+    const cyc = n.siteCycle.element(i);
+    // Âge dans le cycle.
+    const a = mod(n.time.sub(cyc.y), cyc.x).toVar();
+    // Enveloppe de la gerbe.
+    const env = smoothstep(0, 0.5, a).mul(float(1).sub(smoothstep(n.burst, n.burst.add(4), a))).toVar();
+    // Proximité du point à la région.
+    const d = dot(p, n.siteDir.element(i)).toVar();
+    // Tache brillante.
+    glow.addAssign(smoothstep(0.965, 0.998, d).mul(grains.mul(0.9).add(0.35)).mul(env.add(0.55)));
+    // Pied d'éruption.
+    flare.addAssign(env.add(0.25).mul(smoothstep(0.994, 0.9997, d)));
+  // Fin des régions.
+  });
+  // Lueurs ajoutées et liseré rouge au bord.
+  col.addAssign(vec3(1, 0.7, 0.18).mul(glow)); col.addAssign(vec3(1, 0.92, 0.7).mul(flare)); col.addAssign(vec3(1, 0.3, 0.05).mul(pow(float(1).sub(mu), 2.5)).mul(0.6));
+  // Le pixel.
+  return vec4(col, 1);
+// Fin du pixel.
+})();
 
-// Code GLSL du shader de fragments de la surface (début).
-const surfaceFragment = [
-  // Inclusion de three.js : déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_fragment>',
-  // Variables uniformes : le temps, la durée d'une gerbe, le nombre de régions actives, leur direction et leur cycle.
-  `uniform float time;uniform float burst;uniform int siteCount;uniform vec3 siteDir[${MAX_SITES}];uniform vec2 siteCycle[${MAX_SITES}];`,
-  // Variables reçues du shader de sommets.
-  'varying vec3 vDir;varying vec3 vN;varying vec3 vV;',
-  // Le bruit procédural.
-  noiseChunk,
-  // Début de la fonction principale.
-  'void main(){',
-  // Inclusion de la profondeur logarithmique.
-  '#include <logdepthbuf_fragment>',
-  // Point de la surface, unitaire.
-  '  vec3 p=normalize(vDir);',
-  // Temps ralenti : la surface bouillonne lentement.
-  '  float t=time*.04;',
-  // Grandes cellules de convection, qui dérivent lentement.
-  '  float cells=sFbm(p*6.+vec3(0.,t,0.));',
-  // Granulation fine, plus rapide.
-  '  float grains=sFbm(p*28.+vec3(t*2.,0.,-t));',
-  // Chaleur du point : mélange des deux.
-  '  float heat=.6*cells+.4*grains;',
-  // Filaments sombres : lignes fines où un bruit large passe par sa valeur moyenne, dans les zones les plus froides.
-  '  float filament=(1.-smoothstep(0.,.03,abs(sFbm(p*3.2+vec3(11.,-t*.3,5.))-.5)))*(1.-smoothstep(.44,.5,cells));',
-  // Cosinus de l’angle entre la surface et la direction de la caméra : 1 au centre du disque, 0 au bord.
-  '  float mu=max(dot(normalize(vN),normalize(vV)),0.);',
-  // Couleur, sur le modèle des vues de la sonde SDO : du rouge sombre à l’orange selon la chaleur.
-  '  vec3 col=mix(vec3(.36,.05,.0),vec3(.92,.3,.03),smoothstep(.38,.52,heat));',
-  // Points les plus chauds : orange clair.
-  '  col=mix(col,vec3(1.,.6,.12),smoothstep(.54,.68,heat));',
-  // Filaments : bien plus sombres.
-  '  col*=mix(1.,.3,filament);',
-  // Bord légèrement assombri.
-  '  col*=.72+.28*pow(mu,.5);',
-  // Éclat des régions actives et du cœur des éruptions, à zéro au départ.
-  '  float glow=0.;float flare=0.;',
-  // Pour chaque région active (début).
-  `  for(int i=0;i<${MAX_SITES};i++){`,
-  // Au-delà du nombre de régions : arrêt.
-  '    if(i>=siteCount)break;',
-  // Temps écoulé depuis le début de la gerbe de cette région.
-  '    float a=mod(time-siteCycle[i].y,siteCycle[i].x);',
-  // Force de l’éruption : monte en une demi-seconde, puis s’éteint en quatre secondes après la gerbe.
-  '    float env=smoothstep(0.,.5,a)*(1.-smoothstep(burst,burst+4.,a));',
-  // Proximité de la région : 1 en son centre, 0 ailleurs.
-  '    float d=dot(p,siteDir[i]);',
-  // Région active : plage jaune toujours visible, morcelée par la granulation, plus vive pendant l’éruption.
-  '    glow+=smoothstep(.965,.998,d)*(.35+.9*grains)*(.55+env);',
-  // Cœur de l’éruption : point presque blanc.
-  '    flare+=(.25+env)*smoothstep(.994,.9997,d);',
-  // Fin de la boucle.
-  '  }',
-  // Ajoute les régions actives, jaune orangé.
-  '  col+=vec3(1.,.7,.18)*glow;',
-  // Ajoute le cœur des éruptions, jaune très clair.
-  '  col+=vec3(1.,.92,.7)*flare;',
-  // Liseré rouge orangé lumineux au bord du disque (chromosphère).
-  '  col+=vec3(1.,.3,.05)*pow(1.-mu,2.5)*.6;',
-  // Couleur finale, opaque.
-  '  gl_FragColor=vec4(col,1.);',
-  // Fin de la fonction principale.
-  '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
-
-// Code GLSL du shader de sommets des éruptions (début).
-const eruptionVertex = [
-  // Inclusions de three.js : fonctions communes et déclarations de la profondeur logarithmique.
-  '#include <common>', '#include <logdepthbuf_pars_vertex>',
-  // Variables uniformes : le temps, la gravité, le rayon du Soleil et l’échelle en pixels de l’écran.
-  'uniform float time;uniform float gravity;uniform float radius;uniform float pixels;',
-  // Attributs du grain : sa direction de départ le long de la surface, son lancement et le cycle de sa région.
-  'attribute vec3 slide;attribute vec4 launch;attribute vec2 cycle;',
-  // Variables transmises au shader de fragments : la chaleur du grain et son opacité.
-  'varying float vHeat;varying float vAlpha;',
-  // Début de la fonction principale.
-  'void main(){',
-  // Âge du grain : temps écoulé depuis son départ, ramené dans la période de sa région.
-  '  float age=mod(time-cycle.y-launch.z,cycle.x);',
-  // Durée de son vol : 2·vUp/g.
-  '  float flight=2.*launch.x/gravity;',
-  // En vol (1) ou retombé (0).
-  '  float alive=step(age,flight);',
-  // Hauteur balistique, en rayons : vUp·t − g·t²/2, jamais sous la surface.
-  '  float h=max(launch.x*age-.5*gravity*age*age,0.);',
-  // Pied du grain, unitaire.
-  '  vec3 foot=normalize(position);',
-  // Direction du grain : il glisse le long de la surface à la vitesse vTan.
-  '  vec3 dir=normalize(foot+slide*launch.y*age);',
-  // Position du grain, dans le repère de la caméra.
-  '  vec4 mv=modelViewMatrix*vec4(dir*radius*(1.+h*alive),1.);',
-  // Position à l’écran.
-  '  gl_Position=projectionMatrix*mv;',
-  // Inclusion de la profondeur logarithmique.
-  '#include <logdepthbuf_vertex>',
-  // Avancement du vol, entre 0 et 1.
-  '  float k=clamp(age/flight,0.,1.);',
-  // Chaleur : le grain part brûlant et refroidit.
-  '  vHeat=1.-k;',
-  // Taille à l’écran, en pixels : 0,017 rayon solaire, selon la taille relative du grain et la distance.
-  '  float size=launch.w*.017*radius*pixels/max(-mv.z,1e-6);',
-  // Opacité : nulle au départ et à la retombée, et quand le grain fait moins d’un pixel (Soleil vu de loin).
-  '  vAlpha=alive*sin(k*PI)*smoothstep(.4,1.4,size);',
-  // Taille du point, entre 1 et 48 pixels ; nulle si le grain est retombé.
-  '  gl_PointSize=alive*clamp(size,1.,48.);',
-  // Fin de la fonction principale.
-  '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
-
-// Code GLSL du shader de fragments des éruptions (début).
-const eruptionFragment = [
-  // Inclusion de three.js : déclarations de la profondeur logarithmique.
-  '#include <logdepthbuf_pars_fragment>',
-  // Variables reçues du shader de sommets.
-  'varying float vHeat;varying float vAlpha;',
-  // Début de la fonction principale.
-  'void main(){',
-  // Inclusion de la profondeur logarithmique.
-  '#include <logdepthbuf_fragment>',
-  // Distance au centre du point, de 0 au centre à 1 au bord.
-  '  float d=length(gl_PointCoord-.5)*2.;',
-  // Disque flou : plein au centre, transparent au bord.
-  '  float soft=1.-smoothstep(0.,1.,d);',
-  // Grain invisible : pas dessiné.
-  '  if(vAlpha*soft<.004)discard;',
-  // Couleur : rouge sombre quand il est froid, orange puis jaune très clair quand il est brûlant.
-  '  vec3 col=mix(vec3(.85,.12,.02),vec3(1.,.55,.12),smoothstep(0.,.5,vHeat));',
-  // Les plus chauds : presque blancs.
-  '  col=mix(col,vec3(1.,.95,.75),smoothstep(.6,1.,vHeat));',
-  // Couleur finale, avec son opacité.
-  '  gl_FragColor=vec4(col,vAlpha*soft);',
-  // Fin de la fonction principale.
-  '}',
-// Fin : les lignes sont jointes par des retours à la ligne.
-].join('\n');
+/**
+ * Matériau des grains d'éruption, en TSL : trajectoire balistique calculée à partir du temps (position du sprite),
+ * taille selon la distance, couleur selon la chaleur. Mêmes calculs que les anciens shaders GLSL.
+ * @param {object} n nœuds : time, gravity, radius, pixels
+ * @param {object} attrs attributs par grain (InstancedBufferAttribute) : position, slide, launch, cycle
+ */
+// eruptionMaterial : le matériau (début).
+function eruptionMaterial(n, attrs) {
+  // Attributs du grain.
+  const foot0 = instancedBufferAttribute(attrs.position), slide = instancedBufferAttribute(attrs.slide);
+  // Lancement (vitesse, glissement, retard, taille) et cycle (période, décalage).
+  const launch = instancedBufferAttribute(attrs.launch), cycle = instancedBufferAttribute(attrs.cycle);
+  // Âge dans le cycle, durée du vol et vivant (1) ou non (0).
+  const age = mod(n.time.sub(cycle.y).sub(launch.z), cycle.x);
+  // Durée du vol.
+  const flight = launch.x.mul(2).div(n.gravity);
+  // Vivant tant que l'âge ne dépasse pas la durée du vol.
+  const alive = step(age, flight);
+  // Hauteur (en rayons).
+  const h = max(launch.x.mul(age).sub(n.gravity.mul(0.5).mul(age).mul(age)), 0);
+  // Direction : pied du grain, glissé le long de la surface.
+  const dir = normalize(normalize(foot0).add(slide.mul(launch.y).mul(age)));
+  // Position du grain dans le repère du Soleil.
+  const pos = dir.mul(n.radius).mul(h.mul(alive).add(1));
+  // Taille à l'écran (pixels CSS).
+  const size = launch.w.mul(0.017).mul(n.radius).mul(n.pixels).div(max(modelViewMatrix.mul(vec4(pos, 1)).z.negate(), 1e-6));
+  // Avancement du vol (0 → 1).
+  const k = clamp(age.div(flight), 0, 1);
+  // Opacité : vivant, monte puis descend, s'efface quand le grain est trop petit.
+  const vAlpha = alive.mul(sin(k.mul(PI))).mul(smoothstep(0.4, 1.4, size));
+  // Le matériau : transparent, additif, sans écriture de la profondeur ; taille fixée en pixels.
+  const material = new PointsNodeMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false });
+  // Position du grain.
+  material.positionNode = pos;
+  // Taille (0 si mort).
+  material.sizeNode = alive.mul(clamp(size, 1, 48));
+  // Pixel (début).
+  material.fragmentNode = Fn(() => {
+    // Distance au centre du sprite (0 au centre, 1 au bord).
+    const d = length(uv().sub(0.5)).mul(2);
+    // Bord adouci.
+    const soft = float(1).sub(smoothstep(0, 1, d)).toVar();
+    // Trop faible : rien.
+    If(vAlpha.mul(soft).lessThan(0.004), () => { Discard(); });
+    // Chaleur : 1 au départ, 0 à la fin du vol.
+    const heat = float(1).sub(k).toVar();
+    // Rouge → orangé → blanc chaud.
+    const col = mix(mix(vec3(0.85, 0.12, 0.02), vec3(1, 0.55, 0.12), smoothstep(0, 0.5, heat)), vec3(1, 0.95, 0.75), smoothstep(0.6, 1, heat));
+    // Le pixel.
+    return vec4(col, vAlpha.mul(soft));
+  // Fin du pixel.
+  })();
+  // Le matériau.
+  return material;
+// Fin de eruptionMaterial.
+}
 
 /**
  * Crée le Soleil de rayon `radius` (unités de la scène) : renvoie le maillage de la surface, auquel les éruptions
@@ -209,41 +164,31 @@ export function createSunSurface(radius) {
   const siteDir = Array.from({ length: MAX_SITES }, () => new THREE.Vector3());
   // Cycles des régions : période et décalage (période de 1 pour les cases vides, jamais lues).
   const siteCycle = Array.from({ length: MAX_SITES }, () => new THREE.Vector2(1, 0));
-  // Le temps, partagé par la surface et les éruptions.
-  const time = { value: 0 };
+  // Le temps, partagé par la surface et les éruptions (nœud uniform).
+  const timeU = uniform(0);
+  // Nombre de régions posées (nœud uniform).
+  const siteCount = uniform(siteBudget);
 
   // Maillage de la surface (début).
   const mesh = new THREE.Mesh(
     // Géométrie : une sphère au rayon du Soleil.
     new THREE.SphereGeometry(radius, 64, 48),
-    // Matériau à shader (début).
-    new THREE.ShaderMaterial({
-      // Nombre d'octaves du bruit : 5.
-      defines: { OCTAVES: 5 },
-      // Variables uniformes : le temps, la durée d'une gerbe, les régions actives.
-      uniforms: { time, burst: { value: ERUPTION_BURST_S }, siteCount: { value: siteBudget }, siteDir: { value: siteDir }, siteCycle: { value: siteCycle } },
-      // Les deux shaders.
-      vertexShader: surfaceVertex, fragmentShader: surfaceFragment,
-    // Fin du matériau.
-    })
+    // Matériau à nœuds : le pixel calculé (temps, durée d'une gerbe, régions actives).
+    Object.assign(new MeshBasicNodeMaterial(), { fragmentNode: surfaceFragment({ time: timeU, burst: uniform(ERUPTION_BURST_S), siteCount, siteDir: uniformArray(siteDir, 'vec3'), siteCycle: uniformArray(siteCycle, 'vec2') }) })
   // Fin du maillage.
   );
 
   // Nombre de grains par région : 320.
   const perSite = 320;
-  // Géométrie des éruptions.
-  const geometry = new THREE.BufferGeometry();
   // Les tableaux sont dimensionnés pour MAX_SITES régions une fois pour toutes : le nombre de régions réelles
   // change à chaque mise à jour, mais la mémoire de la carte graphique, elle, n'est allouée qu'ici.
   // declareAttribute : déclare un attribut de la taille maximale, mis à jour en place.
   const declareAttribute = (name, size) => {
     // L'attribut, vide au départ.
-    const attribute = new THREE.BufferAttribute(new Float32Array(MAX_SITES * perSite * size), size);
+    const attribute = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SITES * perSite * size), size);
     // Il sera réécrit de temps en temps : la carte graphique en est avertie.
     attribute.setUsage(THREE.DynamicDrawUsage);
-    // On le pose sur la géométrie.
-    geometry.setAttribute(name, attribute);
-    // Et on le rend, pour pouvoir le remplir.
+    // Et on le rend, pour pouvoir le remplir (attribut par instance : un sprite par grain).
     return attribute;
   // Fin de declareAttribute.
   };
@@ -255,20 +200,12 @@ export function createSunSurface(radius) {
   const launchAttribute = declareAttribute('launch', 4);
   // Période et décalage de la région.
   const cycleAttribute = declareAttribute('cycle', 2);
-  // Volume englobant : les grains bougent dans le shader, donc une sphère fixe de 1,6 rayon autour du Soleil.
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius * 1.6);
-  // Échelle en pixels de l'écran, mise à jour avant chaque rendu.
-  const pixels = { value: 1000 };
-  // Les éruptions : un nuage de points (début).
-  const eruptions = new THREE.Points(geometry, new THREE.ShaderMaterial({
-    // Variables uniformes : le temps, la gravité, le rayon et l'échelle en pixels.
-    uniforms: { time, gravity: { value: ERUPTION_GRAVITY }, radius: { value: radius }, pixels },
-    // Les deux shaders.
-    vertexShader: eruptionVertex, fragmentShader: eruptionFragment,
-    // Transparent, en mélange additif (la matière brille), sans écriture de la profondeur ; le Soleil cache les grains passés derrière lui.
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-  // Fin des éruptions.
-  }));
+  // Échelle en pixels CSS de l'écran, mise à jour avant chaque rendu (le matériau multiplie la taille par la densité).
+  const pixels = uniform(1000);
+  // Les éruptions : un sprite instancié par grain (WebGPU ne dessine que des points d'un pixel) (début).
+  const eruptions = new THREE.Sprite(eruptionMaterial({ time: timeU, gravity: uniform(ERUPTION_GRAVITY), radius: uniform(radius), pixels }, { position: positionAttribute, slide: slideAttribute, launch: launchAttribute, cycle: cycleAttribute }));
+  // Jamais écartées par le test de visibilité (les grains bougent dans le shader).
+  eruptions.frustumCulled = false;
   // Les grains ne se cliquent pas : seul le Soleil répond au clic.
   eruptions.raycast = () => {};
 
@@ -293,9 +230,9 @@ export function createSunSurface(radius) {
     // Fin de la boucle des attributs.
     }
     // Seuls les grains des régions posées sont dessinés : les cases au-delà sont ignorées.
-    geometry.setDrawRange(0, grains.count);
+    eruptions.count = grains.count;
     // Nombre de régions lu par le shader de la surface, pour les taches sombres et les pieds d'éruption.
-    mesh.material.uniforms.siteCount.value = sites.length;
+    siteCount.value = sites.length;
     // Pour chaque case de région (début).
     for (let i = 0; i < MAX_SITES; i++) {
       // La direction de la région, ou zéro pour une case vide.
@@ -324,17 +261,19 @@ export function createSunSurface(radius) {
   // Avant chaque rendu de la surface (début).
   mesh.onBeforeRender = (renderer, scene, camera) => {
     // Temps écoulé depuis la création, en secondes.
-    time.value = (performance.now() - start) / 1000;
-    // Échelle : nombre de pixels couverts par une unité de la scène placée à une unité de la caméra.
-    pixels.value = renderer.getDrawingBufferSize(bufferSize).y / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    timeU.value = (performance.now() - start) / 1000;
+    // Échelle en pixels de l'image : pixels couverts par une unité de la scène placée à une unité de la caméra.
+    const devicePixels = renderer.getDrawingBufferSize(bufferSize).y / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    // La même en pixels CSS, pour la taille des grains (le matériau la multiplie par la densité de pixels).
+    pixels.value = devicePixels / (renderer.getPixelRatio?.() || 1);
     // Distance du Soleil à la caméra.
     const distance = view.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse).length() || 1;
     // Éruptions dessinées seulement si le Soleil fait au moins 24 pixels de rayon : de loin, elles ne se verraient pas.
-    eruptions.visible = (radius * pixels.value) / distance >= 24;
+    eruptions.visible = (radius * devicePixels) / distance >= 24;
   // Fin du traitement avant rendu.
   };
   // Fonction de libération rangée dans userData : libère les deux géométries et les deux matériaux.
-  mesh.userData.dispose = () => { mesh.geometry.dispose(); mesh.material.dispose(); geometry.dispose(); eruptions.material.dispose(); };
+  mesh.userData.dispose = () => { mesh.geometry.dispose(); mesh.material.dispose(); eruptions.material.dispose(); };
   // Renvoie le maillage.
   return mesh;
 // Fin de createSunSurface.
