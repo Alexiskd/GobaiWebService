@@ -1,5 +1,7 @@
 // Importe de React les crochets useEffect, useRef et useState.
 import { useEffect, useRef, useState } from 'react';
+// Importe le réglage du rendu comme three.js 0.128 (sortie sRGB, textures sRGB, intensités des lumières).
+import { LEGACY_LIGHT_SCALE, legacyRenderer, srgbTexture } from '../../../../Engine/shared/lib/three/legacyLook.js';
 // Importe toute la bibliothèque three.js sous le nom THREE.
 import * as THREE from 'three';
 
@@ -49,8 +51,8 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
     // Durée d'une image du plateau.
     const PLATEAU_FRAME_MS = handheld ? 1000 / 30 : 1000 / 64;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, handheld ? 1.5 : 2));
-    // Couleurs de sortie en sRGB.
-    renderer.outputEncoding = THREE.sRGBEncoding;
+    // Couleurs de sortie en sRGB (comme sous three.js 0.128).
+    legacyRenderer(renderer, { srgb: true });
     // Ajoute le canvas au conteneur.
     mount.appendChild(renderer.domElement);
 
@@ -59,11 +61,11 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
     // Crée la caméra en perspective : 32 degrés d'ouverture, plans proche et lointain à 0,1 et 100.
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
     // Ajoute une lumière ambiante gris-bleu, faible.
-    scene.add(new THREE.AmbientLight(0x8090a0, 0.35));
+    scene.add(new THREE.AmbientLight(0x8090a0, 0.35 * LEGACY_LIGHT_SCALE));
     // Lumière principale, blanche, placée en haut et devant.
-    const key = new THREE.PointLight(0xffffff, 1.4, 30); key.position.set(0, 6, 4); scene.add(key);
+    const key = new THREE.PointLight(0xffffff, 1.4 * LEGACY_LIGHT_SCALE, 30, 1); key.position.set(0, 6, 4); scene.add(key);
     // Lumière de contour, bleutée, placée à gauche et derrière.
-    const rim = new THREE.PointLight(0xaabbdd, 0.8, 30); rim.position.set(-6, 3, -5); scene.add(rim);
+    const rim = new THREE.PointLight(0xaabbdd, 0.8 * LEGACY_LIGHT_SCALE, 30, 1); rim.position.set(-6, 3, -5); scene.add(rim);
 
     // ---------- Plateau ----------
     // Crée le groupe du plateau.
@@ -315,7 +317,7 @@ export function PlateauTournant({ globe = null, speed = 0.35, autoPlay = true, s
         // Crée une texture à partir du canvas.
         const tex = new THREE.CanvasTexture(globe);
         // Couleurs en sRGB.
-        tex.encoding = THREE.sRGBEncoding;
+        srgbTexture(tex);
         // Répétition horizontale : pas de couture au méridien de raccord.
         tex.wrapS = THREE.RepeatWrapping;
         // Filtrage anisotrope, jusqu'à 8 si la carte graphique le permet.

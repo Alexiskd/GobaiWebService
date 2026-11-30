@@ -157,10 +157,11 @@ export class TileManager {
       // Masque de l'eau (reflet du Soleil sur la mer) : en attente, absent.
       wMap: { value: placeholderTexture() }, wOn: { value: 0 },
       // Lumières : côté des textures de tuiles (bordure comprise) et de la mosaïque mondiale (en pixels), et lecture en
-      // lumière linéaire (images stockées en sRGB et tuiles bordées par leurs voisines, WebGL 2 seulement).
-      ltSize: { value: new THREE.Vector2().setScalar((body.nightLights?.tileSize || 256) + (engine.renderer?.capabilities?.isWebGL2 ? 2 * LIGHTS_PAD : 0)) },
+      // lumière linéaire (images stockées en sRGB et tuiles bordées par leurs voisines, WebGL 2 seulement). three.js récent
+      // n'a plus `isWebGL2` (toujours WebGL 2) : tout moteur sans `isWebGL2: false` compte comme WebGL 2.
+      ltSize: { value: new THREE.Vector2().setScalar((body.nightLights?.tileSize || 256) + ((engine.renderer ? engine.renderer.capabilities?.isWebGL2 !== false : false) ? 2 * LIGHTS_PAD : 0)) },
       lgSize: { value: new THREE.Vector2(LIGHTS_MOSAIC_PX, LIGHTS_MOSAIC_PX) },
-      ltLinear: { value: engine.renderer?.capabilities?.isWebGL2 ? 1 : 0 },
+      ltLinear: { value: (engine.renderer ? engine.renderer.capabilities?.isWebGL2 !== false : false) ? 1 : 0 },
     // Fin des variables uniformes.
     };
     // Avec un masque de l'eau (la Terre) : chargé une fois, partagé par toutes les tuiles.

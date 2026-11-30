@@ -1,4 +1,6 @@
 // Point d'entrée de l'application Gobai en mode site statique.
+// Rendu identique à three.js 0.128 (couleurs et lumières), avant tout autre import : voir legacyLook.js.
+import './Engine/shared/lib/three/legacyLook.js';
 // Importe la feuille de style de l'interface (Tailwind CSS, compilée au build) et celle des éléments du moteur 3D.
 import './Fairing/theme/app.css';
 import './Fairing/theme/scene.css';

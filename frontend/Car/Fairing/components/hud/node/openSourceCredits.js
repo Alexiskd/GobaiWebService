@@ -24,7 +24,6 @@ export const OPEN_SOURCE_CREDITS = [
       { name: 'TypeScript', repo: 'microsoft/TypeScript', org: 'Microsoft', people: [] },
       { name: 'tsx', repo: 'privatenumber/tsx', people: [] },
       { name: '@types/node', repo: 'DefinitelyTyped/DefinitelyTyped', people: [] },
-      { name: '@types/three', repo: 'DefinitelyTyped/DefinitelyTyped', people: [] },
     ],
   },
   {
