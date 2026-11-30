@@ -16,6 +16,7 @@
 import { kmAt, pointAtKm, profileOf, stationLinesOf, timetable, trainsOnPattern } from './metro.motion.js';
 import { boardText, calcPassages, stationKey } from './metro.live.js';
 import { getRoute, subscribeRoute } from './route.store.js';
+import { GroundHeights, flatTerrain } from './ground.js';
 
 /** Zone du métro (degrés) et altitude de la caméra sous laquelle le calque s'affiche (m). */
 export const METRO_BBOX = Object.freeze({ west: 1.4, south: 48.1, east: 3.6, north: 49.25 }); // Île-de-France (RER, Transilien)
@@ -80,6 +81,8 @@ export class MetroLayer {
     this.built = null;
     this.visible = false;
     this.groundM = null;
+    // Hauteur réelle du sol sous chaque gare et chaque rame (relief chargé du globe ; avant : 80 m partout).
+    this.ground = new GroundHeights({ Cesium, viewer, fallbackM: PARIS_GROUND_M });
     // Parties empruntées de l'itinéraire en cours : rien n'est affiché sans itinéraire en transports.
     this.rides = routeRides(getRoute());
     this.unsubscribe = subscribeRoute((route) => {
@@ -101,8 +104,9 @@ export class MetroLayer {
     if (!over) { this.show(false); return; }
     if (!this.network) { this.fetch(); return; }
     // Relief affiché ou non : les lignes suivent la hauteur du sol (reconstruites si elle change).
-    const ground = viewer.terrainProvider instanceof Cesium.EllipsoidTerrainProvider ? 0 : PARIS_GROUND_M;
-    if (!this.built || ground !== this.groundM) { this.destroyBuilt(); this.groundM = ground; this.build(); }
+    // Relief allumé ou éteint : tout est reconstruit sur le nouveau sol.
+    const ground = flatTerrain(Cesium, viewer) ? 0 : 1;
+    if (!this.built || ground !== this.groundM) { this.destroyBuilt(); this.ground.clear(); this.groundM = ground; this.build(); }
     this.show(true);
     this.moveTrains(ms, c.height < TRAINS_3D_BELOW_M);
     // Minutes du panneau à jour (toutes les 10 s).
@@ -120,21 +124,24 @@ export class MetroLayer {
 
   /** Construit les stations desservies pendant le trajet et les réservoirs de rames des parties empruntées. */
   build() {
-    const { Cesium, viewer, ellipsoid, network, rides } = this, g = this.groundM;
+    const { Cesium, viewer, ellipsoid, network, rides } = this;
     const scene = viewer.scene;
     // Stations desservies pendant le trajet (montée, arrêts intermédiaires, descente, correspondances).
     const served = new Set(rides.flatMap((r) => r.stops.map(stationKey)));
-    const stations = scene.primitives.add(new Cesium.PointPrimitiveCollection());
-    const labels = scene.primitives.add(new Cesium.LabelCollection());
+    // Gares et noms collés au relief (hauteur relative au sol : négative pour une gare souterraine).
+    const stations = scene.primitives.add(new Cesium.BillboardCollection({ scene }));
+    const labels = scene.primitives.add(new Cesium.LabelCollection({ scene }));
+    const onGround = Cesium.HeightReference.RELATIVE_TO_GROUND;
     const ring = Cesium.Color.fromCssColorString('#0b1020');
     for (const s of network.stations) {
       if (!served.has(stationKey(s.name))) continue;
-      const position = Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.h + g, ellipsoid);
-      stations.add({ id: { metroStation: s.id }, position, pixelSize: s.lines.length > 1 ? 8 : 6, color: Cesium.Color.WHITE, outlineColor: ring, outlineWidth: 1.5, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 40_000) });
+      const position = Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.h, ellipsoid);
+      const size = s.lines.length > 1 ? 11 : 9;
+      stations.add({ id: { metroStation: s.id }, position, image: stationDot(), width: size, height: size, heightReference: onGround, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 40_000) });
       labels.add({
         position, text: s.name, font: '500 12px "Google Sans", system-ui, sans-serif', fillColor: Cesium.Color.WHITE, outlineColor: ring, outlineWidth: 3,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE, verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -9),
-        disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, NAMES_BELOW_M),
+        heightReference: onGround, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, NAMES_BELOW_M),
       });
     }
     // Rames : seulement la mission empruntée, sur la partie empruntée.
@@ -192,7 +199,7 @@ export class MetroLayer {
 
   /** Place chaque rame à l'heure `ms` : boîte 3D de près (`near`), point de loin. */
   moveTrains(ms, near) {
-    const { Cesium, ellipsoid } = this, b = this.built, g = this.groundM;
+    const { Cesium, ellipsoid } = this, b = this.built;
     const used = new Map(); // ligne → nombre de boîtes utilisées
     let n = 0;
     const scratch = new Cesium.Cartesian3();
@@ -202,7 +209,8 @@ export class MetroLayer {
         // Hors de la partie empruntée : pas affichée.
         if (at.km < fromKm || at.km > toKm) continue;
         const pt = pointAtKm(pat.path, pat.pathKm, at.km);
-        const h = pt.h + g + (pt.h === 0 ? 1 : 0);
+        // Sur le vrai sol (relief chargé), à la profondeur du tunnel ou à la hauteur du viaduc.
+        const h = pt.h + this.ground.at(pt.lon, pt.lat) + (pt.h === 0 ? 1 : 0);
         if (near) {
           let pool = b.boxes.get(line);
           if (!pool) { pool = []; b.boxes.set(line, pool); }
@@ -266,7 +274,7 @@ export class MetroLayer {
     const text = boardText(s.name, calcPassages(b.patterns, s.id, now, { max: 12 }), now);
     b.board.removeAll();
     b.board.add({
-      position: Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.h + this.groundM, ellipsoid), text,
+      position: Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.h + this.ground.at(s.lon, s.lat), ellipsoid), text,
       font: '500 13px "Google Sans", system-ui, sans-serif', fillColor: Cesium.Color.WHITE,
       showBackground: true, backgroundColor: Cesium.Color.fromCssColorString('#0b1020').withAlpha(0.88), backgroundPadding: new Cesium.Cartesian2(10, 7),
       verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -16), disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -303,4 +311,17 @@ export class MetroLayer {
     this.handler = null;
     try { this.destroyBuilt(); } catch { /* globe déjà détruit */ }
   }
+}
+
+/** Pastille blanche cerclée de sombre d'une gare, dessinée une seule fois. */
+let STATION_DOT = null;
+function stationDot() {
+  if (STATION_DOT) return STATION_DOT;
+  const c = document.createElement('canvas');
+  c.width = c.height = 24;
+  const g = c.getContext('2d');
+  g.beginPath(); g.arc(12, 12, 11, 0, Math.PI * 2); g.fillStyle = '#0b1020'; g.fill();
+  g.beginPath(); g.arc(12, 12, 8, 0, Math.PI * 2); g.fillStyle = '#FFFFFF'; g.fill();
+  STATION_DOT = c;
+  return c;
 }

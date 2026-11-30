@@ -6,9 +6,13 @@ import { createRoot } from 'react-dom/client';
 import App from './Fairing/App.jsx';
 import { hideSeoShell, setAppRoot, unmountApp } from './Engine/shared/lib/app/appRoot.jsx';
 import { purgeStoredTiles } from './Engine/AstreSolideEngine/PerfEngine/storagePurge.jsx';
+// Interface fixe sur téléphone : ni zoom de la page, ni décalage après le clavier.
+import { installFixedViewport } from './Engine/shared/lib/device/fixedViewport.jsx';
 
 // Nettoie les anciens caches incompatibles puis monte l'application côté navigateur.
 purgeStoredTiles();
+// Bloque le zoom de la page et remet l'interface en place après la fermeture du clavier.
+installFixedViewport();
 const root = setAppRoot(createRoot(document.getElementById('root')));
 root.render(<App />);
 hideSeoShell();

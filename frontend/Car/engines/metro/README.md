@@ -72,7 +72,10 @@ Tests : `node --test metro.test.js`.
 
 **Tracé sur la carte** (`route.store.js`, `route.layer.js`) : le trajet calculé dans la barre d'itinéraire est tracé
 sur le globe de la Terre, une ligne par étape à la couleur de son moyen (ligne de transport, marche en pointillés,
-vélo, voiture), visible à travers le sol, avec les repères Départ et Arrivée ; la caméra se cadre sur tout le trajet.
+vélo, voiture), avec les repères Départ et Arrivée ; la caméra se cadre sur tout le trajet. Les parties au sol sont
+**drapées sur le relief** (`GroundPolylinePrimitive`) : confondues avec la carte sous tout angle. Les tunnels sont à
+leur profondeur sous le **vrai sol** (`ground.js` : relief chargé du globe, plus de hauteur fixe de 80 m), comme les
+gares et les rames ; Départ, Arrivée et les gares sont collés au sol (`heightReference`).
 
 **Chargement rapide du réseau** : le serveur lit le réseau au démarrage (le premier visiteur n'attend pas Overpass),
 rend l'ancien réseau pendant qu'il lit le nouveau, et l'envoie allégé (sans les kilomètres des tracés, recalculés par
@@ -81,5 +84,6 @@ l'app) et compressé une fois (Brotli ou gzip) avec une empreinte (ETag). L'app 
 
 **Découpage du trajet** (`deplacement.js`, `refineWalks`) : après le calcul du trajet le plus court (Dijkstra sur les
 stations, lignes et correspondances), chaque marche (jusqu'à la première station, depuis la dernière) est recalculée
-par les voies piétonnes (OSRM à pied, en parallèle) ; le tracé suit alors les rues et chemins, et la durée totale est
+par les voies piétonnes (OSRM à pied, en parallèle) : départ → voie la plus proche → rues → voie de la gare ou de la
+station → gare (`walkWaypoints` garde les points accrochés aux rues) ; le tracé suit alors les rues et chemins, et la durée totale est
 la vraie durée à pied. Le trajet entier à pied est comparé en même temps ; le plus court gagne.

@@ -8,6 +8,16 @@ html, body, #root {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+  /* Pas de zoom par double toucher sur l'interface (la scène 3D a ses propres gestes : touch-action: none). */
+  touch-action: manipulation;
+  /* Le texte garde sa taille en paysage (Safari l'agrandissait seul). */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+/* Téléphone : un champ de moins de 16 px faisait zoomer Safari à chaque saisie (« Où allez-vous ? » à 15 px), et la
+   page restait zoomée : bandeaux coupés à droite, éléments qui se chevauchent. 16 px au moins, partout. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: max(16px, 1em) !important; }
 }
 body {
   font-variant-numeric: tabular-nums;

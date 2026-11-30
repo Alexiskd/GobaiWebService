@@ -366,6 +366,8 @@ export class AstreSolideGlobe {
     this.applyShade(); this.syncImagery(); this.syncResolution();
     // Paramètres de l'astre en superposition (calques WebGL de three.js, cachés sous le globe).
     this.overlays?.sync(false);
+    // Tracé de l'itinéraire : retracé si le relief change ou se charge sous un tunnel.
+    this.route?.update();
     // Taille du globe suivie sans relire la mise en page : viewer.resize() lit clientWidth/clientHeight, ce qui forçait
     // un calcul de mise en page à chaque image ; il n'est plus appelé que lorsque la scène change de taille.
     const sizeKey = `${this.engine.W}x${this.engine.H}`;
@@ -539,6 +541,8 @@ export class AstreSolideGlobe {
     this.overlays?.sync(true);
     // Métro de Paris : tunnels, stations et rames à l'heure de l'app.
     this.metro?.update(e.simMs);
+    // Tracé de l'itinéraire : retracé si le relief change ou se charge sous un tunnel.
+    this.route?.update();
     // Rotation automatique, hors glisser.
     if (e.autoRotate && !e.drag) this.camera.autoRotate(dt);
   // Fin de tick.
