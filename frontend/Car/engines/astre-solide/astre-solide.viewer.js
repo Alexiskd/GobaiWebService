@@ -66,6 +66,19 @@ export const restResolutionScale = (dpr, deviceRatio) => {
 // Fin de restResolutionScale.
 };
 
+/**
+ * Anticrénelage FXAA du globe : routes, littoraux et bords des tuiles sans marches d'escalier. Gardé sur ordinateur,
+ * coupé sur écran tactile : un téléphone dessine déjà le globe à au moins 2 pixels par pixel CSS à l'arrêt
+ * (restResolutionScale, écran Retina), où les marches ne se voient plus, et la passe FXAA (une image entière de plus
+ * à chaque dessin, et une texture plein écran en mémoire) y coûte de la chauffe pour rien. Fonction pure.
+ */
+// Déclare et exporte cesiumFxaa : écran tactile ou non.
+export const cesiumFxaa = (touch) => !touch;
+
+/** Écran tactile (téléphone, tablette) : même test que le reste du globe (astre-solide.module.js). */
+// isTouchScreen : pointeur grossier (doigt).
+const isTouchScreen = () => Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
+
 // Déclare et exporte bodyEllipsoid : la bibliothèque et l'astre { id, radiusKm }.
 export function bodyEllipsoid(Cesium, { id, radiusKm }) {
   // La Terre : WGS84 ; un autre astre : sphère de son rayon, en mètres.
@@ -152,8 +165,8 @@ export async function createSolidViewer(container, body) {
   // Horloge du globe : l'heure de l'app, réglée à chaque image ; elle n'avance pas d'elle-même.
   viewer.clock.currentTime = Cesium.JulianDate.now(); viewer.clock.shouldAnimate = false;
   // Renvoie le globe, la bibliothèque et l'ellipsoïde.
-  // Anticrénelage FXAA : routes, littoraux et bords des tuiles sans marches d'escalier (coût minime, rendu à la demande).
-  if (viewer.scene.postProcessStages?.fxaa) viewer.scene.postProcessStages.fxaa.enabled = true;
+  // Anticrénelage FXAA : sur ordinateur seulement (voir cesiumFxaa) ; coupé sur téléphone et tablette.
+  if (viewer.scene.postProcessStages?.fxaa) viewer.scene.postProcessStages.fxaa.enabled = cesiumFxaa(isTouchScreen());
   return { viewer, Cesium, ellipsoid };
 // Fin de createSolidViewer.
 }
