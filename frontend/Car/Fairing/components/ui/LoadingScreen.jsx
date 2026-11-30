@@ -32,7 +32,7 @@ function flybyVideo() {
 // Fin de flybyVideo.
 }
 // Durée du fondu de sortie, en millisecondes.
-const FADE_MS = 350;
+const FADE_MS = 200;
 
 /** Étapes réelles du démarrage, nommées sous la barre : chacune se coche quand elle est finie. */
 // Liste des étapes du démarrage (début du tableau).

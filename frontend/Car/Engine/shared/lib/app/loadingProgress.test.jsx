@@ -57,8 +57,8 @@ test('chargement : l’étape finale mène à 1 exactement, une erreur fige la b
 
 // Quatrième test : la durée de la fin.
 test('chargement : une fois l’app prête, la barre finit en un temps fixe, où qu’elle en soit', () => {
-  // Quelle que soit la valeur, la fin prend 1,5 s.
-  for (const p of [0.1, 0.5, 0.92]) assert.ok(Math.abs((1 - p) / finishRate(p) - 1.5) < 1e-9);
+  // Quelle que soit la valeur, la fin prend 0,3 s.
+  for (const p of [0.1, 0.5, 0.92]) assert.ok(Math.abs((1 - p) / finishRate(p) - 0.3) < 1e-9);
 // Fin du test.
 });
 

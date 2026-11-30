@@ -57,11 +57,11 @@ export function advanceProgress(p, step, dt, doneRate = 1) {
 }
 
 /**
- * Vitesse (par seconde) de la fin de barre : l'app est prête, la barre se remplit en `seconds`,
- * le temps de laisser défiler la fin du survol en accéléré.
+ * Vitesse (par seconde) de la fin de barre : l'app est prête, la barre se remplit en `seconds` (0,3 s : l'écran de
+ * chargement s'efface dès que l'app est prête ; avant : 1,5 s pour laisser défiler la fin du survol).
  */
-// Fonction finishRate ; 1,5 s par défaut.
-export function finishRate(p, seconds = 1.5) {
+// Fonction finishRate ; 0,3 s par défaut.
+export function finishRate(p, seconds = 0.3) {
   // Ce qui reste à remplir, divisé par la durée.
   return Math.max(0, 1 - p) / seconds;
 // Fin de finishRate.
