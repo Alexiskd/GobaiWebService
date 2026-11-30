@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 // Importe le réglage du rendu comme three.js 0.128 (sortie linéaire).
-import { legacyRenderer } from '../shared/lib/three/legacyLook.js';
+import { createRenderer } from '../shared/lib/three/renderer.js';
 import { EARTH_R_KM, altitudeScale, latLonToVec, pointAt } from './geo.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -31,7 +31,7 @@ function vehicleMesh(shape, color, size) {
  * `render()` dessine, `resize()` suit la taille du canvas, `dispose()` libère tout.
  */
 export function createRenderer3D(canvas, { background = '#0b1220' } = {}) {
-  const renderer = legacyRenderer(new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false }));
+  const renderer = createRenderer({ canvas, antialias: true, alpha: false });
   renderer.setClearColor(new THREE.Color(background), 1);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.0002, 100);
@@ -143,7 +143,8 @@ export function createRenderer3D(canvas, { background = '#0b1220' } = {}) {
   function render() {
     if (!width) resize();
     placeCamera();
-    renderer.render(scene, camera);
+    // Dessine (seulement quand le moteur WebGPU / WebGL 2 est prêt).
+    if (renderer.isReady) renderer.render(scene, camera);
   }
 
   // Interaction : glisser pour tourner, molette pour zoomer.
