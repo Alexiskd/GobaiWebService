@@ -39,7 +39,7 @@ export function ItineraireBar({ open, onOpen, onClose, compact = false }) {
             </Tooltip>
           </div>
           <Suspense fallback={<div className="flex flex-row gap-3 items-center p-2"><CircularProgress size={18} /><span className="t-body2">Chargement…</span></div>}>
-            <TrajetContent open={open} autoFocus={open} />
+            <TrajetContent open={open} autoFocus={open} onClose={onClose} />
           </Suspense>
         </section>
       )}
