@@ -105,6 +105,33 @@ export function bodyEllipsoid(Cesium, { id, radiusKm }) {
 }
 
 /**
+ * Pose sur le globe de la Terre ses couches d'imagerie ouvertes (`sources`, astre-solide.sources.js), dans l'ordre
+ * d'empilement, et renvoie les couches créées. Une couche qui n'existe qu'à partir d'un niveau de terrain (les photos
+ * IGN) est notée `fadeFromLevel`, pour arriver en fondu (AstreSolideGlobe.syncLayerFade).
+ * Attention : `viewer.imageryLayers.add` de CesiumJS ne renvoie rien ; la couche est donc créée d'abord, gardée dans
+ * une variable, puis ajoutée.
+ */
+// Déclare et exporte addEarthImagery (début).
+export function addEarthImagery(Cesium, viewer, sources = CESIUM_IMAGERY) {
+  const layers = [];
+  for (const s of sources) {
+    // Source de tuiles Web Mercator : l'adresse, le niveau le plus fin, la mention, et l'emprise s'il y en a une.
+    const provider = new Cesium.UrlTemplateImageryProvider({
+      url: s.url, maximumLevel: s.maximumLevel, credit: new Cesium.Credit(s.credit),
+      ...(s.bbox ? { rectangle: Cesium.Rectangle.fromDegrees(...s.bbox) } : {}),
+    });
+    // Couche, avec son niveau de terrain minimal s'il y en a un.
+    const layer = new Cesium.ImageryLayer(provider, s.minimumTerrainLevel ? { minimumTerrainLevel: s.minimumTerrainLevel } : {});
+    // Couche à niveau minimal : notée pour le fondu.
+    if (s.minimumTerrainLevel) layer.fadeFromLevel = s.minimumTerrainLevel;
+    viewer.imageryLayers.add(layer);
+    layers.push(layer);
+  }
+  return layers;
+// Fin de addEarthImagery.
+}
+
+/**
  * Crée le globe d'un astre solide dans `container`. Renvoie { viewer, Cesium, ellipsoid }.
  * La Terre a ses couches d'imagerie ouvertes (astre-solide.sources.js) ; les autres astres reçoivent ensuite le fond
  * de carte de l'app (astre-solide.imagery.js, voir AstreSolideGlobe.syncImagery). Seul le globe est dessiné ici :
@@ -144,22 +171,8 @@ export async function createSolidViewer(container, body) {
     contextOptions: { webgl: { alpha: true } }, skyBox: false,
   // Fin du globe.
   });
-  // La Terre : ses couches d'imagerie ouvertes, dans l'ordre d'empilement (début).
-  if (body.id === 'earth') for (const s of CESIUM_IMAGERY) {
-    // Source de tuiles Web Mercator (début) :
-    const provider = new Cesium.UrlTemplateImageryProvider({
-      // l'adresse, le niveau le plus fin et la mention ;
-      url: s.url, maximumLevel: s.maximumLevel, credit: new Cesium.Credit(s.credit),
-      // l'emprise, s'il y en a une.
-      ...(s.bbox ? { rectangle: Cesium.Rectangle.fromDegrees(...s.bbox) } : {}),
-    // Fin de la source.
-    });
-    // Couche, avec son niveau de terrain minimal s'il y en a un.
-    const layer = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider, s.minimumTerrainLevel ? { minimumTerrainLevel: s.minimumTerrainLevel } : {}));
-    // Couche qui n'existe qu'à partir d'un niveau de terrain : notée pour arriver en fondu (AstreSolideGlobe.syncLayerFade).
-    if (s.minimumTerrainLevel) layer.fadeFromLevel = s.minimumTerrainLevel;
-  // Fin de la boucle.
-  }
+  // La Terre : ses couches d'imagerie ouvertes, dans l'ordre d'empilement.
+  if (body.id === 'earth') addEarthImagery(Cesium, viewer);
   // Sol à la teinte de l'astre tant que ses tuiles arrivent (pas le bleu par défaut de CesiumJS).
   viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString(baseColorOf(body.id, body.color));
   // Fond de la scène transparent (début de l'espace : la scène three.js).
