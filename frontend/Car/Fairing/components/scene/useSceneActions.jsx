@@ -35,6 +35,8 @@ export function useSceneActions({ engineRef, setAuto }) {
   // Point bleu de la position de l'utilisateur ({ lat, lon, accuracyM, headingDeg }, ou null pour l'enlever).
   // showPosition : affiche ou enlève le point de la position de l'utilisateur.
   const showPosition = useCallback((position) => engineRef.current?.setUserPosition(position), []);
+  // showOrientation : donne à la sphère de position l'orientation du téléphone (ses axes, ou null sans gyroscope).
+  const showOrientation = useCallback((axes) => engineRef.current?.setUserOrientation(axes), []);
   // moonSide : montre la face demandée de la Lune.
   const moonSide = useCallback((side) => engineRef.current?.viewMoonSide(side), []);
   // Survol d'un lieu : une seule commande pour tous les astres tuilés (modèle commun, voir engine/tiledBodies.jsx).
@@ -69,6 +71,6 @@ export function useSceneActions({ engineRef, setAuto }) {
   }), [moonSide, goMoonSite, pickPlace, goMarsSite, goMercurySite, goVenusSite, goSite]);
 
   // Renvoie les commandes, le survol d'un lieu de la Lune, l'état du nord et les rappels.
-  return { selectFocus, zoom, resetView, recalibrateNorth, northLocked, pickCity, pickPlace, goMoonSite, showPosition, handlers };
+  return { selectFocus, zoom, resetView, recalibrateNorth, northLocked, pickCity, pickPlace, goMoonSite, showPosition, showOrientation, handlers };
 // Fin de useSceneActions.
 }

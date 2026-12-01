@@ -4,182 +4,143 @@ import * as THREE from 'three';
 import { lonLatToVec } from '../OrbitEngine/ephemeris.jsx';
 // Importe le rayon de la Terre en mètres, depuis gps.
 import { EARTH_RADIUS_M } from './gps.jsx';
-// Importe la taille minimale de la Terre à l'écran et les fonctions de calcul du point bleu, depuis userMarkerMath.
-import { EARTH_MIN_PX, aboveHorizon, accuracyRadiusPx, apparentRadiusPx, coneRotationDeg, metersPerPixel, screenNorthDeg, validHeading } from './userMarkerMath.jsx';
+// Importe la taille minimale de la Terre à l'écran et les fonctions de calcul du repère, depuis userMarkerMath.
+import { EARTH_MIN_PX, aboveHorizon, accuracyRadiusPx, apparentRadiusPx, metersPerPixel, validHeading } from './userMarkerMath.jsx';
+// Importe la sphère de position : axes du téléphone et dessin.
+import { drawBall, levelAxes } from './positionBall.jsx';
 
 // Vecteur de travail.
 const v3 = new THREE.Vector3();
-// Vecteur de travail pour le voisin au nord.
-const north = new THREE.Vector3();
-// Matrice de travail pour l'inverse de la matrice de la Terre.
+// Matrice de travail.
 const inv = new THREE.Matrix4();
 
+/** Diamètre de la sphère à l'écran (pixels CSS). */
+export const BALL_PX = 40;
+
 /**
- * Point bleu de la position de l'utilisateur sur la Terre, avec halo de précision et cône d'orientation.
- * Un seul élément HTML déplacé par transformation (pas de mise en page) : rien n'est calculé tant qu'aucune
- * position n'est posée, et les styles ne sont réécrits que lorsqu'ils changent.
+ * Position de l'utilisateur sur la Terre : une sphère qui montre vers où pointe le haut du téléphone (cap, hauteur,
+ * bascule : voir positionBall.jsx), avec le halo de précision du GPS. Un seul élément HTML déplacé par transformation
+ * (pas de mise en page) ; la sphère n'est redessinée que lorsque l'orientation change. Placée par la scène three.js
+ * (update) ou par le globe CesiumJS (place), selon celui qui tient l'écran.
  */
-// Déclare et exporte la classe UserMarker (début).
 export class UserMarker {
-  // Constructeur : l'élément HTML parent (début).
+  // Constructeur : crée l'élément du repère dans `parent`.
   constructor({ parent }) {
-    // Crée l'élément du point.
     const el = document.createElement('div');
-    // Sa classe CSS.
     el.className = 'user-marker';
-    // Caché des lecteurs d'écran.
     el.setAttribute('aria-hidden', 'true');
-    // Ses quatre parties : le halo, le cône, le point et l'onde.
-    el.innerHTML = '<i class="user-marker-halo"></i><i class="user-marker-cone"></i><i class="user-marker-dot"></i><i class="user-marker-pulse"></i>';
-    // Caché au départ.
+    // Halo de précision, puis la sphère (un canevas).
+    el.innerHTML = '<i class="user-marker-halo"></i><canvas class="user-marker-ball"></canvas>';
     el.style.display = 'none';
-    // L'ajoute au parent.
     parent.appendChild(el);
-    // Garde l'élément.
     this.el = el;
-    // Garde le halo.
     this.halo = el.children[0];
-    // Garde le cône.
-    this.cone = el.children[1];
-    // Aucune position au départ.
+    this.ball = el.children[1];
+    // Canevas à la finesse de l'écran (au plus 3 pixels par pixel CSS).
+    this.ballSize = Math.round(BALL_PX * Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1)));
+    this.ball.width = this.ball.height = this.ballSize;
     this.position = null;
-    // Pas affiché.
     this.shown = false;
-    // Dernières valeurs écrites dans les styles : aucune au départ.
-    this.last = { x: NaN, y: NaN, halo: -1, cone: null };
+    // Axes du téléphone : ceux du gyroscope s'il en donne, sinon à plat vers le cap du GPS.
+    this.gyro = null;
+    this.axes = levelAxes(0);
+    this.drawn = false;
+    this.last = { x: NaN, y: NaN, halo: -1 };
   // Fin du constructeur.
   }
 
-  /** Pose le point ({ lat, lon, accuracyM?, headingDeg?, live? }) ou l'enlève (null). `live` : position suivie en direct (onde autour du point). */
-  // set : pose ou enlève le point (début).
+  /** Pose le repère ({ lat, lon, accuracyM?, headingDeg?, live? }) ou l'enlève (null). `live` : position suivie en direct. */
   set(position) {
-    // Latitude et longitude converties en nombres.
     const lat = Number(position?.lat), lon = Number(position?.lon);
-    // Ajoute ou retire la classe is-live selon que la position est suivie en direct.
     this.el.classList.toggle('is-live', Boolean(position?.live));
-    // Sans position, ou avec des coordonnées invalides (début).
     if (!position || !Number.isFinite(lat) || !Number.isFinite(lon)) {
-      // Oublie la position.
       this.position = null;
-      // Masque le point.
       this.hide();
-      // Terminé.
       return;
-    // Fin du cas sans position.
     }
-    // Latitude d'un voisin situé 0,01° plus au nord, plafonnée à 89,999°.
-    const northLat = Math.min(89.999, lat + 0.01);
-    // Nouvelle position (début).
     this.position = {
-      // Vecteur du point sur la sphère.
+      lat, lon,
       lv: lonLatToVec([lon, lat]),
-      // Voisin au nord (au sud tout près du pôle) : donne la direction du nord à l'écran.
-      // Vecteur du voisin : au nord, ou 0,01° au sud quand le plafond empêche d'aller plus au nord.
-      nv: lonLatToVec([lon, northLat > lat ? northLat : lat - 0.01]),
-      // flip : vrai quand le voisin est au sud.
-      flip: !(northLat > lat),
-      // Précision en mètres, ou 0 si elle n'est pas un nombre positif.
       accuracyM: Number(position.accuracyM) > 0 ? Number(position.accuracyM) : 0,
-      // Cap validé, ou null.
       heading: validHeading(position.headingDeg),
-    // Fin de la position.
     };
+    // Sans gyroscope : la sphère montre le cap du GPS, téléphone supposé à plat.
+    if (!this.gyro) this.setAxes(null);
   // Fin de set.
   }
 
-  // hide : masque le point (début).
+  /**
+   * Orientation du téléphone : ses trois axes dans le repère du monde (positionBall.deviceAxes), ou null quand le
+   * gyroscope ne donne rien (la sphère revient au cap du GPS). La sphère est redessinée.
+   */
+  setAxes(axes) {
+    this.gyro = axes || null;
+    this.axes = this.gyro ?? levelAxes(this.position?.heading ?? 0);
+    this.drawn = false;
+    if (this.shown) this.draw();
+  // Fin de setAxes.
+  }
+
+  /** Dessine la sphère si son orientation a changé depuis le dernier dessin. */
+  draw() {
+    if (this.drawn) return;
+    const ctx = this.ball.getContext?.('2d');
+    if (!ctx) return;
+    drawBall(ctx, this.ballSize, this.axes);
+    this.drawn = true;
+  // Fin de draw.
+  }
+
+  // hide : cache le repère.
   hide() {
-    // Déjà masqué : rien à faire.
     if (!this.shown) return;
-    // Note qu'il est masqué.
     this.shown = false;
-    // Le cache dans la page.
     this.el.style.display = 'none';
   // Fin de hide.
   }
 
-  // update : replace le point à l'écran ; reçoit la caméra, la taille de l'écran, la Terre et un masquage forcé (début).
-  update({ cam, W, H, earthMesh, hidden = false }) {
-    // La position posée.
-    const p = this.position;
-    // Aucune : rien à faire.
-    if (!p) return;
-    // Masquage forcé : masque et termine.
-    if (hidden) { this.hide(); return; }
-    // Met à jour la matrice de la Terre.
-    earthMesh.updateWorldMatrix(true, false);
-    // Cette matrice.
-    const world = earthMesh.matrixWorld;
-    // Caméra dans le repère de la Terre (sphère unité) : horizon et taille apparente.
-    // Position de la caméra dans le repère de la Terre.
-    v3.copy(cam.position).applyMatrix4(inv.copy(world).invert());
-    // Sa distance au centre.
-    const camDistance = v3.length();
-    // Face cachée de la Terre, ou Terre trop petite à l'écran : pas de point. (Avant, le seuil masquait aussi le point
-    // dès que la caméra descendait sous ≈ 640 m d'altitude — exactement là où « Ma position » amène la vue.)
-    // Point sous l'horizon, ou Terre trop petite à l'écran : masque et termine.
-    if (!aboveHorizon(p.lv.dot(v3)) || apparentRadiusPx(camDistance, cam.fov, H) < EARTH_MIN_PX) { this.hide(); return; }
-    // Distance de la caméra au point, en mètres.
-    const toPointM = v3.sub(p.lv).length() * EARTH_RADIUS_M;
-    // Projection du point à l'écran.
-    v3.copy(p.lv).applyMatrix4(world).project(cam);
-    // Derrière le plan lointain ou hors de l'écran : masque et termine.
-    if (v3.z > 1 || Math.abs(v3.x) > 1.1 || Math.abs(v3.y) > 1.1) { this.hide(); return; }
-    // Coordonnées en pixels, arrondies au demi-pixel.
-    const x = Math.round(((v3.x + 1) / 2) * W * 2) / 2, y = Math.round(((1 - v3.y) / 2) * H * 2) / 2;
-
-    // Dernières valeurs écrites.
+  /**
+   * Place le repère à l'écran : centre (x, y) en pixels CSS et rayon du halo de précision (0 : pas de halo). Les
+   * styles ne sont réécrits que lorsqu'ils changent.
+   */
+  place(x, y, haloPx = 0) {
     const last = this.last;
-    // S'il était masqué : le note affiché et le montre.
     if (!this.shown) { this.shown = true; this.el.style.display = ''; }
-    // Si la position a changé (début).
+    this.draw();
     if (x !== last.x || y !== last.y) {
-      // Mémorise la nouvelle position.
       last.x = x; last.y = y;
-      // Déplace l'élément par une translation CSS.
       this.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-    // Fin du changement de position.
     }
-    // Rayon du halo en pixels, d'après la précision et l'échelle de la vue.
-    const halo = accuracyRadiusPx(p.accuracyM, metersPerPixel(toPointM, cam.fov, H));
-    // S'il a changé (début).
-    if (halo !== last.halo) {
-      // Mémorise le nouveau rayon.
-      last.halo = halo;
-      // Montre le halo s'il a un rayon, sinon le cache.
-      this.halo.style.display = halo ? '' : 'none';
-      // Avec un rayon : largeur et hauteur du halo, le double du rayon.
-      if (halo) this.halo.style.width = this.halo.style.height = `${halo * 2}px`;
-    // Fin du changement de halo.
+    if (haloPx !== last.halo) {
+      last.halo = haloPx;
+      this.halo.style.display = haloPx ? '' : 'none';
+      if (haloPx) this.halo.style.width = this.halo.style.height = `${haloPx * 2}px`;
     }
-    // Rotation du cône : aucune par défaut.
-    let cone = null;
-    // Si un cap est connu (début).
-    if (p.heading !== null) {
-      // Projection du voisin à l'écran.
-      north.copy(p.nv).applyMatrix4(world).project(cam);
-      // Ses coordonnées en pixels.
-      const nx = ((north.x + 1) / 2) * W, ny = ((1 - north.y) / 2) * H;
-      // Angle du nord à l'écran ; retourné de 180° quand le voisin est au sud.
-      const northDeg = screenNorthDeg(x, y, nx, ny) + (p.flip ? 180 : 0);
-      // Rotation du cône : le nord plus le cap.
-      cone = coneRotationDeg(northDeg, p.heading);
-    // Fin du cas avec cap.
-    }
-    // Si la rotation a changé (début).
-    if (cone !== last.cone) {
-      // Mémorise la nouvelle rotation.
-      last.cone = cone;
-      // Cache le cône sans cap, sinon le montre.
-      this.cone.style.display = cone === null ? 'none' : '';
-      // Avec un cap : tourne le cône.
-      if (cone !== null) this.cone.style.transform = `rotate(${cone}deg)`;
-    // Fin du changement de cône.
-    }
+  // Fin de place.
+  }
+
+  // update : place le repère d'après la caméra de la scène three.js.
+  update({ cam, W, H, earthMesh, hidden = false }) {
+    const p = this.position;
+    if (!p) return;
+    if (hidden) { this.hide(); return; }
+    earthMesh.updateWorldMatrix(true, false);
+    const world = earthMesh.matrixWorld;
+    // Caméra dans le repère de la Terre (rayon 1).
+    v3.copy(cam.position).applyMatrix4(inv.copy(world).invert());
+    const camDistance = v3.length();
+    // Derrière l'horizon, ou Terre trop petite à l'écran : caché.
+    if (!aboveHorizon(p.lv.dot(v3)) || apparentRadiusPx(camDistance, cam.fov, H) < EARTH_MIN_PX) { this.hide(); return; }
+    const toPointM = v3.sub(p.lv).length() * EARTH_RADIUS_M;
+    v3.copy(p.lv).applyMatrix4(world).project(cam);
+    if (v3.z > 1 || Math.abs(v3.x) > 1.1 || Math.abs(v3.y) > 1.1) { this.hide(); return; }
+    // Position à l'écran, au demi-pixel.
+    const x = Math.round(((v3.x + 1) / 2) * W * 2) / 2, y = Math.round(((1 - v3.y) / 2) * H * 2) / 2;
+    this.place(x, y, accuracyRadiusPx(p.accuracyM, metersPerPixel(toPointM, cam.fov, H)));
   // Fin de update.
   }
 
-  // dispose : retire l'élément de la page.
+  // dispose : retire l'élément.
   dispose() { this.el.remove(); }
-// Fin de la classe UserMarker.
+// Fin de UserMarker.
 }

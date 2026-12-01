@@ -6,6 +6,10 @@ import { MY_POSITION_NAME, flyAltitude, geolocationMessage, readCompassOnce } fr
 import { livePosition } from '@/Engine/shared/lib/device/livePosition';
 // Importe compassHeading, qui calcule le cap à partir d'un événement d'orientation.
 import { compassHeading } from '@/Engine/AstreSolideEngine/InputEngine/userMarkerMath';
+// Axes du téléphone lus dans un événement d'orientation, pour la sphère de position.
+import { deviceAxes } from '@/Engine/AstreSolideEngine/InputEngine/positionBall';
+// Orientation du téléphone suivie en continu (gyroscope et boussole).
+import { watchOrientation } from '@/Engine/shared/lib/device/orientationWatch';
 
 /**
  * « Ma position » : position de l'appareil suivie en direct (point bleu qui se déplace) et zoom d'arrivée dessus.
@@ -16,7 +20,7 @@ import { compassHeading } from '@/Engine/AstreSolideEngine/InputEngine/userMarke
  * @param push         message à l'écran en cas de refus ou d'échec
  */
 // Déclare et exporte le crochet useMyPosition : reçoit les trois fonctions décrites ci-dessus.
-export function useMyPosition({ showPosition, goPlace, push }) {
+export function useMyPosition({ showPosition, showOrientation, goPlace, push }) {
   // Lit l'état du suivi et s'y abonne.
   const state = useSyncExternalStore(livePosition.subscribe, livePosition.getState, livePosition.getState);
   // Vrai quand le suivi est en cours.
@@ -29,6 +33,15 @@ export function useMyPosition({ showPosition, goPlace, push }) {
     if (state.point) showPosition({ ...state.point, live });
   // Fin de l'effet ; dépendances : le point, le direct et la fonction d'affichage.
   }, [state.point, live, showPosition]);
+
+  // Position suivie en direct : la sphère de position suit aussi l'orientation du téléphone (cap, hauteur, bascule).
+  // Sans gyroscope, ou tant que l'iPhone n'a pas donné l'autorisation, aucune mesure n'arrive : la sphère garde le cap
+  // du GPS. À l'arrêt du suivi, elle y revient.
+  useEffect(() => {
+    if (!live || !showOrientation) return undefined;
+    const stop = watchOrientation((event) => { const axes = deviceAxes(event); if (axes) showOrientation(axes); });
+    return () => { stop(); showOrientation(null); };
+  }, [live, showOrientation]);
 
   // Autorisation déjà donnée à ce site : le point s'affiche dès l'ouverture, sans demande ni déplacement de la vue.
   // Le suivi s'arrête avec la page.

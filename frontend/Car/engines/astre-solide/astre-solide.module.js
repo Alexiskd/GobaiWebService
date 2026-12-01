@@ -44,7 +44,7 @@ import { layerFadeAlpha, roadDisplayScale, terrainLevelDistance, tileProfile } f
 import { centeredCameraLonLat, cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, isFixedView, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
 
 // Règle CSS : globe de près, les repères HTML de la scène three.js (noms, carte de ville, position) sont masqués.
-const HIDE_LABELS_CSS = '[data-astre-solide="on"] > .l, [data-astre-solide="on"] > .user-marker, [data-astre-solide="on"] > .city-card { display: none !important; }';
+const HIDE_LABELS_CSS = '[data-astre-solide="on"] > .l, [data-astre-solide="on"] > .city-card { display: none !important; }';
 
 // hideLabelsRule : ajoute la règle une seule fois à la page (début).
 function hideLabelsRule() {
@@ -201,6 +201,8 @@ export class AstreSolideGlobe {
    */
   // onGlobeRendered : fin d'une image du globe (début).
   onGlobeRendered() {
+    // Sphère de position : replacée à chaque image dessinée par le globe (de près comme en superposition).
+    this.camera?.placeUserMarker();
     // Instant de fin.
     const now = performance.now();
     // Temps de dessin de l'image (0 si son début est inconnu).

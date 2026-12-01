@@ -645,6 +645,8 @@ body {
   width: 0;
   height: 0;
   pointer-events: none;
+  /* Au-dessus du globe CesiumJS (posé après lui dans la page), sous le HUD (z-index 20 et plus). */
+  z-index: 2;
   will-change: transform;
 }
 .user-marker i {
@@ -659,53 +661,15 @@ body {
   background: rgba(26, 115, 232, 0.16);
   border: 1px solid rgba(26, 115, 232, 0.45);
 }
-.user-marker-cone {
-  left: -34px;
-  top: -34px;
-  width: 68px;
-  height: 68px;
+/* Sphère de position : un canevas rond centré sur le point, dessiné par positionBall.jsx (cap, hauteur et bascule du
+   téléphone). */
+.user-marker-ball {
+  position: absolute;
+  display: block;
+  left: -20px;
+  top: -20px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  transform-origin: 50% 50%;
-  background: conic-gradient(from -32deg, rgba(26, 115, 232, 0.55) 0deg 64deg, transparent 64deg);
-  -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 70%);
-  mask-image: radial-gradient(circle, #000 20%, transparent 70%);
-}
-.user-marker-dot {
-  left: -8px;
-  top: -8px;
-  width: 16px;
-  height: 16px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: #1a73e8;
-  border: 2.5px solid #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 1px 4px rgba(0, 0, 0, 0.5);
-}
-.user-marker-pulse {
-  left: -8px;
-  top: -8px;
-  width: 16px;
-  height: 16px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 2px solid rgba(26, 115, 232, 0.75);
-  opacity: 0;
-}
-.user-marker.is-live .user-marker-pulse {
-  animation: user-marker-pulse 2s ease-out infinite;
-}
-@keyframes user-marker-pulse {
-  from {
-    transform: scale(1);
-    opacity: 0.85;
-  }
-  to {
-    transform: scale(3.6);
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .user-marker.is-live .user-marker-pulse {
-    animation: none;
-  }
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.55);
 }
