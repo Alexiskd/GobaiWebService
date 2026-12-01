@@ -1,8 +1,8 @@
-# Couverture des 5 000 mots-clés Gobai
+# Couverture des 5058 mots-clés Gobai
 
-- Expressions source : **5000**
-- Français : **2578**
-- Anglais : **2422**
+- Expressions source : **5058**
+- Français : **2607**
+- Anglais : **2451**
 - Pages cibles : **27**
 - Toutes les expressions sont affectées à une page existante.
 - Les expressions sans `target_page` sont affectées selon leur catégorie et leur sujet.
@@ -12,7 +12,7 @@
 
 | Page | Français | Anglais | Total |
 |---|---:|---:|---:|
-| `/` | 367 | 269 | 636 |
+| `/` | 396 | 298 | 694 |
 | `/callisto` | 77 | 79 | 156 |
 | `/deimos` | 77 | 79 | 156 |
 | `/dione` | 77 | 79 | 156 |
@@ -42,4 +42,4 @@
 
 ## Règle éditoriale
 
-Les 5 000 expressions sont conservées dans `seo/keyword-coverage.json` et affectées à une page dans l’index chargé par le backend. Le rendu HTML sélectionne uniquement des expressions pertinentes pour le contenu visible de chaque page ; il ne publie pas les 5 000 expressions en bloc dans `meta keywords`. Les autres variantes servent à la couverture éditoriale, à la planification des FAQ et aux futures améliorations de contenu. Les volumes de recherche ne sont pas fournis par le JSON source et ne sont donc pas supposés.
+Les 5058 expressions sont conservées dans `seo/keyword-coverage.json` et affectées à une page dans l’index chargé par le backend. Le rendu HTML sélectionne uniquement des expressions pertinentes pour le contenu visible de chaque page ; il ne publie pas toutes les expressions en bloc dans `meta keywords`. Les autres variantes servent à la couverture éditoriale, à la planification des FAQ et aux futures améliorations de contenu. Les volumes de recherche ne sont pas fournis par le JSON source et ne sont donc pas supposés.

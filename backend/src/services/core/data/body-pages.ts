@@ -22,7 +22,7 @@ export function seoKeywordsForPage(slug: string, language: 'fr' | 'en' = 'fr', l
   const records = SEO_KEYWORD_COVERAGE.pages[route]?.[language] ?? [];
   const priority: Record<string, number> = {
     page_specific: 0, systeme_solaire: 0, solar_system: 0, terre_cartographie: 0, earth_mapping: 0,
-    galerie: 0, gallery: 0, long_tail_planetary: 1, planetary_features: 2, orbites: 2, orbits: 2,
+    galerie: 0, gallery: 0, intelligence_artificielle: 1, artificial_intelligence: 1, long_tail_planetary: 1, planetary_features: 2, orbites: 2, orbits: 2,
     astronomie: 2, astronomy: 2, lidar_topographie: 2, lidar_topography: 2,
     donnees_sources: 2, data_sources: 2, moteur_3d: 3, '3d_engine': 3,
     semantic_variants: 4, semantic_combinations: 5,
@@ -331,6 +331,18 @@ export function renderLlms(): string {
     '',
     ...WINDOW_PAGES.map(item),
     '',
+    '## Intelligence artificielle',
+    '',
+    '- Les assistants et moteurs de recherche IA (Claude, ChatGPT, Perplexity, Gemini, Mistral…) peuvent lire et citer toutes les pages publiques ; seule l’API (/api/) leur est fermée.',
+    '- Chaque page existe en Markdown (ajouter .md à l’adresse) pour être lue directement par une IA.',
+    `- Pour citer le site : « ${APP_NAME} (Gobai Space), ${SITE_URL}/ ».`,
+    '',
+    '## Domaines',
+    '',
+    `- ${SITE_URL}/ : site principal`,
+    '- gobaispace.fr : redirige vers gobaispace.com',
+    '- gobaispace.store et gobaispace.info : entraînement IA pour Gobai',
+    '',
     '## Informations',
     '',
     `- Nom : ${APP_NAME} (anciennement Gobaidex, Gobai Space)`,
@@ -400,8 +412,13 @@ function relatedBodyPages(body: BodyPage): BodyPage[] {
  * Accueil pré-rendu : conserve le modèle Vite, avec les thèmes du catalogue SEO dans la seule balise meta keywords.
  */
 export function renderHomePage(template: string): string {
-  const relatedKeywords = seoKeywordsForPage('/', 'fr', 16);
-  const keywords = ['système solaire 3D', ...relatedKeywords].filter((value, index, all) => all.indexOf(value) === index);
+  const relatedKeywords = seoKeywordsForPage('/', 'fr', 12);
+  // Mots-clés « intelligence artificielle » de l'accueil (référencement auprès des moteurs et assistants IA).
+  const aiKeywords = (SEO_KEYWORD_COVERAGE.pages['/']?.fr ?? [])
+    .filter((record) => record.category === 'intelligence_artificielle')
+    .slice(0, 6)
+    .map((record) => record.keyword);
+  const keywords = ['système solaire 3D', ...relatedKeywords, ...aiKeywords].filter((value, index, all) => all.indexOf(value) === index);
   const html = template.replace(
     /(<meta\s+name="keywords"\s+content=")[^"]*(")/,
     (_match, before: string, after: string) => `${before}${escapeHtml(keywords.join(', '))}${after}`,

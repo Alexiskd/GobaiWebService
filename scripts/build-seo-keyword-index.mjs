@@ -35,6 +35,7 @@ const categoryRoutes = {
   lidar_topographie: '/terre', lidar_topography: '/terre',
   donnees_sources: '/node', data_sources: '/node',
   galerie: '/galerie', gallery: '/galerie',
+  intelligence_artificielle: '/', artificial_intelligence: '/',
 };
 
 function assignPage(item) {
@@ -67,8 +68,8 @@ function assignPage(item) {
 }
 
 const source = JSON.parse(await readFile(sourcePath, 'utf8'));
-if (!Array.isArray(source.keywords) || source.keywords.length !== 5000) {
-  throw new Error(`Le fichier source doit contenir exactement 5 000 mots-clés (reçu : ${source.keywords?.length ?? 0}).`);
+if (!Array.isArray(source.keywords) || source.keywords.length !== source.keyword_count) {
+  throw new Error(`Le fichier source doit contenir ${source.keyword_count} mots-clés, comme indiqué dans keyword_count (reçu : ${source.keywords?.length ?? 0}).`);
 }
 const pages = {};
 const ids = new Set();
@@ -106,7 +107,7 @@ await writeFile(outputPath, `${JSON.stringify(output)}\n`, 'utf8');
 await writeFile(auditIndexPath, `${JSON.stringify(output, null, 2)}\n`, 'utf8');
 await mkdir(dirname(reportPath), { recursive: true });
 const report = [
-  '# Couverture des 5 000 mots-clés Gobai', '',
+  `# Couverture des ${ids.size} mots-clés Gobai`, '',
   `- Expressions source : **${ids.size}**`,
   `- Français : **${languageCounts.fr}**`,
   `- Anglais : **${languageCounts.en}**`,
@@ -120,7 +121,7 @@ const report = [
   ...Object.entries(pages).sort(([a], [b]) => a.localeCompare(b)).map(([page, group]) =>
     `| \`${page}\` | ${group.fr.length} | ${group.en.length} | ${group.fr.length + group.en.length} |`),
   '', '## Règle éditoriale', '',
-  'Les 5 000 expressions sont conservées dans `seo/keyword-coverage.json` et affectées à une page dans l’index chargé par le backend. Le rendu HTML sélectionne uniquement des expressions pertinentes pour le contenu visible de chaque page ; il ne publie pas les 5 000 expressions en bloc dans `meta keywords`. Les autres variantes servent à la couverture éditoriale, à la planification des FAQ et aux futures améliorations de contenu. Les volumes de recherche ne sont pas fournis par le JSON source et ne sont donc pas supposés.', '',
+  `Les ${ids.size} expressions sont conservées dans \`seo/keyword-coverage.json\` et affectées à une page dans l’index chargé par le backend. Le rendu HTML sélectionne uniquement des expressions pertinentes pour le contenu visible de chaque page ; il ne publie pas toutes les expressions en bloc dans \`meta keywords\`. Les autres variantes servent à la couverture éditoriale, à la planification des FAQ et aux futures améliorations de contenu. Les volumes de recherche ne sont pas fournis par le JSON source et ne sont donc pas supposés.`, '',
 ].join('\n');
 await writeFile(reportPath, report, 'utf8');
 console.log(`SEO keywords: ${ids.size} expressions (${languageCounts.fr} FR / ${languageCounts.en} EN), ${Object.keys(pages).length} pages.`);
