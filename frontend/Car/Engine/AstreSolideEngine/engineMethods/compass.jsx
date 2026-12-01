@@ -446,8 +446,13 @@ export const compassMethods = {
     const tb = this.tiledBodies?.find((t) => t.focus === this.focus);
     // Ses données de fiche.
     const facts = tb ? this.solidFacts(tb.id) : null;
-    // Solide d'après sa fiche : cet astre ; sinon la Terre.
-    const f = facts?.solid ? facts : this.solidFacts('earth');
+    // Satellite irrégulier (Phobos, Deimos : modèle 3D en three.js) : sa planète, si elle est solide (Mars), reste
+    // dessinée par le globe CesiumJS — sinon le globe passait à la Terre et Mars n'était plus affichée.
+    const parent = this.focusTargets?.[this.focus]?.satellite?.parent;
+    // Fiche de la planète du satellite, seulement si l'astre ciblé n'est pas lui-même solide.
+    const parentFacts = !facts?.solid && parent?.def ? this.solidFacts(bodyId(parent.def)) : null;
+    // Solide d'après sa fiche : cet astre ; sinon sa planète solide ; sinon la Terre.
+    const f = facts?.solid ? facts : (parentFacts?.solid ? parentFacts : this.solidFacts('earth'));
     // Réglages des tuiles de l'astre retenu.
     const cfg = TILED_BODY_BY_ID[f.id];
     // Nom affiché (celui des données), rayon de la fiche, air, couleur et altitude minimale (en rayons, ramenée au rayon de la fiche).
