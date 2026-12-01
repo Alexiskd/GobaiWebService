@@ -27,8 +27,9 @@ export const forceWebGLWanted = (search = globalThis.location?.search || '') => 
  */
 // Déclare et exporte createRenderer (début).
 export function createRenderer(options = {}, { srgb = false } = {}) {
-  // Moteur WebGPU (repli WebGL 2 automatique, ou forcé par l'adresse) ; alpha explicite (vrai par défaut dans WebGPU).
-  const renderer = new WebGPURenderer({ alpha: false, ...options, forceWebGL: forceWebGLWanted() });
+  // Moteur WebGPU (repli WebGL 2 automatique, forcé par l'adresse ou par l'appelant avec `forceWebGL`) ; alpha
+  // explicite (vrai par défaut dans WebGPU).
+  const renderer = new WebGPURenderer({ alpha: false, ...options, forceWebGL: Boolean(options.forceWebGL) || forceWebGLWanted() });
   // Couleurs comme en three.js 0.128.
   legacyRenderer(renderer, { srgb });
   // Pas encore prêt.
