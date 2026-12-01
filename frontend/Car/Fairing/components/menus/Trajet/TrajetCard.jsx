@@ -77,7 +77,7 @@ function StepList({ segments }) {
 /**
  * Une carte de la liste. `trajet` : le trajet (avec `totalMinutes` et `totalKm`) ; `rank` : son rang, 0 pour le plus
  * court ; `bestMinutes` : durée du plus court ; `selected` : carte choisie (dépliée, tracée sur la carte) ;
- * `onSelect` : choix de la carte ; `onShow` : cadrer la carte du monde sur ce trajet ; `passages` : prochains
+ * `onSelect` : clic sur la carte (elle est choisie, montrée sur la carte du monde, et la barre se replie) ; `onShow` : cadrer la carte du monde sur ce trajet ; `passages` : prochains
  * passages à la station de montée, ou null.
  */
 export function TrajetCard({ trajet, rank, bestMinutes, selected, onSelect, onShow, passages }) {

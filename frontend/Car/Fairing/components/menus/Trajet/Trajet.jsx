@@ -47,9 +47,10 @@ function passagesOf(network, trajet) {
 }
 
 /**
- * `open` : barre dépliée (calculs actifs) ; `autoFocus` : curseur dans le champ d'arrivée à l'ouverture.
+ * `open` : barre dépliée (calculs actifs) ; `autoFocus` : curseur dans le champ d'arrivée à l'ouverture ;
+ * `onClose` : replie la barre (appelé au clic sur un trajet, pour laisser voir la carte).
  */
-export function TrajetContent({ open, autoFocus = false }) {
+export function TrajetContent({ open, autoFocus = false, onClose }) {
   // États : départ et arrivée ({ body, lat, lon, name? } ou null).
   const [a, setA] = useState(null);
   const [b, setB] = useState(null);
@@ -127,6 +128,13 @@ export function TrajetContent({ open, autoFocus = false }) {
   // Le trajet choisi est tracé sur la carte, caméra cadrée dessus ; sans trajet, le tracé est effacé.
   useEffect(() => { setRoute(sig ? chosen : null, { focus: true }); }, [sig, chosen]);
 
+  // Clic sur un trajet : il devient le trajet choisi, la carte se cadre dessus et la barre se replie pour la laisser
+  // voir. Le départ, l'arrivée et les listes sont gardés : rouvrir la barre les retrouve tels quels.
+  const pick = (trajet, rank) => {
+    setChoices((c) => ({ ...c, [vehicle]: rank }));
+    setRoute(trajet, { focus: true });
+    onClose?.();
+  };
   // Inverse le départ et l'arrivée.
   const swap = () => { setA(b); setB(a); };
   // Aide de l'onglet montré (« Marche, métro, RER, Transilien »…).
@@ -210,7 +218,7 @@ export function TrajetContent({ open, autoFocus = false }) {
                 {current.list.map((trajet, i) => (
                   <TrajetCard
                     key={`${vehicle}-${i}-${Math.round(trajet.totalMinutes * 10)}`} trajet={trajet} rank={i} bestMinutes={current.list[0].totalMinutes}
-                    selected={i === chosenRank} onSelect={() => setChoices((c) => ({ ...c, [vehicle]: i }))}
+                    selected={i === chosenRank} onSelect={() => pick(trajet, i)}
                     onShow={() => setRoute(trajet, { focus: true })}
                     passages={i === chosenRank ? passagesOf(networkRef.current, trajet) : null}
                   />
