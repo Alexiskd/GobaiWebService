@@ -597,8 +597,12 @@ export const compassMethods = {
       canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
       // Son nom.
       canvas.dataset.engine = 'atmosphere-overlay';
+      // Écran tactile (téléphone, tablette) : la couche est dessinée en WebGL 2. En WebGPU, sur iPhone, ce canevas
+      // transparent posé sur le globe CesiumJS rendait la face de nuit blanche (ombre et lumières de la nuit
+      // inversées) ; le même rendu en WebGL 2 (`?rendu=webgl`) est correct. Ordinateur : WebGPU, inchangé.
+      const touch = Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches);
       // Moteur de rendu transparent sur ce canevas.
-      const renderer = createRenderer({ canvas, alpha: true, antialias: false, logarithmicDepthBuffer: Boolean(this.renderer.logarithmicDepthBuffer ?? this.renderer.capabilities?.logarithmicDepthBuffer) });
+      const renderer = createRenderer({ canvas, alpha: true, antialias: false, forceWebGL: touch, logarithmicDepthBuffer: Boolean(this.renderer.logarithmicDepthBuffer ?? this.renderer.capabilities?.logarithmicDepthBuffer) });
       // Fond transparent.
       renderer.setClearColor(0x000000, 0);
       // Gardée.
