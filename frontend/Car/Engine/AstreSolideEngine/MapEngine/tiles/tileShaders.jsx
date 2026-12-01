@@ -6,9 +6,8 @@
 // du limbe est laissé à la coquille de diffusion de l'atmosphère. `gasModel` = 1 pour Jupiter. Les autres astres
 // gardent le modèle général, inchangé.
 //
-// Mêmes calculs que les anciens shaders GLSL (tileVertexShader, tileFragmentShader). Le graphe de nœuds est partagé par
-// toutes les tuiles ; les variables de chaque tuile sont lues dans `material.uniforms` avant son dessin
-// (materialUniform, materialTexture) : le code des couches, de
+// Mêmes calculs que les anciens shaders GLSL (tileVertexShader, tileFragmentShader). Chaque tuile a son graphe de nœuds ;
+// ses variables sont lues dans `material.uniforms` avant chaque rendu (liveUniform, liveTexture) : le code des couches, de
 // l'atlas et des cellules hexagonales continue de les modifier comme avant, même en remplaçant une case. La
 // profondeur logarithmique est gérée par le moteur. Les lumières de nuit lisent toujours leurs niveaux avec des
 // dérivées imposées (textureGrad), disponibles en WebGL 2 comme en WebGPU.
@@ -26,7 +25,7 @@ import {
 // Importe les modèles d'éclairage en TSL : général, Terre, Jupiter.
 import { dayWeight, earthGradeT, earthIrradianceT, jupiterGradeT, jupiterLightT, litColor, oceanGlintT } from '../../surfaceLight.tsl.js';
 // Importe la lecture des variables du matériau (cases remplaçables).
-import { materialTexture, materialUniform } from '../../../shared/lib/three/tslUniforms.js';
+import { liveTexture, liveUniform } from '../../../shared/lib/three/tslUniforms.js';
 
 /** Poids de la luminance (Rec. 601). */
 // Déclare le nœud.
@@ -115,18 +114,16 @@ const cityLight = /*@__PURE__*/ Fn(([c]) => max(dot(c, LUMA()).sub(0.35), 0).mul
 const lightLod = (dx, dy, sz) => log2(max(max(length(dx.mul(sz)), length(dy.mul(sz))), 1e-6));
 
 /**
- * Nœuds du shader des tuiles, partagés par toutes les tuiles : chaque variable est lue, avant le dessin de chaque
- * tuile, dans `material.uniforms` de son matériau (materialUniform, materialTexture). Un seul graphe de nœuds, donc un
- * seul shader compilé pour toutes les tuiles de tous les astres, au lieu d'un graphe (et d'une génération de shader)
- * par tuile.
+ * Nœuds du shader d'une tuile : chaque variable est lue avant chaque rendu dans `u` (material.uniforms de la tuile).
+ * @param {Record<string, { value: any }>} u variables de la tuile
  * @returns {{ position, fragment }} nœuds de la position (relief) et du pixel
  */
 // buildTileNodes : construit le graphe (début).
-function buildTileNodes() {
-  // Variables numériques et vecteurs (lus avant chaque objet, dans son matériau).
-  const U = (name, fallback = 0) => materialUniform(name, fallback);
-  // Lecture d'une texture du matériau.
-  const T = (name, q) => materialTexture(name, q);
+function buildTileNodes(u) {
+  // Variables numériques et vecteurs de la tuile (lus avant chaque rendu dans ses cases).
+  const U = (name, fallback = 0) => liveUniform(u, name, fallback);
+  // Lecture d'une texture de la tuile.
+  const T = (name, q) => liveTexture(u, name, q);
   // Coordonnées de texture de la tuile.
   const vUv = uv();
 
@@ -501,11 +498,14 @@ function buildTileNodes() {
 // Fin de buildTileNodes.
 }
 
-// Graphe partagé, construit à la première tuile.
-let SHARED_NODES = null;
-/** Nœuds partagés du shader des tuiles (construits une seule fois). */
-// Déclare et exporte tileNodes.
-export const tileNodes = () => SHARED_NODES || (SHARED_NODES = buildTileNodes());
+/**
+ * Nœuds du shader d'une tuile, lisant ses propres variables `u` (material.uniforms). Un graphe par tuile : le graphe
+ * partagé par toutes les tuiles (PR n° 330) changeait de texture d'un objet à l'autre dans le même rendu, ce que le
+ * rendu WebGPU ne suivait pas (Saturne noire, Jupiter sans carte ; correct en WebGL 2). Le code généré est le même
+ * pour toutes les tuiles : le shader compilé reste partagé par le cache de three.js.
+ */
+// Déclare et exporte tileNodes : les variables de la tuile.
+export const tileNodes = (u) => buildTileNodes(u);
 
 /**
  * Matériau d'une tuile : `uniforms` (objets { value }, modifiables) restent dans `material.uniforms`, comme avec
@@ -519,8 +519,8 @@ export function createTileMaterial(uniforms, options = {}) {
   const material = new MeshBasicNodeMaterial(options);
   // Variables (même nom qu'avant : material.uniforms).
   material.uniforms = uniforms;
-  // Nœuds du relief et du pixel, partagés par toutes les tuiles.
-  const nodes = tileNodes();
+  // Nœuds du relief et du pixel de cette tuile.
+  const nodes = tileNodes(uniforms);
   // Posés.
   material.positionNode = nodes.position; material.fragmentNode = nodes.fragment;
   // Le matériau.
