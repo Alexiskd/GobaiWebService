@@ -104,10 +104,6 @@ import { useSceneLayers } from './scene/useSceneLayers.jsx';
 import { useStageResize } from './scene/useStageResize.jsx';
 // Importe le crochet des fonds de carte.
 import { useTileBases } from './scene/useTileBases.jsx';
-// Le bouton rond du kit d'interface, pour le don sur téléphone.
-import { IconButton } from '@/Fairing/kit';
-// Icône du bouton de don.
-import { FavoriteIcon } from './ui/icons.jsx';
 // Importe les deux zones de commandes du téléphone.
 import { MobileDock, MobileTopBar } from './ui/MobileZones.jsx';
 
@@ -766,26 +762,10 @@ export function SolarScene({ data, onSettled, covered = false }) {
       {compact && (
         // Fragment : zone du titre et dock.
         <>
-          {/* Zone du titre : bandeau, bouton de don à droite, indicateurs dessous. */}
+          {/* Zone du titre : bandeau seul (plus de bouton de don affiché d'office ; le don reste dans la feuille « Menu »). */}
           <MobileTopBar
-            // Bouton de don : icône seule, cible tactile de 44 px ; aussi dans la feuille « Menu ».
-            actions={(
-              // Bouton (début de la balise).
-              <IconButton
-                // Au clic : ouvre la fenêtre de don.
-                onClick={() => panels.setPanel('donate')}
-                // Nom pour les lecteurs d'écran et infobulle.
-                aria-label="Faire un don à Gobai Space"
-                // Style : rond de 44 px, fond bleu sombre, bordure claire, cœur blanc (sans flou d'arrière-plan : coût GPU à chaque image).
-                className="w-11 h-11 text-white bg-[rgba(26,38,61,.92)] border border-[rgba(255,255,255,.22)] hover:bg-[rgba(48,65,96,.98)]"
-              // Fin de la balise ouvrante.
-              >
-                {/* Le cœur. */}
-                <FavoriteIcon fontSize="small" />
-              {/* Fin du bouton. */}
-              </IconButton>
-            // Fin des boutons.
-            )}
+            // Aucun bouton à droite du bandeau.
+            actions={null}
             // Indicateur : aucun.
             status={null}
           // Fin de la balise ouvrante.
