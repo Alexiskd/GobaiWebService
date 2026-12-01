@@ -13,7 +13,7 @@ export function useSceneActions({ engineRef, setAuto }) {
   const resetView = useCallback(() => engineRef.current?.resetView(), []);
   // Boussole : un appui verrouille le nord en haut (sud en bas), un second appui libère l'orientation.
   // État : nord verrouillé ou non.
-  const [northLocked, setNorthLocked] = useState(false);
+  const [northLocked, setNorthLocked] = useState(true);
   // recalibrateNorth : bascule le verrouillage du nord ; début de la fonction mémorisée.
   const recalibrateNorth = useCallback(() => {
     // Récupère le moteur.

@@ -423,3 +423,18 @@ export function centeredCameraLonLat({ lon, lat, altitudeM, headingRad = 0, pitc
   // En degrés, longitude ramenée entre −180 et 180.
   return { lon: ((((lam2 * 180) / Math.PI) + 540) % 360) - 180, lat: (phi2 * 180) / Math.PI };
 }
+
+/** Altitude (m) sous laquelle la caméra de la Terre est fixe tant que le nord est verrouillé. */
+export const FIXED_VIEW_ALTITUDE_M = 10_000;
+
+/**
+ * Caméra fixe : sur la Terre, à 10 km d'altitude ou moins, tant que le nord est verrouillé (cadenas fermé, l'état par
+ * défaut). La vue reste alors verticale, nord en haut : aucun cap, aucune inclinaison, aucune rotation automatique,
+ * quel que soit le moyen d'arriver là (zoom, « Ma position », itinéraire, recherche). Le cadenas ouvert rend la main.
+ */
+// Déclare et exporte isFixedView : l'astre, l'altitude (m) et l'état du verrou du nord.
+export const isFixedView = (bodyId, altitudeM, northLock) => bodyId === 'earth' && Boolean(northLock) && Number.isFinite(altitudeM) && altitudeM <= FIXED_VIEW_ALTITUDE_M;
+
+/** Rotation automatique permise ? Jamais sur la Terre à 10 km d'altitude ou moins, verrou fermé ou ouvert. */
+// Déclare et exporte autoRotateAllowed : l'astre et l'altitude (m).
+export const autoRotateAllowed = (bodyId, altitudeM) => !(bodyId === 'earth' && Number.isFinite(altitudeM) && altitudeM <= FIXED_VIEW_ALTITUDE_M);

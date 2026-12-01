@@ -41,7 +41,7 @@ import { MetroLayer } from '../metro/metro.layer.js';
 import { RouteLayer } from '../metro/route.layer.js';
 // Importe les profils de tuiles par astre (fond des océans en relief).
 import { roadDisplayScale, tileProfile } from './astre-solide.tiles.js';
-import { centeredCameraLonLat, cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
+import { centeredCameraLonLat, cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, isFixedView, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
 
 // Règle CSS : globe de près, les repères HTML de la scène three.js (noms, carte de ville, position) sont masqués.
 const HIDE_LABELS_CSS = '[data-astre-solide="on"] > .l, [data-astre-solide="on"] > .user-marker, [data-astre-solide="on"] > .city-card { display: none !important; }';
@@ -286,7 +286,8 @@ export class AstreSolideGlobe {
     // sinon, caméra du globe au même endroit, vue vers le sol.
     if (!this.overlayOn) {
       // Tangage de la vue (3/4 ou de dessus), et caméra reculée sur son axe de visée : le point regardé reste au centre.
-      const pitch = this.Cesium.Math.toRadians(pitchForTilt(this.engine.tiltOn, altKm * 1000, radiusM));
+      // Regard vertical si la caméra est fixe à cette altitude (Terre, 10 km ou moins, nord verrouillé).
+      const pitch = this.Cesium.Math.toRadians(pitchForTilt(this.engine.tiltOn && !isFixedView(this.body.id, altKm * 1000, this.engine.northLock), altKm * 1000, radiusM));
       const at = centeredCameraLonLat({ lon, lat, altitudeM: altKm * 1000, headingRad: 0, pitchRad: pitch, radiusM });
       this.viewer.camera.setView({ destination: this.Cesium.Cartesian3.fromDegrees(at.lon, at.lat, altKm * 1000, this.ellipsoid), orientation: { heading: 0, pitch, roll: 0 } });
     }
