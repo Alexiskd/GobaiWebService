@@ -1,7 +1,7 @@
 // Chiffres et fonctions de mise en forme testés.
 import { BODY_FACTS, bodyQuestions, duration, fr, ofLabel } from './body-facts';
 // Pages et fonctions de rendu testées.
-import { BODY_PAGES, WINDOW_PAGES, bodyPageFor, markdownPageFor, renderBodyMarkdown, renderBodyPage, renderHomePage, renderLlms, renderLlmsFull, seoKeywordsForPage } from './body-pages';
+import { BODY_PAGES, WINDOW_PAGES, alternateBodyNames, bodyPageFor, markdownPageFor, multilingualKeywordsForPage, renderBodyMarkdown, renderBodyPage, renderHomePage, renderLlms, renderLlmsFull, seoKeywordsForPage } from './body-pages';
 // readFileSync : lit un fichier en entier.
 import { readFileSync } from 'fs';
 // join : assemble des morceaux de chemin.
@@ -192,6 +192,18 @@ describe('pages des astres (référencement et assistants IA)', () => {
   // Fin du test.
   });
 // Fin du groupe.
+
+  // Référencement multilingue : noms des astres et requêtes 3D/IA dans d'autres langues.
+  it('ajoute les noms des astres et les requêtes 3D/IA en plusieurs langues', () => {
+    expect(alternateBodyNames('mars')).toEqual(expect.arrayContaining(['Marte', '火星']));
+    expect(alternateBodyNames('terre')).toEqual(expect.arrayContaining(['Earth', 'Erde', 'Tierra']));
+    expect(multilingualKeywordsForPage('mars')).toEqual(expect.arrayContaining(['Mars 3D IA', 'Mars 3D AI', 'Marte 3D']));
+    expect(multilingualKeywordsForPage('terre')).toContain('Terre 3D IA');
+    const html = renderBodyPage(template, page('mars'));
+    expect(html).toMatch(/<meta\s+name="keywords"\s+content="[^"]*Marte 3D/);
+    expect(html).toContain('"alternateName":["Marte"');
+    expect(renderHomePage(template)).toMatch(/<meta\s+name="keywords"\s+content="[^"]*Sonnensystem 3D/);
+  });
 
   // llms.txt généré : format llmstxt.org, chaque page listée avec sa version Markdown.
   it('génère llms.txt depuis les pages du site', () => {

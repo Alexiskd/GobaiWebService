@@ -4,10 +4,12 @@ import { normalize } from '../../../common/text';
 import { BODY_FACTS, bodyQuestions, ofLabel } from './body-facts';
 // Adresse anglaise jumelle d'une page (hreflang).
 import { englishPathFor } from './en-slugs';
+// Nom de chaque astre en plusieurs langues.
+import { BODY_NAMES_I18N, SeoLanguage } from './body-names-i18n';
 
 // Index généré à partir des 5 000 expressions du fichier SEO source (copié dans dist par Nest, voir nest-cli.json : outDir « dist/… »).
 type SeoKeywordRecord = { keyword: string; category: string };
-type SeoKeywordCoverage = { pages: Record<string, { fr: SeoKeywordRecord[]; en: SeoKeywordRecord[] }> };
+type SeoKeywordCoverage = { pages: Record<string, Partial<Record<SeoLanguage, SeoKeywordRecord[]>>> };
 // Fichier absent (copie Nest ratée) : index vide plutôt qu'un plantage du build et du serveur au démarrage.
 const SEO_KEYWORD_COVERAGE: SeoKeywordCoverage = (() => {
   // Essaie de charger l'index des mots-clés.
@@ -17,12 +19,12 @@ const SEO_KEYWORD_COVERAGE: SeoKeywordCoverage = (() => {
 })();
 
 /** Expressions les plus utiles à afficher dans le contenu éditorial d'une page, sans bourrage de mots-clés. */
-export function seoKeywordsForPage(slug: string, language: 'fr' | 'en' = 'fr', limit = 12): string[] {
+export function seoKeywordsForPage(slug: string, language: SeoLanguage = 'fr', limit = 12): string[] {
   const route = slug === '' || slug === '/' ? '/' : `/${slug.replace(/^\/+|\/+$/g, '').toLowerCase()}`;
   const records = SEO_KEYWORD_COVERAGE.pages[route]?.[language] ?? [];
   const priority: Record<string, number> = {
     page_specific: 0, systeme_solaire: 0, solar_system: 0, terre_cartographie: 0, earth_mapping: 0,
-    galerie: 0, gallery: 0, intelligence_artificielle: 1, artificial_intelligence: 1, long_tail_planetary: 1, planetary_features: 2, orbites: 2, orbits: 2,
+    galerie: 0, gallery: 0, intelligence_artificielle: 1, artificial_intelligence: 1, ia_3d: 1, ai_3d: 1, noms_multilingues: 1, long_tail_planetary: 1, planetary_features: 2, orbites: 2, orbits: 2,
     astronomie: 2, astronomy: 2, lidar_topographie: 2, lidar_topography: 2,
     donnees_sources: 2, data_sources: 2, moteur_3d: 3, '3d_engine': 3,
     semantic_variants: 4, semantic_combinations: 5,
@@ -33,6 +35,31 @@ export function seoKeywordsForPage(slug: string, language: 'fr' | 'en' = 'fr', l
     .map((record) => record.keyword.replace(/\bde le\b/gi, 'du').replace(/\bà le\b/gi, 'au'))
     .filter((keyword, index, all) => all.indexOf(keyword) === index)
     .slice(0, Math.max(0, limit));
+}
+
+/** Langues étrangères (hors français et anglais) des noms d'astres et requêtes 3D/IA. */
+const OTHER_LANGUAGES: readonly SeoLanguage[] = ['es', 'de', 'it', 'pt', 'ru', 'zh', 'ja', 'ar'];
+
+/**
+ * Une expression par langue étrangère pour une page (ex. « Marte 3D », « Erde 3D »), pour la balise keywords :
+ * la page reste en français, ces expressions servent les recherches du nom de l'astre dans d'autres langues.
+ */
+export function multilingualKeywordsForPage(slug: string): string[] {
+  // D'abord les requêtes « 3D + IA » en français et en anglais (« Mars 3D IA », « Mars 3D AI »),
+  const route = slug === '' || slug === '/' ? '/' : `/${slug.replace(/^\/+|\/+$/g, '').toLowerCase()}`;
+  const ai = (['fr', 'en'] as const).flatMap((language) => (SEO_KEYWORD_COVERAGE.pages[route]?.[language] ?? [])
+    .filter((record) => record.category === 'ia_3d' || record.category === 'ai_3d')
+    .slice(0, 1)
+    .map((record) => record.keyword));
+  // puis une expression par langue étrangère.
+  return [...ai, ...OTHER_LANGUAGES.flatMap((language) => seoKeywordsForPage(slug, language, 1))];
+}
+
+/** Noms de l'astre dans les autres langues (alternateName du JSON-LD), sans doublon ni le nom français. */
+export function alternateBodyNames(slug: string): string[] {
+  const names = BODY_NAMES_I18N[slug] ?? {};
+  return Object.values(names).filter((name, index, all): name is string =>
+    !!name && name !== names.fr && all.indexOf(name) === index);
 }
 
 /**
@@ -418,7 +445,7 @@ export function renderHomePage(template: string): string {
     .filter((record) => record.category === 'intelligence_artificielle')
     .slice(0, 6)
     .map((record) => record.keyword);
-  const keywords = ['système solaire 3D', ...relatedKeywords, ...aiKeywords].filter((value, index, all) => all.indexOf(value) === index);
+  const keywords = ['système solaire 3D', ...relatedKeywords, ...aiKeywords, ...multilingualKeywordsForPage('/')].filter((value, index, all) => all.indexOf(value) === index);
   const html = template.replace(
     /(<meta\s+name="keywords"\s+content=")[^"]*(")/,
     (_match, before: string, after: string) => `${before}${escapeHtml(keywords.join(', '))}${after}`,
@@ -448,7 +475,10 @@ export function renderBodyPage(template: string, body: BodyPage, tags?: Map<stri
   const descriptionText = fitMeta(tags?.get('description') || body.description, 155);
   // Mot-clé de référencement (balise meta "keywords") : celui de la table seo_tags, sinon celui calculé pour l'astre.
   const relatedKeywords = seoKeywordsForPage(body.slug, 'fr', 12);
-  const keywordsText = tags?.get('keywords') || [focusKeyword(body), ...relatedKeywords].join(', ');
+  // Puis une expression par langue étrangère (« Marte 3D », « Erde 3D »…), sans doublon.
+  const keywordsText = tags?.get('keywords') || [focusKeyword(body), ...relatedKeywords, ...multilingualKeywordsForPage(body.slug)]
+    .filter((keyword, index, all) => all.indexOf(keyword) === index)
+    .join(', ');
   // Titre complet, rendu inoffensif.
   const title = escapeHtml(titleText);
   // Description, rendue inoffensive.
@@ -593,6 +623,8 @@ export function renderBodyPage(template: string, body: BodyPage, tags?: Map<stri
           '@type': 'Thing',
           // son nom,
           name: body.name,
+          // ses noms dans d'autres langues (Mars : Marte, 火星…),
+          ...(alternateBodyNames(body.slug).length ? { alternateName: alternateBodyNames(body.slug) } : {}),
           // sa description,
           description: descriptionText,
           ...(WIKIDATA[body.slug] ? { sameAs: `https://www.wikidata.org/wiki/Q${WIKIDATA[body.slug].replace(/^Q/, '')}` } : {}),

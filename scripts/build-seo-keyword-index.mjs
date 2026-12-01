@@ -9,11 +9,13 @@ const outputPath = resolve(root, 'backend/src/services/content/seo/data/keyword-
 const reportPath = resolve(root, 'seo/keyword-coverage-report.md');
 const auditIndexPath = resolve(root, 'seo/keyword-coverage.json');
 
+// Langues acceptées : français et anglais (pages du site), plus les noms d'astres et requêtes 3D/IA dans d'autres langues.
+const LANGUAGES = ['fr', 'en', 'es', 'de', 'it', 'pt', 'ru', 'zh', 'ja', 'ar'];
 const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const routes = new Set([
   '/', '/soleil', '/mercure', '/venus', '/terre', '/lune', '/mars', '/phobos', '/deimos',
   '/jupiter', '/saturne', '/uranus', '/neptune', '/pluton', '/io', '/europe', '/ganymede',
-  '/callisto', '/mimas', '/encelade', '/tethys', '/dione', '/rhea', '/titan', '/japet',
+  '/ceres', '/callisto', '/mimas', '/encelade', '/tethys', '/dione', '/rhea', '/titan', '/japet',
   '/miranda', '/ariel', '/umbriel', '/titania', '/oberon', '/triton', '/charon',
   '/galerie', '/node', '/faire-un-don',
 ]);
@@ -35,6 +37,7 @@ const categoryRoutes = {
   lidar_topographie: '/terre', lidar_topography: '/terre',
   donnees_sources: '/node', data_sources: '/node',
   galerie: '/galerie', gallery: '/galerie',
+  ia_3d: '/', ai_3d: '/', noms_multilingues: '/',
   intelligence_artificielle: '/', artificial_intelligence: '/',
 };
 
@@ -74,13 +77,13 @@ if (!Array.isArray(source.keywords) || source.keywords.length !== source.keyword
 const pages = {};
 const ids = new Set();
 for (const item of source.keywords) {
-  if (!item.id || !item.keyword || !['fr', 'en'].includes(item.language)) {
+  if (!item.id || !item.keyword || !LANGUAGES.includes(item.language)) {
     throw new Error(`Entrée de mot-clé invalide : ${JSON.stringify(item)}`);
   }
   if (ids.has(item.id)) throw new Error(`Identifiant dupliqué : ${item.id}`);
   ids.add(item.id);
   const page = assignPage(item);
-  if (!pages[page]) pages[page] = { fr: [], en: [] };
+  if (!pages[page]) pages[page] = Object.fromEntries(LANGUAGES.map((lang) => [lang, []]));
   pages[page][item.language].push({
     id: item.id,
     keyword: item.keyword,
@@ -90,7 +93,7 @@ for (const item of source.keywords) {
     source_target_page: item.target_page ?? null,
   });
 }
-const languageCounts = Object.fromEntries(['fr', 'en'].map((lang) => [
+const languageCounts = Object.fromEntries(LANGUAGES.map((lang) => [
   lang, Object.values(pages).reduce((sum, group) => sum + group[lang].length, 0),
 ]));
 const output = {
@@ -111,17 +114,20 @@ const report = [
   `- Expressions source : **${ids.size}**`,
   `- Français : **${languageCounts.fr}**`,
   `- Anglais : **${languageCounts.en}**`,
+  `- Autres langues : ${LANGUAGES.filter((lang) => !['fr', 'en'].includes(lang)).map((lang) => `${lang} **${languageCounts[lang]}**`).join(', ')}`,
   `- Pages cibles : **${Object.keys(pages).length}**`,
   '- Toutes les expressions sont affectées à une page existante.',
   '- Les expressions sans `target_page` sont affectées selon leur catégorie et leur sujet.',
   '- `/iapetus` est normalisé vers la route française existante `/japet`.', '',
   '## Répartition par page', '',
-  '| Page | Français | Anglais | Total |',
-  '|---|---:|---:|---:|',
-  ...Object.entries(pages).sort(([a], [b]) => a.localeCompare(b)).map(([page, group]) =>
-    `| \`${page}\` | ${group.fr.length} | ${group.en.length} | ${group.fr.length + group.en.length} |`),
+  '| Page | Français | Anglais | Autres langues | Total |',
+  '|---|---:|---:|---:|---:|',
+  ...Object.entries(pages).sort(([a], [b]) => a.localeCompare(b)).map(([page, group]) => {
+    const total = LANGUAGES.reduce((sum, lang) => sum + group[lang].length, 0);
+    return `| \`${page}\` | ${group.fr.length} | ${group.en.length} | ${total - group.fr.length - group.en.length} | ${total} |`;
+  }),
   '', '## Règle éditoriale', '',
   `Les ${ids.size} expressions sont conservées dans \`seo/keyword-coverage.json\` et affectées à une page dans l’index chargé par le backend. Le rendu HTML sélectionne uniquement des expressions pertinentes pour le contenu visible de chaque page ; il ne publie pas toutes les expressions en bloc dans \`meta keywords\`. Les autres variantes servent à la couverture éditoriale, à la planification des FAQ et aux futures améliorations de contenu. Les volumes de recherche ne sont pas fournis par le JSON source et ne sont donc pas supposés.`, '',
 ].join('\n');
 await writeFile(reportPath, report, 'utf8');
-console.log(`SEO keywords: ${ids.size} expressions (${languageCounts.fr} FR / ${languageCounts.en} EN), ${Object.keys(pages).length} pages.`);
+console.log(`SEO keywords: ${ids.size} expressions (${LANGUAGES.map((lang) => `${languageCounts[lang]} ${lang.toUpperCase()}`).join(' / ')}), ${Object.keys(pages).length} pages.`);
