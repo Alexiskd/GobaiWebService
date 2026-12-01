@@ -1,7 +1,7 @@
 // Tests des profils de tuiles par astre.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TILE_PROFILES, layerFadeAlpha, profileCacheOptions, profileScreenError, roadDisplayScale, terrainLevelDistance, tileProfile } from './astre-solide.tiles.js';
+import { LAYER_GRADE, TILE_PROFILES, autoRotateByProximity, layerFadeAlpha, layerGrade, profileCacheOptions, profileScreenError, roadDisplayScale, terrainLevelDistance, tileProfile } from './astre-solide.tiles.js';
 
 test('profils : finesse et mémoire par astre et par appareil', () => {
   // Terre : qualité relevée (ordinateur 1,5, téléphone 2,5/3,5/5, mémoire 600 et 220/130/70).
@@ -55,4 +55,44 @@ test('couche à niveau minimal : arrive en fondu à partir de l’altitude où s
   for (let k = 1; k >= 0.5; k -= 0.05) { const a = layerFadeAlpha(phone * k, phone); assert.ok(a >= last); last = a; }
   assert.equal(layerFadeAlpha(NaN, phone), 1);
   assert.equal(layerFadeAlpha(1000, 0), 1);
+});
+
+test('couleurs de la couche IGN : accordées à Sentinel-2 pendant le fondu, rendues peu à peu de près', () => {
+  const start = 44_000;
+  // Pendant tout le fondu (du seuil à 60 % du seuil) : assombrie et désaturée.
+  for (const k of [3, 1, 0.8, 0.6]) assert.deepEqual(layerGrade(start * k, start), LAYER_GRADE.far);
+  // Tout près (15 % du seuil et moins) : presque ses couleurs d'origine.
+  for (const k of [0.15, 0.05, 0]) assert.deepEqual(layerGrade(start * k, start), LAYER_GRADE.near);
+  // Entre les deux : toujours plus claire et plus colorée en s'approchant, sans saut.
+  let last = layerGrade(start * 0.6, start);
+  for (let k = 0.58; k >= 0.15; k -= 0.02) {
+    const g = layerGrade(start * k, start);
+    assert.ok(g.brightness >= last.brightness && g.saturation >= last.saturation);
+    assert.ok(g.brightness - last.brightness < 0.03 && g.saturation - last.saturation < 0.04);
+    last = g;
+  }
+  // Valeurs illisibles : réglage de près.
+  assert.deepEqual(layerGrade(NaN, start), LAYER_GRADE.near);
+});
+
+test('rotation automatique : coupée de près, reprise au recul, sauf choix de l’utilisateur', () => {
+  // Elle tournait : coupée en s'approchant, reprise en reculant.
+  let s = autoRotateByProximity({ on: true, suspended: false }, 'near');
+  assert.deepEqual(s, { on: false, suspended: true });
+  // L'interface confirme « coupée » : la reprise est gardée.
+  s = autoRotateByProximity(s, { user: false });
+  assert.deepEqual(s, { on: false, suspended: true });
+  assert.deepEqual(autoRotateByProximity(s, 'far'), { on: true, suspended: false });
+  // Elle était déjà coupée par l'utilisateur : rien à reprendre au recul.
+  s = autoRotateByProximity({ on: false, suspended: false }, 'near');
+  assert.deepEqual(autoRotateByProximity(s, 'far'), { on: false, suspended: false });
+  // Rallumée de près par l'utilisateur : son choix tient, de près comme au recul.
+  s = autoRotateByProximity({ on: false, suspended: true }, { user: true });
+  assert.deepEqual(s, { on: true, suspended: false });
+  assert.deepEqual(autoRotateByProximity(s, 'far'), { on: true, suspended: false });
+  // S'approcher deux fois de suite ne perd pas la reprise.
+  s = autoRotateByProximity(autoRotateByProximity({ on: true, suspended: false }, 'near'), 'near');
+  assert.deepEqual(autoRotateByProximity(s, 'far'), { on: true, suspended: false });
+  // Coupée par l'utilisateur loin de tout astre : simple arrêt.
+  assert.deepEqual(autoRotateByProximity({ on: true, suspended: false }, { user: false }), { on: false, suspended: false });
 });

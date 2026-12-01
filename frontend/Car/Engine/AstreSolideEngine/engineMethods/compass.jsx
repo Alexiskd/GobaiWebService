@@ -14,6 +14,8 @@ import { EARTH_RADIUS_M, insetCorners, screenGeo } from '../InputEngine/gps.jsx'
 import { tileRadius } from '../MapEngine/tiles/tileGeometry.jsx';
 import { atmosphereThickness } from '../AtmosphereEngine/atmosphereData.jsx';
 import { moveOnSphere } from '../InputEngine/deviceCompassMath.jsx';
+// Importe la règle de la rotation automatique selon la proximité d'un astre.
+import { autoRotateByProximity } from '../../../engines/astre-solide/astre-solide.tiles.js';
 import { dragRadPerPx, dragStep } from '../InputEngine/touchMath.jsx';
 import { POLLUTION_LAYER } from '../../../engines/pollution-lumineuse/index.js';
 import { ecefToTilesLocal } from '../../../engines/astre-solide/astre-solide.camera-math.js';
@@ -707,8 +709,25 @@ export const compassMethods = {
     cam.updateProjectionMatrix();
   // Fin de renderCesiumBackdrop.
   },
-  // setAutoRotate : active ou coupe la rotation automatique.
-  setAutoRotate(on) { this.autoRotate = on; },
+  // setAutoRotate : active ou coupe la rotation automatique (bouton « Rotation » de l'interface).
+  setAutoRotate(on) {
+    // Choix de l'utilisateur, confronté à la coupure par proximité (voir autoRotateByProximity).
+    const next = autoRotateByProximity({ on: this.autoRotate, suspended: this.autoSuspended }, { user: on });
+    this.autoRotate = next.on; this.autoSuspended = next.suspended;
+  },
+  /**
+   * Proximité d'un astre : `near` vrai quand le globe de l'astre prend la main (premiers changements de niveau de
+   * tuiles), faux quand on recule. De près, la rotation automatique est coupée et le bouton « Rotation » se relâche ;
+   * au recul, elle reprend si c'est la proximité qui l'avait coupée.
+   */
+  // setNearBody : on s'approche (vrai) ou on recule (faux).
+  setNearBody(near) {
+    const next = autoRotateByProximity({ on: this.autoRotate, suspended: this.autoSuspended }, near ? 'near' : 'far');
+    const changed = next.on !== this.autoRotate;
+    this.autoRotate = next.on; this.autoSuspended = next.suspended;
+    // L'interface suit (le bouton « Rotation » se relâche ou se rallume).
+    if (changed) this.onAutoRotateChange?.(next.on);
+  },
   /**
    * Coupe la rotation automatique depuis le moteur (zoom avant sur un astre) et prévient l'interface
    * (`onAutoRotateChange`), pour que le bouton « Rotation » se relâche.
@@ -716,6 +735,8 @@ export const compassMethods = {
   stopAutoRotate() {
     if (!this.autoRotate) return;
     this.autoRotate = false;
+    // Coupée par le zoom avant, pas par l'utilisateur : elle reprendra au recul (voir setNearBody).
+    this.autoSuspended = true;
     this.onAutoRotateChange?.(false);
   },
   /** Vitesse de la rotation automatique autour de l'astre : multiplicateur de la vitesse d'origine (0,25 à 8). */

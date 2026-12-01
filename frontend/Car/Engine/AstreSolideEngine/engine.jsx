@@ -76,6 +76,7 @@ export class SolarEngine {
     this.keyRotate = { left: false, right: false, up: false, down: false };
     // Rotation automatique active.
     this.autoRotate = true;
+    this.autoSuspended = false; // rotation automatique coupée par la proximité d'un astre : elle reprendra au recul
     // Multiplicateur de la rotation automatique : 1.
     this.rotateSpeed = 1; // multiplicateur de la rotation automatique (Paramètres) : 1 = vitesse d'origine
     // Signes infini : amplitude et temps à zéro.
