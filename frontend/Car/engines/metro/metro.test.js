@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { PROFILES, headwayS, hopDistanceAt, hopTimeS, kmAt, dwellAt, lineLabel, lineMode, pointAtKm, profileOf, serviceDay, stationLinesOf, timetable, trainsOnPattern } from './metro.motion.js';
 import { cameraOverMetro, routeLines, routeRides, trainSize } from './metro.layer.js';
 import { carKm, carParts, stockOf } from './train.model.js';
-import { nearMetro, routeMetro } from './metro.routing.js';
-import { VEHICLES, planDeplacement, refineWalks, walkWaypoints } from './deplacement.js';
+import { nearMetro, routeMetro, routeMetroAlternatives } from './metro.routing.js';
+import { MAX_TRAJETS, VEHICLES, planDeplacement, planTrajets, refineWalks, sortTrajets, walkWaypoints } from './deplacement.js';
 import { getRoute, routeFrame, segmentPoints, setRoute, splitUnderground, subscribeRoute } from './route.store.js';
 import { boardText, calcPassages, liveOffsets, mergePassages, sameTerminus, stationKey } from './metro.live.js';
 
@@ -308,4 +308,70 @@ test('rames à taille réelle : gabarit par ligne, voitures, pièces du modèle'
   const s = stockOf('8');
   assert.ok(Math.abs(carKm(10, 0, s) - (10 - 0.00755)) < 1e-9);
   assert.ok(carKm(10, 4, s) < carKm(10, 3, s));
+});
+
+test('plusieurs trajets en transports : du plus court au plus long, sans doublon, en écartant des lignes', () => {
+  const noon = Date.parse('2026-12-01T11:00:00Z');
+  const a = { lat: 48.8601, lon: 2.2995 }, b = { lat: 48.8509, lon: 2.3138 };
+  // Lignes empruntées par un trajet, dans l'ordre.
+  const linesOf = (it) => it.segments.filter((s) => s.mode === 'metro').map((s) => s.line).join('+');
+  // Réseau de base : le plus court (ligne 1 puis 4) d'abord, puis les trajets sans la ligne 1 et sans la ligne 4.
+  const base = routeMetroAlternatives(NET, a, b, noon);
+  assert.equal(linesOf(base[0]), '1+4');
+  assert.equal(base[0].totalMinutes, routeMetro(NET, a, b, noon).totalMinutes);
+  assert.deepEqual(base.map(linesOf).sort(), ['1', '1+4', '4']);
+  for (let i = 1; i < base.length; i++) assert.ok(base[i].totalMinutes >= base[i - 1].totalMinutes);
+  const net2 = { lines: [...NET.lines, { id: '9', color: '#B6BD00', patterns: [mk('9', [S.A, S.E]), mk('9', [S.E, S.A])] }], stations: NET.stations.map((s) => (s.name === 'A' || s.name === 'E' ? { ...s, lines: [...s.lines, '9'] } : s)) };
+  // Avec la ligne 9 : quatre trajets tous différents, rangés par durée croissante.
+  const four = routeMetroAlternatives(net2, a, b, noon);
+  assert.equal(four.length, 4);
+  for (let i = 1; i < four.length; i++) assert.ok(four[i].totalMinutes >= four[i - 1].totalMinutes);
+  assert.equal(new Set(four.map(linesOf)).size, 4);
+  assert.ok(four.map(linesOf).includes('9'));
+  // Une ligne écartée n'est plus empruntée ; `max` borne la liste ; hors zone : liste vide.
+  assert.ok(routeMetro(net2, a, b, noon, undefined, new Set(['9'])).segments.every((s) => s.line !== '9'));
+  assert.equal(routeMetroAlternatives(net2, a, b, noon, 1).length, 1);
+  assert.deepEqual(routeMetroAlternatives(NET, { lat: 45.76, lon: 4.83 }, S.C, noon), []);
+});
+
+test('quatre trajets au plus par façon de se déplacer, du plus court au plus long', async () => {
+  const a = { lat: 48.85, lon: 2.35 }, b = { lat: 48.86, lon: 2.36 };
+  const path = [[2.35, 48.85], [2.355, 48.855], [2.36, 48.86]];
+  // Le serveur rend le trajet le plus rapide et quatre variantes, dans le désordre.
+  const road = (profile, from, to, n) => Promise.resolve({ found: true, km: 2, minutes: 9, path, alternatives: n > 1 ? [{ km: 3, minutes: 14, path }, { km: 2.2, minutes: 7, path }, { km: 4, minutes: 20, path }, { km: 5, minutes: 30, path }] : [] });
+  const velo = await planTrajets('leger', a, b, { road });
+  assert.equal(MAX_TRAJETS, 4);
+  assert.deepEqual(velo.map((it) => it.totalMinutes), [7, 9, 14, 20]);
+  assert.ok(velo.every((it) => it.segments.length === 1 && it.segments[0].mode === 'velo'));
+  assert.equal(velo[0].totalKm, 2.2);
+  // Voiture : même règle ; `max` réduit la liste.
+  assert.deepEqual((await planTrajets('rapide', a, b, { road, max: 2 })).map((it) => it.totalMinutes), [7, 9]);
+  // Sans gare proche : les trajets à pied par les rues.
+  const pied = await planTrajets('aucun', a, b, { network: { lines: [], stations: [] }, road });
+  assert.equal(pied.length, 4);
+  assert.ok(pied.every((it) => it.segments[0].mode === 'marche'));
+  // Serveur injoignable : un seul trajet, estimé à vol d'oiseau.
+  const est = await planTrajets('rapide', a, b, { road: () => Promise.reject(new Error('hors ligne')) });
+  assert.equal(est.length, 1);
+  assert.ok(est[0].segments[0].estimated);
+  // Tri : par durée, puis par distance à durée égale ; les trajets vides sont retirés.
+  const seg = (minutes, km) => ({ segments: [{ mode: 'velo', minutes, km }] });
+  assert.deepEqual(sortTrajets([seg(10, 5), seg(4, 1), { segments: [] }, seg(10, 3), null]).map((it) => [it.totalMinutes, it.totalKm]), [[4, 1], [10, 3], [10, 5]]);
+});
+
+test('transports et marche mêlés : chaque marche est demandée une seule fois au serveur', async () => {
+  const noon = Date.parse('2026-12-01T11:00:00Z');
+  const a = { lat: 48.8601, lon: 2.2995 }, b = { lat: 48.8509, lon: 2.3138 };
+  const net2 = { lines: [...NET.lines, { id: '9', color: '#B6BD00', patterns: [mk('9', [S.A, S.E]), mk('9', [S.E, S.A])] }], stations: NET.stations.map((s) => (s.name === 'A' || s.name === 'E' ? { ...s, lines: [...s.lines, '9'] } : s)) };
+  const calls = [];
+  const road = (profile, from, to, n) => { calls.push(`${from.lat},${from.lon}>${to.lat},${to.lon}|${n}`); return Promise.resolve({ found: false }); };
+  const list = await planTrajets('aucun', a, b, { network: net2, road, ms: noon });
+  // Quatre trajets au plus (transports, et marche puisque les lieux sont proches), rangés par durée.
+  assert.equal(list.length, 4);
+  for (let i = 1; i < list.length; i++) assert.ok(list[i].totalMinutes >= list[i - 1].totalMinutes);
+  assert.ok(list.some((it) => it.segments.some((s) => s.mode === 'metro')));
+  // Plusieurs trajets partagent une marche (même départ, même station) : elle n'est demandée qu'une fois.
+  assert.equal(new Set(calls).size, calls.length);
+  // Le trajet à pied de bout en bout est demandé avec ses variantes (4 trajets).
+  assert.ok(calls.includes(`${a.lat},${a.lon}>${b.lat},${b.lon}|4`));
 });

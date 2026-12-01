@@ -1,87 +1,76 @@
-// Contenu de l'itinéraire (barre de recherche d'itinéraire sous le bandeau du titre, ItineraireBar.jsx) : façon de se
-// déplacer, départ et arrivée, trajet le plus court (durée, heure d'arrivée, étapes), prochains passages, trajet animé
-// et billets pour les longues distances. Tout est calculé sans clé d'API et sans modèle d'IA.
+// Contenu de l'itinéraire (barre de recherche d'itinéraire sous le bandeau du titre, ItineraireBar.jsx) : départ et
+// arrivée, puis un onglet par moyen de se déplacer (transports et marche, vélo, voiture). Chaque onglet liste jusqu'à
+// quatre trajets, du plus court en haut au plus long en bas ; le trajet choisi se déplie (étapes, prochains passages,
+// trajet animé) et se trace sur la carte. Billets pour les longues distances. Sans clé d'API et sans modèle d'IA.
 import { useEffect, useRef, useState } from 'react';
 // Importe les composants du kit d'interface (Tailwind CSS et Base UI).
-import { Alert, Button, CircularProgress, IconButton, Tooltip } from '@/Fairing/kit';
+import { Alert, Button, IconButton, List, Skeleton, Tab, Tabs, Tooltip } from '@/Fairing/kit';
 import { fetchMetroNetwork, fetchMoonSites, fetchRoad, prefetchMetroNetwork } from '@/Computing/api';
-// Façon de se déplacer (à pied et en transports, vélo ou trottinette, voiture ou moto) et trajet le plus court.
-import { VEHICLES, planDeplacement } from '@/engines/metro/deplacement.js';
+// Moyens de se déplacer et trajets de chacun, du plus court au plus long.
+import { MAX_TRAJETS, VEHICLES, planTrajets } from '@/engines/metro/deplacement.js';
 import { distKm } from '@/engines/metro/metro.routing.js';
-import { lineLabel } from '@/engines/metro/metro.motion.js';
 import { calcPassages, preparePatterns } from '@/engines/metro/metro.live.js';
 // Trajet tracé sur la carte (globe de la Terre).
 import { setRoute } from '@/engines/metro/route.store.js';
-import { formatDuration, formatKm, isPoint, pointLabel } from '@/Engine/shared/lib/app/trajet';
+import { formatDuration, isPoint, pointLabel } from '@/Engine/shared/lib/app/trajet';
 import { SwapVertIcon } from '../../ui/icons.jsx';
 import { BilletsView } from './BilletsView.jsx';
-import { ItineraireView } from './ItineraireView.jsx';
 import { PointPicker } from './PointPicker.jsx';
+import { TrajetCard } from './TrajetCard.jsx';
 
-/** Délai entre un changement (départ, arrivée, façon de se déplacer) et le recalcul (ms). */
+/** Délai entre un changement de départ ou d'arrivée et le recalcul (ms). */
 const RECALC_DELAY_MS = 500;
 /** Au-delà de cette distance (km), les vols et trains sont proposés. */
 const LONG_TRIP_KM = 80;
 /** Terre ↔ Lune : durée des vols Apollo (≈ 3 jours). */
 const MOON_FLIGHT_MIN = 3 * 24 * 60;
 
-/** Façon de se déplacer retenue d'une visite à l'autre. */
+/** Moyen de se déplacer retenu d'une visite à l'autre. */
 const VEHICLE_KEY = 'gobai:trajet:vehicule';
 const readVehicle = () => { try { const v = globalThis.localStorage?.getItem(VEHICLE_KEY); return VEHICLES.some((x) => x.id === v) ? v : 'aucun'; } catch { return 'aucun'; } };
 
-/** Heure d'arrivée lisible (« 23 h 42 »), heure de l'appareil. */
-const arrivalAt = (minutes) => {
-  const d = new Date(Date.now() + minutes * 60_000);
-  return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
-};
+/** Aucun résultat : chaque moyen attend son calcul. */
+const emptyResults = (status) => Object.fromEntries(VEHICLES.map((v) => [v.id, { status, list: [] }]));
+/** Trajet choisi dans chaque liste : le premier (le plus court). */
+const firstChoices = () => Object.fromEntries(VEHICLES.map((v) => [v.id, 0]));
 
-/** Pastille d'une étape : glyphe ou nom de la ligne, dans sa couleur. */
-function StepBadge({ seg }) {
-  if (seg.mode === 'metro') {
-    return <span className="inline-flex items-center justify-center min-w-9 h-6 px-1.5 rounded-[7px] text-[12px] font-bold text-white" style={{ backgroundColor: seg.color || '#6a1b9a' }}>{lineLabel(seg.line)}</span>;
-  }
-  const glyph = { marche: '🚶', velo: '🚲', voiture: '🚗' }[seg.mode] ?? '•';
-  return <span aria-hidden="true" className="inline-flex items-center justify-center w-9 h-6 text-[16px]">{glyph}</span>;
-}
-
-/** Étapes du trajet, en frise verticale : pastille, description, durée. */
-function Timeline({ segments }) {
-  return (
-    <ol aria-label="Étapes du trajet" className="itin-steps">
-      {segments.map((seg, i) => (
-        <li key={`${seg.mode}-${i}`} className="itin-step" data-walk={seg.mode === 'marche' ? '' : undefined} style={{ '--step-color': seg.mode === 'metro' ? seg.color : undefined }}>
-          <StepBadge seg={seg} />
-          <div className="min-w-0 flex-1">
-            <p className="t-body2 m-0 whitespace-normal">{seg.label || seg.modeLabel}</p>
-            <p className="t-caption text-soft m-0 tabular-nums">{formatDuration(seg.minutes)}{seg.km ? ` · ${formatKm(seg.km)}` : ''}{seg.estimated ? ' · estimé' : ''}</p>
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
+/** Prochains passages à la station de montée d'un trajet en transports, ou null (autre moyen, réseau absent). */
+function passagesOf(network, trajet) {
+  // Première étape en métro, RER ou Transilien.
+  const board = trajet?.segments.find((sg) => sg.mode === 'metro');
+  if (!network || !board?.boardStation) return null;
+  // Passages calculés à cette station, pour la ligne empruntée.
+  const sameLine = (it) => String(it.line).toLowerCase() === String(board.line).toLowerCase();
+  const items = calcPassages(preparePatterns(network), board.boardStation, Date.now(), { max: 12 }).filter(sameLine);
+  return items.length ? { station: board.boardName, line: board.line, color: board.color, items } : null;
+// Fin de passagesOf.
 }
 
 /**
  * `open` : barre dépliée (calculs actifs) ; `autoFocus` : curseur dans le champ d'arrivée à l'ouverture.
  */
 export function TrajetContent({ open, autoFocus = false }) {
+  // États : départ et arrivée ({ body, lat, lon, name? } ou null).
   const [a, setA] = useState(null);
   const [b, setB] = useState(null);
+  // État : sites lunaires proposés dans les champs.
   const [moonSites, setMoonSites] = useState([]);
-  // Façon de se déplacer : 'aucun' (à pied et en transports), 'leger' (vélo, trottinette), 'rapide' (voiture, moto).
+  // État : moyen de se déplacer montré (onglet), gardé d'une visite à l'autre.
   const [vehicle, setVehicle] = useState(readVehicle);
   useEffect(() => { try { globalThis.localStorage?.setItem(VEHICLE_KEY, vehicle); } catch { /* stockage refusé */ } }, [vehicle]);
-  // Trajet : 'idle' | 'loading' | 'done' | 'error'.
-  const [itin, setItin] = useState({ status: 'idle', data: null });
-  // Prochains passages à la station de départ (calculés, sans API).
-  const [passages, setPassages] = useState(null);
-  // Trajet animé (2D/3D) déplié ou non.
-  const [showMap, setShowMap] = useState(false);
+  // État : trajets de chaque moyen ({ status: 'idle' | 'loading' | 'done' | 'error', list }).
+  const [results, setResults] = useState(() => emptyResults('idle'));
+  // État : rang du trajet choisi dans la liste de chaque moyen.
+  const [choices, setChoices] = useState(firstChoices);
+  // Références : annulation du calcul en cours, réseau des transports une fois lu.
   const ctrlRef = useRef(null);
+  const networkRef = useRef(null);
+  // Référence : départ et arrivée du dernier calcul lancé (barre repliée puis dépliée : pas de nouveau calcul).
+  const plannedRef = useRef('');
 
-  // Réseau des transports lu dès l'ouverture, pendant la saisie du départ et de l'arrivée.
-  useEffect(() => { if (open && vehicle === 'aucun') prefetchMetroNetwork(); }, [open, vehicle]);
-  // Sites Apollo : lus à l'ouverture.
+  // Barre dépliée : le réseau des transports est lu en arrière-plan, pour un premier calcul rapide.
+  useEffect(() => { if (open) prefetchMetroNetwork(); }, [open]);
+  // Sites lunaires : lus une fois, à la première ouverture.
   useEffect(() => {
     if (!open || moonSites.length) return undefined;
     const ctrl = new AbortController();
@@ -89,69 +78,64 @@ export function TrajetContent({ open, autoFocus = false }) {
     return () => ctrl.abort();
   }, [open, moonSites.length]);
 
+  // Deux points choisis ; tous deux sur la Terre ; sinon un trajet Terre ↔ Lune.
   const ready = isPoint(a) && isPoint(b);
   const onEarth = ready && a.body === 'earth' && b.body === 'earth';
   const toMoon = ready && !onEarth;
   const crowKm = onEarth ? distKm(a, b) : 0;
 
-  // Trajet le plus court pour la façon de se déplacer choisie (transports ou à pied, vélo, voiture).
-  const plan = (va, vb, how) => {
+  // Calcule les trajets des trois moyens en même temps ; chaque liste s'affiche dès qu'elle est prête.
+  const plan = (va, vb) => {
+    // Annule le calcul précédent.
     ctrlRef.current?.abort();
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
-    setItin({ status: 'loading', data: null });
-    setPassages(null);
-    const network = how === 'aucun' ? fetchMetroNetwork(ctrl.signal).catch(() => null) : Promise.resolve(null);
-    network.then(async (net) => {
-      const data = await planDeplacement(how, va, vb, { network: net, road: (profile, from = va, to = vb) => fetchRoad(profile, from, to, ctrl.signal), ms: Date.now() });
-      if (ctrl.signal.aborted) return;
-      setItin({ status: 'done', data });
-      // Tracé sur la carte, caméra cadrée sur le trajet.
-      setRoute(data, { focus: true });
-      const board = data.segments.find((sg) => sg.mode === 'metro');
-      if (net && board?.boardStation) {
-        const sameLine = (it) => String(it.line).toLowerCase() === String(board.line).toLowerCase();
-        const calc = calcPassages(preparePatterns(net), board.boardStation, Date.now(), { max: 12 }).filter(sameLine);
-        if (calc.length) setPassages({ station: board.boardName, line: board.line, color: board.color, items: calc });
-      }
-    }).catch(() => { if (!ctrl.signal.aborted) setItin({ status: 'error', data: null }); });
+    setResults(emptyResults('loading'));
+    setChoices(firstChoices());
+    // Trajet(s) par la route d'un profil entre deux points (par défaut le départ et l'arrivée).
+    const road = (profile, from = va, to = vb, n = 1) => fetchRoad(profile, from, to, ctrl.signal, n);
+    // Réseau des transports : nécessaire au seul moyen « transports » ; sans lui, ce moyen propose la marche.
+    const network = fetchMetroNetwork(ctrl.signal).catch(() => null);
+    for (const v of VEHICLES) {
+      // Le moyen « transports » attend le réseau ; les autres partent tout de suite.
+      const net = v.id === 'aucun' ? network : Promise.resolve(null);
+      net.then((n) => { if (n) networkRef.current = n; return planTrajets(v.id, va, vb, { network: n, road, ms: Date.now() }); })
+        .then((list) => { if (!ctrl.signal.aborted) setResults((r) => ({ ...r, [v.id]: { status: 'done', list } })); })
+        .catch(() => { if (!ctrl.signal.aborted) setResults((r) => ({ ...r, [v.id]: { status: 'error', list: [] } })); });
+    }
   };
 
-  // Recalcul automatique à chaque départ, arrivée ou façon de se déplacer (deux lieux de la Terre).
-  const sig = onEarth ? `${a.lat},${a.lon}|${b.lat},${b.lon}|${vehicle}` : '';
+  // Recalcul automatique à chaque départ ou arrivée (deux lieux de la Terre).
+  const sig = onEarth ? `${a.lat},${a.lon}|${b.lat},${b.lon}` : '';
   useEffect(() => {
-    if (!sig) setRoute(null);
-    if (!open || !sig) { ctrlRef.current?.abort(); setItin({ status: 'idle', data: null }); setPassages(null); return undefined; }
-    const timer = setTimeout(() => plan(a, b, vehicle), RECALC_DELAY_MS);
+    // Un point manque : calcul annulé, listes vidées (le tracé de la carte s'efface avec elles).
+    if (!sig) { ctrlRef.current?.abort(); plannedRef.current = ''; setResults(emptyResults('idle')); return undefined; }
+    // Barre repliée, ou trajets déjà calculés pour ces deux lieux : rien à faire, les listes et le tracé restent.
+    if (!open || plannedRef.current === sig) return undefined;
+    const timer = setTimeout(() => { plannedRef.current = sig; plan(a, b); }, RECALC_DELAY_MS);
     return () => clearTimeout(timer);
-    // `a`, `b` et `vehicle` sont résumés par sig.
+    // `a` et `b` sont résumés par sig.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sig]);
+  // Fermeture du composant : calcul en cours annulé.
   useEffect(() => () => ctrlRef.current?.abort(), []);
 
-  const swap = () => { setA(b); setB(a); };
-  const data = itin.data;
-  const total = data ? data.segments.reduce((n, s) => n + (Number(s.minutes) || 0), 0) : 0;
-  const totalKm = data ? data.segments.reduce((n, s) => n + (Number(s.km) || 0), 0) : 0;
-  const current = VEHICLES.find((v) => v.id === vehicle);
+  // Liste du moyen montré, et trajet choisi dans cette liste.
+  const current = results[vehicle] ?? { status: 'idle', list: [] };
+  const chosenRank = Math.min(choices[vehicle] ?? 0, Math.max(0, current.list.length - 1));
+  const chosen = current.list[chosenRank] ?? null;
+  // Le trajet choisi est tracé sur la carte, caméra cadrée dessus ; sans trajet, le tracé est effacé.
+  useEffect(() => { setRoute(sig ? chosen : null, { focus: true }); }, [sig, chosen]);
 
+  // Inverse le départ et l'arrivée.
+  const swap = () => { setA(b); setB(a); };
+  // Aide de l'onglet montré (« Marche, métro, RER, Transilien »…).
+  const hint = VEHICLES.find((v) => v.id === vehicle)?.hint;
+
+  // Rend le contenu.
   return (
     <div className="flex flex-col gap-3">
-      {/* Façon de se déplacer : trois onglets, chacun avec son explication. */}
-      <div role="radiogroup" aria-label="Comment vous déplacez-vous ?" className="itin-modes">
-        {VEHICLES.map((v) => (
-          <button
-            key={v.id} type="button" role="radio" aria-checked={vehicle === v.id} title={v.hint}
-            onClick={() => setVehicle(v.id)} className="itin-mode"
-          >
-            <span aria-hidden="true" className="text-[18px] leading-none">{v.glyph}</span>
-            <span>{v.label}</span>
-          </button>
-        ))}
-      </div>
-      <span className="t-caption text-faint -mt-1.5 text-center">{current?.hint}</span>
-
-      {/* Départ et arrivée, reliés par un trait, l'inversion à droite. */}
+      {/* Départ et arrivée, reliés par un trait ; bouton d'inversion. */}
       <div className="itin-points">
         <div className="itin-rail" aria-hidden="true"><span className="itin-dot" /><span className="itin-line" /><span className="itin-pin" /></div>
         <div className="flex-1 min-w-0 flex flex-col gap-2">
@@ -165,69 +149,91 @@ export function TrajetContent({ open, autoFocus = false }) {
         </Tooltip>
       </div>
 
-      {/* Résultat. */}
-      <div role="status" aria-live="polite" className="flex flex-col gap-3">
-        {!ready && <p className="t-body2 text-soft m-0">Choisissez un départ et une arrivée : le trajet le plus court se calcule tout seul.</p>}
+      {/* Aucun point ou un seul : consigne. */}
+      {!ready && <p className="t-body2 text-soft m-0">Choisissez un départ et une arrivée : les trajets se calculent tout seuls, du plus court au plus long.</p>}
 
-        {toMoon && (
-          <div className="itin-result">
-            <p className="itin-total">≈ {formatDuration(MOON_FLIGHT_MIN)}</p>
-            <p className="t-body2 text-soft m-0">{pointLabel(a)} → {pointLabel(b)} : environ 3 jours de vol entre la Terre et la Lune, comme les missions Apollo.</p>
-          </div>
-        )}
+      {/* Terre ↔ Lune : durée d'un vol Apollo. */}
+      {toMoon && (
+        <div role="status" className="flex flex-col gap-1.5 p-3 rounded-[14px] border border-line bg-raised">
+          <p className="m-0 text-[26px] font-extrabold leading-none tracking-[-0.02em] tabular-nums">≈ {formatDuration(MOON_FLIGHT_MIN)}</p>
+          <p className="t-body2 text-soft m-0">{pointLabel(a)} → {pointLabel(b)} : environ 3 jours de vol entre la Terre et la Lune, comme les missions Apollo.</p>
+        </div>
+      )}
 
-        {onEarth && itin.status === 'loading' && (
-          <div className="flex flex-row gap-3 items-center"><CircularProgress size={20} /><p className="t-body2 m-0">Calcul du trajet le plus court…</p></div>
-        )}
-        {onEarth && itin.status === 'error' && (
-          <Alert severity="warning" className="items-center">
-            Le calcul du trajet a échoué.
-            <Button size="small" onClick={() => plan(a, b, vehicle)} className="ml-2">Réessayer</Button>
-          </Alert>
-        )}
+      {/* Deux lieux de la Terre : onglets des moyens, puis liste des trajets du moyen montré. */}
+      {onEarth && (
+        <>
+          {/* Un onglet par moyen : glyphe, nom court et durée de son trajet le plus court. */}
+          <Tabs value={vehicle} onChange={(e, v) => setVehicle(v)} aria-label="Moyen de se déplacer" className="border-b border-line">
+            {VEHICLES.map((v) => {
+              // Trajet le plus court de ce moyen, s'il est calculé.
+              const best = results[v.id]?.list[0];
+              return (
+                <Tab
+                  key={v.id} value={v.id} id={`trajet-onglet-${v.id}`} aria-controls="trajet-liste" title={v.label}
+                  className="flex-1 min-w-0 px-1 py-1.5"
+                  label={(
+                    <span className="flex flex-col items-center gap-0.5 min-w-0">
+                      <span aria-hidden="true" className="text-[18px] leading-none">{v.glyph}</span>
+                      <span className="text-[11.5px] leading-[1.15] truncate max-w-full">{v.short}</span>
+                      <span className="t-caption font-bold tabular-nums text-ink">{best ? formatDuration(best.totalMinutes) : '—'}</span>
+                    </span>
+                  )}
+                />
+              );
+            })}
+          </Tabs>
 
-        {onEarth && data && itin.status === 'done' && (
-          <div className="itin-result">
-            <div className="flex flex-row items-end justify-between gap-2 flex-wrap">
-              <p className="itin-total">{formatDuration(total)}</p>
-              <p className="t-body2 text-soft m-0 tabular-nums">Arrivée vers {arrivalAt(total)} · {formatKm(totalKm)}</p>
-            </div>
-            {data.summary && <p className="t-caption text-soft m-0">{data.summary}</p>}
-            <Timeline segments={data.segments} />
+          {/* Liste du moyen montré. Les changements sont annoncés aux lecteurs d'écran. */}
+          <div id="trajet-liste" role="tabpanel" aria-labelledby={`trajet-onglet-${vehicle}`} aria-live="polite" aria-busy={current.status === 'loading'} className="flex flex-col gap-2">
+            {/* Aide du moyen et règle de tri. */}
+            <span className="t-caption text-faint">{hint} · du plus court au plus long</span>
 
-            {passages && (
-              <div className="flex flex-col gap-1.5" aria-label="Prochains passages">
-                <span className="t-caption text-soft">
-                  Prochains passages à {passages.station} (calculés)
-                </span>
-                <div className="flex flex-row gap-1.5 flex-wrap">
-                  {passages.items.slice(0, 4).map((p) => {
-                    const m = Math.max(0, Math.round((Date.parse(p.at) - Date.now()) / 60000));
-                    return (
-                      <span key={`${p.line}${p.at}${p.destination}`} className="itin-chip">
-                        <b className="tabular-nums">{p.calc ? '≈ ' : ''}{m} min</b>
-                        <span className="truncate">{p.destination}</span>
-                      </span>
-                    );
-                  })}
-                </div>
+            {/* Calcul en cours : quatre cartes en attente. */}
+            {current.status !== 'done' && current.status !== 'error' && (
+              <div className="flex flex-col gap-2" aria-label="Calcul des trajets">
+                {Array.from({ length: MAX_TRAJETS }, (_, i) => <Skeleton key={i} variant="rectangular" height={78} className="rounded-[14px]" />)}
               </div>
             )}
 
-            <div className="flex flex-row gap-2 flex-wrap">
-              <Button variant="contained" size="small" onClick={() => setRoute(data, { focus: true })} className="min-h-9 normal-case">📍 Voir sur la carte</Button>
-              <Button variant="outlined" size="small" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap} className="min-h-9 normal-case">
-                {showMap ? 'Masquer le trajet animé' : 'Trajet animé'}
-              </Button>
-              <Button variant="text" size="small" onClick={() => { setA(null); setB(null); setRoute(null); }} className="min-h-9 normal-case">Effacer</Button>
-            </div>
-            {showMap && <ItineraireView itinerary={{ ...data, summary: null }} />}
-          </div>
-        )}
-      </div>
+            {/* Calcul échoué : message et nouvel essai. */}
+            {current.status === 'error' && (
+              <Alert severity="warning" className="items-center">
+                Le calcul des trajets a échoué.
+                <Button size="small" onClick={() => plan(a, b)} className="ml-2">Réessayer</Button>
+              </Alert>
+            )}
 
-      {/* Longue distance : vols et trains, avec lien de réservation. */}
+            {/* Trajets : le plus court en haut, le plus long en bas ; un seul déplié à la fois. */}
+            {current.status === 'done' && (
+              <List disablePadding component="ol" aria-label="Trajets, du plus court au plus long" className="flex flex-col gap-2 m-0 p-0 list-none">
+                {current.list.map((trajet, i) => (
+                  <TrajetCard
+                    key={`${vehicle}-${i}-${Math.round(trajet.totalMinutes * 10)}`} trajet={trajet} rank={i} bestMinutes={current.list[0].totalMinutes}
+                    selected={i === chosenRank} onSelect={() => setChoices((c) => ({ ...c, [vehicle]: i }))}
+                    onShow={() => setRoute(trajet, { focus: true })}
+                    passages={i === chosenRank ? passagesOf(networkRef.current, trajet) : null}
+                  />
+                ))}
+              </List>
+            )}
+
+            {/* Moins de quatre trajets trouvés : dit clairement. */}
+            {current.status === 'done' && current.list.length > 0 && current.list.length < MAX_TRAJETS && (
+              <span className="t-caption text-faint">{current.list.length === 1 ? 'Un seul trajet trouvé' : `${current.list.length} trajets trouvés`} pour ce moyen entre ces deux lieux.</span>
+            )}
+            {/* Aucun trajet. */}
+            {current.status === 'done' && current.list.length === 0 && <p className="t-body2 text-soft m-0">Aucun trajet trouvé pour ce moyen.</p>}
+
+            {/* Efface le départ, l'arrivée et le tracé. */}
+            <Button variant="text" size="small" onClick={() => { setA(null); setB(null); setRoute(null); }} className="self-start min-h-9 normal-case">Effacer</Button>
+          </div>
+        </>
+      )}
+
+      {/* Longue distance sur la Terre : vols et trains du jour. */}
       {onEarth && crowKm >= LONG_TRIP_KM && <BilletsView a={a} b={b} />}
     </div>
   );
+// Fin de TrajetContent.
 }

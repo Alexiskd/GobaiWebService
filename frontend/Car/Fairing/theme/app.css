@@ -565,38 +565,13 @@
     color: var(--color-ink); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   }
   .itin-bar-card[hidden] { display: none; }
-  /* Contenu de l'itinéraire (Trajet.jsx). Onglets des façons de se déplacer : trois cases égales, l'active en couleur. */
-  .itin-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background-color: var(--color-raised); }
-  .itin-mode {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 6px 4px;
-    border: 0; border-radius: 10px; background: transparent; color: var(--color-soft); font: inherit; font-size: 11.5px; font-weight: 650;
-    line-height: 1.15; text-align: center; cursor: pointer; transition: background-color 150ms ease, color 150ms ease;
-  }
-  .itin-mode:hover { color: var(--color-ink); background-color: var(--color-hover); }
-  .itin-mode[aria-checked="true"] { background-color: var(--color-primary); color: var(--color-on-primary); }
-  .itin-mode:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  /* Contenu de l'itinéraire (Trajet.jsx) : onglets, cartes et étapes viennent du kit et des utilitaires Tailwind. */
   /* Départ et arrivée reliés par un trait : point (départ), trait pointillé, repère (arrivée). */
   .itin-points { display: flex; flex-direction: row; align-items: stretch; gap: 8px; }
   .itin-rail { display: flex; flex-direction: column; align-items: center; width: 14px; padding: 30px 0 22px; }
   .itin-dot { width: 10px; height: 10px; border: 2px solid var(--color-ink); border-radius: 50%; box-sizing: border-box; flex: none; }
   .itin-line { flex: 1; width: 0; margin: 4px 0; border-left: 2px dotted var(--color-soft); }
   .itin-pin { width: 11px; height: 11px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background-color: #e53935; flex: none; }
-  /* Résultat : durée en grand, heure d'arrivée, frise des étapes. */
-  .itin-result { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--color-line); border-radius: 14px; background-color: var(--color-raised); }
-  .itin-total { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-  .itin-steps { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
-  .itin-step { position: relative; display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 6px 0 6px; }
-  /* Trait vertical entre deux étapes : couleur de la ligne, pointillé pour la marche. */
-  .itin-step:not(:last-child)::after {
-    content: ""; position: absolute; left: 17px; top: 32px; bottom: -6px; width: 0;
-    border-left: 3px solid var(--step-color, var(--color-soft));
-  }
-  .itin-step[data-walk]:not(:last-child)::after { border-left-style: dotted; border-left-color: var(--color-soft); }
-  /* Prochains passages : minutes en gras, destination. */
-  .itin-chip {
-    display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 9px; border: 1px solid var(--color-line);
-    border-radius: 10px; background-color: var(--color-panel); font-size: 12px;
-  }
   /* Téléphone : la carte dépliée prend toute la largeur et laisse la place au dock. */
   .itin-bar[data-open] .itin-bar-card { width: 100%; }
   @media (min-width: 700px) { .itin-bar[data-open] .itin-bar-card { width: max(100%, 380px); } }

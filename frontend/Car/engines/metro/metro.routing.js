@@ -76,7 +76,8 @@ export function graphOf(network) {
   return g;
 }
 
-export function routeMetro(network, a, b, ms = Date.now(), graph = graphOf(network)) {
+// `banned` : lignes à ne pas emprunter (Set d'identifiants), pour chercher d'autres trajets ; null = toutes permises.
+export function routeMetro(network, a, b, ms = Date.now(), graph = graphOf(network), banned = null) {
   const stations = network.stations;
   const starts = stations.map((s) => ({ s, km: distKm(a, s) })).filter((x) => x.km <= MAX_WALK_KM);
   const ends = new Map(stations.map((s) => [norm(s.name), distKm(s, b)]).filter(([, km]) => km <= MAX_WALK_KM));
@@ -87,6 +88,8 @@ export function routeMetro(network, a, b, ms = Date.now(), graph = graphOf(netwo
   // Départ : marche jusqu'à la station, puis attente d'une demi-fréquence de la ligne.
   for (const { s, km } of starts) {
     for (const line of s.lines) {
+      // Ligne écartée : on n'y monte pas.
+      if (banned?.has(line)) continue;
       const k = key(s.name, line);
       const t = walkS(km) + headwayS(line, ms) / 2;
       if (t < (best.get(k) ?? Infinity)) { best.set(k, t); prev.set(k, { start: s, walkKm: km }); heap.push([t, k]); }
@@ -106,11 +109,14 @@ export function routeMetro(network, a, b, ms = Date.now(), graph = graphOf(netwo
     }
     if (arrival && t > arrival.total) break;
     for (const e of edges.get(k) ?? []) {
+      // Arc d'une ligne écartée : ignoré.
+      if (banned?.has(e.line)) continue;
       const nt = t + e.s;
       if (nt < (best.get(e.to) ?? Infinity)) { best.set(e.to, nt); prev.set(e.to, { from: k, edge: e }); heap.push([nt, e.to]); }
     }
     for (const other of linesAt.get(st) ?? []) {
-      if (other === line) continue;
+      // Pas de correspondance vers la même ligne ni vers une ligne écartée.
+      if (other === line || banned?.has(other)) continue;
       const k2 = `${st}|${other}`, nt = t + TRANSFER_S + headwayS(other, ms) / 2;
       if (nt < (best.get(k2) ?? Infinity)) { best.set(k2, nt); prev.set(k2, { from: k, transfer: true }); heap.push([nt, k2]); }
     }
@@ -212,4 +218,44 @@ function rideSegment(index, line, ride, waitS, ms, linesAt = null) {
     minutes, km: k1 - k0, ease,
     speedKmh: Math.round(((k1 - k0) / (t / 3600)) * 10) / 10,
   };
+}
+
+/** Nombre de recherches le plus grand pour trouver les autres trajets (chacune est un plus court chemin complet). */
+const MAX_ALTERNATIVE_RUNS = 12;
+
+/** Signature d'un trajet en transports : lignes empruntées, avec la station de montée et celle de descente. */
+const transitSignature = (it) => it.segments.filter((s) => s.mode === 'metro')
+  .map((s) => `${s.line}:${s.boardStation}:${s.stops?.[s.stops.length - 1]?.name ?? ''}`).join('>');
+
+/**
+ * Plusieurs trajets en transports de `a` à `b`, du plus court au plus long en durée (au plus `max`).
+ * Le premier est le plus court (routeMetro). Les suivants sont cherchés en écartant, tour à tour, chaque ligne des
+ * trajets déjà trouvés (puis deux lignes, etc.) : chaque trajet rendu est donc le plus court sans ces lignes-là.
+ * Les trajets identiques et ceux où la marche seule est plus rapide sont retirés. Liste vide hors de la zone du réseau.
+ */
+export function routeMetroAlternatives(network, a, b, ms = Date.now(), max = 4) {
+  // Trajets trouvés, par signature (pas de doublon).
+  const found = new Map();
+  // Ensembles de lignes écartées déjà essayés, et file de ceux à essayer (le premier : aucune ligne écartée).
+  const tried = new Set(['']);
+  const queue = [new Set()];
+  const graph = graphOf(network);
+  // Tant qu'il reste des essais, dans la limite fixée, et que l'on n'a pas assez de trajets parmi lesquels choisir.
+  for (let runs = 0; queue.length && runs < MAX_ALTERNATIVE_RUNS && found.size < max * 2; runs++) {
+    const banned = queue.shift();
+    const it = routeMetro(network, a, b, ms, graph, banned);
+    // Lignes empruntées par ce trajet ; aucune : hors zone ou marche plus rapide, rien à garder.
+    const lines = [...new Set((it?.segments ?? []).filter((s) => s.mode === 'metro').map((s) => s.line))];
+    if (!lines.length) continue;
+    const sig = transitSignature(it);
+    if (!found.has(sig)) found.set(sig, it);
+    // Prochains essais : le même ensemble, plus une ligne de ce trajet.
+    for (const line of lines) {
+      const next = new Set(banned).add(line);
+      const id = [...next].sort().join(',');
+      if (!tried.has(id)) { tried.add(id); queue.push(next); }
+    }
+  }
+  // Du plus court au plus long, au plus `max`.
+  return [...found.values()].sort((x, y) => x.totalMinutes - y.totalMinutes).slice(0, Math.max(1, max));
 }

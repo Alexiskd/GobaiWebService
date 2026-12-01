@@ -9,7 +9,7 @@ import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:z
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROAD_MAX_KM, RoadProfile, osrmUrl, parseOsrm } from './road';
+import { ROAD_MAX_KM, RoadProfile, RoadRoute, osrmUrl, parseOsrmAll, routeCount } from './road';
 import { MetroNetwork, OVERPASS_QUERY, OVERPASS_TRAIN_QUERY, parseOverpass } from './metro';
 
 
@@ -27,7 +27,7 @@ export class MetroService implements OnModuleInit {
   private payloadCache: { data: MetroNetwork; etag: string; raw: Buffer; gzip: Buffer; br: Buffer } | null = null;
   private loading: Promise<MetroNetwork> | null = null;
   /** Trajets par la route récents (10 minutes), par profil et points arrondis. */
-  private roadCache = new Map<string, { at: number; data: { km: number; minutes: number; path: [number, number][] } | null }>();
+  private roadCache = new Map<string, { at: number; data: (RoadRoute & { alternatives: RoadRoute[] }) | null }>();
 
   /**
    * Préchargement au démarrage du serveur (quelques secondes après) : le premier visiteur n'attend pas Overpass
@@ -101,18 +101,21 @@ export class MetroService implements OnModuleInit {
 
   /**
    * Trajet par la route (OSRM de FOSSGIS, sans clé) : le plus rapide par les rues pour le profil donné, ou null si
-   * aucun trajet (trop loin, mer…) ou si le serveur ne répond pas.
+   * aucun trajet (trop loin, mer…) ou si le serveur ne répond pas. `routes` (1 à 4) : nombre de trajets voulus ; les
+   * variantes trouvées sont dans `alternatives`, de la plus courte à la plus longue en durée.
    */
-  async road(profile: RoadProfile, a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+  async road(profile: RoadProfile, a: { lat: number; lon: number }, b: { lat: number; lon: number }, routes = 1) {
+    const n = routeCount(routes);
     const R = 6371, rad = Math.PI / 180;
     const crow = 2 * R * Math.asin(Math.sqrt(Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lon - a.lon) * rad) / 2) ** 2));
     if (crow > ROAD_MAX_KM[profile]) return null;
-    const key = `${profile}|${a.lat.toFixed(4)},${a.lon.toFixed(4)}|${b.lat.toFixed(4)},${b.lon.toFixed(4)}`;
+    const key = `${profile}|${n}|${a.lat.toFixed(4)},${a.lon.toFixed(4)}|${b.lat.toFixed(4)},${b.lon.toFixed(4)}`;
     const hit = this.roadCache.get(key);
     if (hit && Date.now() - hit.at < 600_000) return hit.data;
-    const res = await fetch(osrmUrl(profile, a, b), { headers: { 'User-Agent': 'GobaiSpace/1.0 (+https://www.gobaispace.com)', Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
+    const res = await fetch(osrmUrl(profile, a, b, n), { headers: { 'User-Agent': 'GobaiSpace/1.0 (+https://www.gobaispace.com)', Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`OSRM ${res.status}`);
-    const data = parseOsrm(await res.json());
+    const [first, ...alternatives] = parseOsrmAll(await res.json(), n);
+    const data = first ? { ...first, alternatives } : null;
     this.roadCache.set(key, { at: Date.now(), data });
     if (this.roadCache.size > 500) this.roadCache.delete(this.roadCache.keys().next().value!);
     return data;
