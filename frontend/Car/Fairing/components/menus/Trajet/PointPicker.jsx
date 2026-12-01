@@ -19,9 +19,10 @@ const placeLabel = (p) => (p?.context ? `${p.name} — ${p.context}` : p?.name ?
  * Une position à choisir. `value` : { body, lat, lon, name? } ou null ; `onChange` reçoit la nouvelle position (ou
  * null quand on change d'astre). `moonSites` : les sites Apollo servis par le backend.
  * `dense` : forme de barre de recherche (libellé dans le champ, « Ma position » en icône à côté, sans coordonnées) ;
- * `autoFocus` : curseur dans le champ au montage.
+ * `autoFocus` : curseur dans le champ au montage ; `fieldRef` : référence qui reçoit le champ de saisie (pour lui
+ * donner ou lui retirer le curseur de l'extérieur) ; `onPicked` : appelé quand un lieu vient d'être choisi.
  */
-export function PointPicker({ label, value, onChange, moonSites, dense = false, autoFocus = false }) {
+export function PointPicker({ label, value, onChange, moonSites, dense = false, autoFocus = false, fieldRef = null, onPicked }) {
   // Sur téléphone, le champ ouvre le clavier intégré de l'app à la place de celui du téléphone.
   const clavier = useClavierProps();
   const inputRef = useRef(null);
@@ -81,6 +82,8 @@ export function PointPicker({ label, value, onChange, moonSites, dense = false, 
       const point = place && earthPoint(place);
       if (!point) throw new Error('position illisible');
       onChange(point);
+      // Lieu choisi : l'appelant enchaîne (champ suivant, ou clavier refermé).
+      onPicked?.();
     } catch (e) {
       setNotice(geolocationMessage(e));
     } finally {
@@ -91,7 +94,11 @@ export function PointPicker({ label, value, onChange, moonSites, dense = false, 
   // Suggestions affichées : le lieu choisi en tête s'il n'est pas déjà dans la liste.
   const shown = picked && !options.some((o) => o.lat === picked.lat && o.lon === picked.lon) ? [picked, ...options] : options;
   // choose : retient un lieu et le donne à l'appelant.
-  const choose = (place) => { setPicked(place); setListOpen(false); onChange(place ? earthPoint(place) : null); };
+  const choose = (place) => {
+    setPicked(place); setListOpen(false); onChange(place ? earthPoint(place) : null);
+    // Lieu choisi : l'appelant enchaîne (champ suivant, ou clavier refermé).
+    if (place) onPicked?.();
+  };
   // Clavier : flèches pour parcourir, Entrée pour choisir, Échap pour refermer la liste.
   const onKeyDown = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setListOpen(true); setActive((i) => Math.min(i + 1, shown.length - 1)); }
@@ -118,7 +125,7 @@ export function PointPicker({ label, value, onChange, moonSites, dense = false, 
           {/* Champ de recherche d'un lieu, avec ses suggestions en dessous (liste ancrée au champ). */}
           <div className={dense ? 'relative flex-1 min-w-0' : 'relative'}>
             <TextField
-              size="small" value={input} inputRef={inputRef}
+              size="small" value={input} inputRef={(el) => { inputRef.current = el; if (fieldRef) fieldRef.current = el; }}
               placeholder={dense ? (label === 'Départ' ? 'Départ : ville, adresse, lieu…' : 'Où allez-vous ?') : 'Ville ou lieu de la Terre'}
               onChange={(e) => { setInput(e.target.value); setListOpen(true); setActive(0); }}
               onFocus={() => setListOpen(true)}

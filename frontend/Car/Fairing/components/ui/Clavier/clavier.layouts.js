@@ -38,15 +38,15 @@ export const LAYOUTS = Object.freeze({
   // Grec.
   greek: { id: 'greek', script: 'Grek', cased: true, rows: [keys('ςερτυθιοπ'), keys('ασδφγηξκλ'), keys('ζχψωβνμ')], variants: { α: keys('ά'), ε: keys('έ'), η: keys('ή'), ι: keys('ίϊΐ'), ο: keys('ό'), υ: keys('ύϋΰ'), ω: keys('ώ') } },
   // Arabe (aussi persan et ourdou : leurs lettres propres sont en appui long).
-  arabic: { id: 'arabic', script: 'Arab', cased: false, rows: [keys('ضصثقفغعهخحج'), keys('شسيبلاتنمكط'), keys('ذئءؤرىةوزظد')], variants: { ا: keys('أإآ'), ي: keys('یے'), ه: keys('ة'), ب: keys('پ'), ج: keys('چ'), ز: keys('ژ'), ك: keys('گک'), ف: keys('ڤ'), ت: keys('ٹ'), د: keys('ڈ'), ر: keys('ڑ'), ن: keys('ں') } },
+  arabic: { id: 'arabic', script: 'Arab', cased: false, rows: [keys('ضصثقفغعهخحج'), keys('شسيبلاتنمكط'), keys('ذءرىةوزظد')], variants: { ا: keys('أإآ'), ي: keys('ئیے'), و: keys('ؤ'), ه: keys('ة'), ب: keys('پ'), ج: keys('چ'), ز: keys('ژ'), ك: keys('گک'), ف: keys('ڤ'), ت: keys('ٹ'), د: keys('ڈ'), ر: keys('ڑ'), ن: keys('ں') } },
   // Hébreu.
   hebrew: { id: 'hebrew', script: 'Hebr', cased: false, rows: [keys('קראטוןםפ'), keys('שדגכעיחלךף'), keys('זסבהנמצתץ')], variants: {} },
   // Devanagari (hindi) : consonnes sur la première page, voyelles et signes sur la seconde.
   devanagari: {
     id: 'devanagari', script: 'Deva', cased: false,
-    rows: [['क', 'ख', 'ग', 'घ', 'ङ', 'च', 'छ', 'ज', 'झ', 'ञ'], ['ट', 'ठ', 'ड', 'ढ', 'ण', 'त', 'थ', 'द', 'ध', 'न'], ['प', 'फ', 'ब', 'भ', 'म', 'य', 'र', 'ल', 'व']],
-    alt: [['श', 'ष', 'स', 'ह', 'ा', 'ि', 'ी', 'ु', 'ू', 'े'], ['ै', 'ो', 'ौ', 'ं', 'ः', '्', 'ृ', 'ँ', '़', '।'], ['अ', 'आ', 'इ', 'ई', 'उ', 'ऊ', 'ए', 'ऐ', 'ओ']],
-    variants: { ओ: ['औ'], ए: ['ऋ'] },
+    rows: [['क', 'ख', 'ग', 'घ', 'ङ', 'च', 'छ', 'ज', 'झ', 'ञ', 'ट'], ['ठ', 'ड', 'ढ', 'ण', 'त', 'थ', 'द', 'ध', 'न', 'प', 'फ'], ['ब', 'भ', 'म', 'य', 'र', 'ल', 'व', 'श', 'स']],
+    alt: [['ष', 'ह', 'ा', 'ि', 'ी', 'ु', 'ू', 'े', 'ै', 'ो', 'ौ'], ['ं', 'ः', '्', 'ृ', 'ँ', '़', '।', 'अ', 'आ', 'इ', 'ई'], ['उ', 'ऊ', 'ए', 'ऐ', 'ओ', 'औ', 'ऋ']],
+    variants: {},
   },
 });
 
@@ -116,3 +116,35 @@ export function variantsOf(layout, key) {
 
 /** La touche ⇧ sert-elle à quelque chose ? (majuscules, ou seconde page de lettres). */
 export const hasShift = (layout) => Boolean(layout.cased || layout.alt);
+
+/**
+ * Proportions du clavier, reprises du clavier de l'appareil (seules les couleurs sont celles de l'app).
+ *  - `keyH` hauteur d'une touche, `rowGap` espace entre deux rangées, `colGap` espace entre deux touches,
+ *    `side` marge à gauche et à droite, `top` et `bottom` marges en haut et en bas, `radius` arrondi d'une touche,
+ *    `font` taille des lettres, `weight` leur graisse ;
+ *  - `wide` largeur des touches ⇧ et ⌫ en nombre de touches de lettre ;
+ *  - `bottom` dernière rangée : touches et largeurs relatives (`space` prend la place restante) ;
+ *  - `punctuation` : virgule et point autour de la barre d'espace (Android).
+ */
+export const SKINS = Object.freeze({
+  // iPhone : touches de 42 points pour 375 de large (jusqu'à 46 sur les grands écrans), 11 points entre deux rangées,
+  // 6 entre deux touches, 3 sur les bords ; deuxième rangée rentrée d'une demi-touche ; ⇧ et ⌫ larges de 1,3 touche.
+  ios: { id: 'ios', keyH: 'clamp(40px, 11.2vw, 46px)', rowGap: 11, colGap: 6, side: 3, top: 8, bottom: 4, radius: 5, font: 'clamp(21px, 6vw, 25px)', weight: 400, wide: 1.3, punctuation: false, page: 1.3, enter: 2.5 },
+  // Android (Gboard) : touches plus hautes et plus serrées, virgule et point de part et d'autre de la barre d'espace.
+  android: { id: 'android', keyH: 'clamp(42px, 12.4vw, 50px)', rowGap: 8, colGap: 5, side: 4, top: 8, bottom: 8, radius: 6, font: 'clamp(20px, 5.6vw, 23px)', weight: 400, wide: 1.5, punctuation: true, page: 1.5, enter: 1.5 },
+});
+
+/** Proportions à utiliser d'après le navigateur : celles de l'iPhone sur iOS, celles d'Android ailleurs. */
+export function skinFor(userAgent = '') {
+  // iPhone, iPod, iPad (y compris l'iPad qui se présente comme un Mac tactile, reconnu par l'appelant).
+  return /iPhone|iPod|iPad/i.test(String(userAgent)) ? SKINS.ios : SKINS.android;
+// Fin de skinFor.
+}
+
+/** Nombre de colonnes du clavier : la rangée de lettres la plus longue (10 en AZERTY et QWERTY, 12 en ukrainien). */
+export function columnsOf(layout, page = 'letters') {
+  // Chiffres et signes : toujours dix colonnes.
+  if (page !== 'letters') return 10;
+  return Math.max(...[...layout.rows, ...(layout.alt ?? [])].map((row) => row.length));
+// Fin de columnsOf.
+}

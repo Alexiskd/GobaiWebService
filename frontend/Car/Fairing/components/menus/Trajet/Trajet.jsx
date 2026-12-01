@@ -66,6 +66,9 @@ export function TrajetContent({ open, autoFocus = false, onClose }) {
   // Références : annulation du calcul en cours, réseau des transports une fois lu.
   const ctrlRef = useRef(null);
   const networkRef = useRef(null);
+  // Références : champs de saisie du départ et de l'arrivée (curseur passé de l'un à l'autre).
+  const departRef = useRef(null);
+  const arriveeRef = useRef(null);
   // Référence : départ et arrivée du dernier calcul lancé (barre repliée puis dépliée : pas de nouveau calcul).
   const plannedRef = useRef('');
 
@@ -142,6 +145,10 @@ export function TrajetContent({ open, autoFocus = false, onClose }) {
     setRoute(trajet, { focus: true });
     onClose?.();
   };
+  // Départ choisi : le curseur passe au champ d'arrivée s'il est encore vide (le clavier reste ouvert pour le taper) ;
+  // sinon, et une fois l'arrivée choisie, le curseur est retiré : le clavier se referme et laisse voir les trajets.
+  const afterDepart = () => { if (isPoint(b)) departRef.current?.blur(); else arriveeRef.current?.focus({ preventScroll: true }); };
+  const afterArrivee = () => { arriveeRef.current?.blur(); };
   // Inverse le départ et l'arrivée.
   const swap = () => { setA(b); setB(a); };
   // Aide de l'onglet montré (« Marche, métro, RER, Transilien »…).
@@ -154,8 +161,8 @@ export function TrajetContent({ open, autoFocus = false, onClose }) {
       <div className="itin-points">
         <div className="itin-rail" aria-hidden="true"><span className="itin-dot" /><span className="itin-line" /><span className="itin-pin" /></div>
         <div className="flex-1 min-w-0 flex flex-col gap-2">
-          <PointPicker dense label="Départ" value={a} onChange={setA} moonSites={moonSites} />
-          <PointPicker dense label="Arrivée" value={b} onChange={setB} moonSites={moonSites} autoFocus={autoFocus} />
+          <PointPicker dense label="Départ" value={a} onChange={setA} moonSites={moonSites} fieldRef={departRef} onPicked={afterDepart} />
+          <PointPicker dense label="Arrivée" value={b} onChange={setB} moonSites={moonSites} autoFocus={autoFocus} fieldRef={arriveeRef} onPicked={afterArrivee} />
         </div>
         <Tooltip title="Inverser le départ et l’arrivée">
           <span className="self-center">
