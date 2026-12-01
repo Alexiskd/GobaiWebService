@@ -147,18 +147,25 @@ export class OrbitRibbon {
     geometry.setAttribute('position', new THREE.BufferAttribute(CORNERS, 3));
     // Ses deux triangles.
     geometry.setIndex(CORNER_INDEX);
-    // Tampon des points, lu une fois par segment : le début à l'indice du segment, la fin au point suivant.
-    this.pointBuffer = new THREE.InstancedInterleavedBuffer(points, 3, 1);
+    // Début et fin de chaque segment : deux attributs instanciés séparés, vues décalées d'un point sur le même tableau
+    // (pas de copie : une modification sur place de `points` se retrouve dans les deux). WebGPU refuse l'ancien
+    // tampon entrelacé dont l'attribut de fin débordait du pas (décalage 3 + 3 nombres > pas de 3) : le pipeline
+    // n'était pas créé et aucune orbite n'était dessinée depuis la migration WebGPU.
+    this.startAttr = new THREE.InstancedBufferAttribute(points.subarray(0, points.length - 3), 3);
+    // Fin du segment : la même suite, un point plus loin.
+    this.endAttr = new THREE.InstancedBufferAttribute(points.subarray(3), 3);
     // Début du segment.
-    geometry.setAttribute('iStart', new THREE.InterleavedBufferAttribute(this.pointBuffer, 3, 0));
-    // Fin du segment : trois nombres plus loin.
-    geometry.setAttribute('iEnd', new THREE.InterleavedBufferAttribute(this.pointBuffer, 3, 3));
-    // Tampon des opacités, lu de la même façon.
-    this.alphaBuffer = new THREE.InstancedInterleavedBuffer(this.alphas, 1, 1);
+    geometry.setAttribute('iStart', this.startAttr);
+    // Fin du segment.
+    geometry.setAttribute('iEnd', this.endAttr);
+    // Opacités, découpées de la même façon : au début du segment.
+    this.alphaStartAttr = new THREE.InstancedBufferAttribute(this.alphas.subarray(0, this.count - 1), 1);
+    // À la fin du segment.
+    this.alphaEndAttr = new THREE.InstancedBufferAttribute(this.alphas.subarray(1), 1);
     // Opacité au début du segment.
-    geometry.setAttribute('aStart', new THREE.InterleavedBufferAttribute(this.alphaBuffer, 1, 0));
+    geometry.setAttribute('aStart', this.alphaStartAttr);
     // Opacité à la fin du segment.
-    geometry.setAttribute('aEnd', new THREE.InterleavedBufferAttribute(this.alphaBuffer, 1, 1));
+    geometry.setAttribute('aEnd', this.alphaEndAttr);
     // Un rectangle par segment : un de moins que de points.
     geometry.instanceCount = this.count - 1;
     // Matériau à shader (début).
@@ -198,16 +205,16 @@ export class OrbitRibbon {
   /** Les positions ont été modifiées sur place : à renvoyer à la carte graphique. */
   // positionsChanged : signale le changement (début).
   positionsChanged() {
-    // Nouvelle version du tampon des points.
-    this.pointBuffer.needsUpdate = true;
+    // Nouvelle version des débuts et des fins de segment.
+    this.startAttr.needsUpdate = true; this.endAttr.needsUpdate = true;
   // Fin de positionsChanged.
   }
 
   /** Les opacités ont été modifiées sur place (this.alphas) : à renvoyer à la carte graphique. */
   // alphasChanged : signale le changement (début).
   alphasChanged() {
-    // Nouvelle version du tampon des opacités.
-    this.alphaBuffer.needsUpdate = true;
+    // Nouvelle version des opacités.
+    this.alphaStartAttr.needsUpdate = true; this.alphaEndAttr.needsUpdate = true;
   // Fin de alphasChanged.
   }
 

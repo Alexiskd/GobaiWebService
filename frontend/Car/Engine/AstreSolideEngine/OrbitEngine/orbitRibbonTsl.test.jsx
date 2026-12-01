@@ -17,6 +17,11 @@ test('ruban d’orbite : matériau TSL, mise en avant', () => {
   assert.equal(r.material.isNodeMaterial, true); assert.ok(r.material.vertexNode && r.material.fragmentNode);
   // Deux segments instanciés.
   assert.equal(r.mesh.geometry.instanceCount, 2);
+  // Attributs compatibles WebGPU : pas d'entrelacement, la fin est la même suite décalée d'un point.
+  const g = r.mesh.geometry, iEnd = g.getAttribute('iEnd');
+  assert.equal(iEnd.isInterleavedBufferAttribute, undefined); assert.equal(iEnd.count, 2);
+  assert.deepEqual([iEnd.getX(1), iEnd.getY(1)], [1, 1]);
+  assert.equal(g.getAttribute('aEnd').count, 2);
   // Mise en avant : trait plus épais.
   r.setFocused(true);
   // Vérification.
