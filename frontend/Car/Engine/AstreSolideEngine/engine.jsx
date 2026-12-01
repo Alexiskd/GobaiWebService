@@ -293,8 +293,6 @@ export class SolarEngine {
     this.solidGlobe?.dispose();
     // Couche d'atmosphère au-dessus du globe : moteur de rendu libéré, canevas retiré.
     if (this.atmoOverlay) { this.atmoOverlay.renderer.dispose(); this.atmoOverlay.canvas.remove(); this.atmoOverlay = null; }
-    // Pollution lumineuse libérée.
-    this.lightPollution?.dispose(); this.lightPollution = null;
     // Détruit les gestionnaires du Core (les ressources graphiques historiques restent libérées par leur propriétaire).
     this.coreScheduler?.clear();
     this.coreResources?.disposeAll();

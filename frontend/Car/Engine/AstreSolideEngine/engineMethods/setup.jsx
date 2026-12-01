@@ -37,7 +37,6 @@ import { createGasInterior } from '../../AstreGazeuxEngine/AtmosphereEngine/gasI
 import { renderProfile, systemProfile } from '../PerfEngine/powerSaver.jsx';
 import { FpsMeter } from '../PerfEngine/perfProbe.jsx';
 import { createRenderQualityModule } from '../../../engines/render-quality/index.js';
-import { LightPollutionLayer } from '../../../engines/pollution-lumineuse/index.js';
 import { SystemRegistry } from '../../SystemeEngine/core/system/SystemRegistry.js';
 import { PerivolumeManager } from '../../SystemeEngine/PerivolumeEngine/PerivolumeManager.js';
 import { CoreActivityPolicy } from '../../SystemeEngine/core/system/CoreActivityPolicy.js';
@@ -420,9 +419,6 @@ export const setupMethods = {
     this.tiles = this.tiledById.earth.tiles;
     // Raccourci vers les tuiles de la Lune.
     this.moonTiles = this.tiledById.moon.tiles;
-    // Pollution lumineuse de la Terre : couche three.js rattachée au repère de ses tuiles, dessinée seulement au-dessus
-    // du globe CesiumJS (renderAtmosphereOverlay), sous les nuages ; mêmes réglages que les lumières des tuiles.
-    this.lightPollution = new LightPollutionLayer({ root: this.tiledById.earth.tiles.root, uniforms: this.tiledById.earth.tiles.uniforms });
   // Fin de initTiles.
   },
   /**

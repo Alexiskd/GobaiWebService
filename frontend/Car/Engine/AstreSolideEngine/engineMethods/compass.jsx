@@ -17,7 +17,6 @@ import { moveOnSphere } from '../InputEngine/deviceCompassMath.jsx';
 // Importe la règle de la rotation automatique selon la proximité d'un astre.
 import { autoRotateByProximity } from '../../../engines/astre-solide/astre-solide.tiles.js';
 import { dragRadPerPx, dragStep } from '../InputEngine/touchMath.jsx';
-import { POLLUTION_LAYER } from '../../../engines/pollution-lumineuse/index.js';
 import { ecefToTilesLocal } from '../../../engines/astre-solide/astre-solide.camera-math.js';
 import { planetData } from '../BodyEngine/planetData.jsx';
 import { solidBodyFacts } from '../../../engines/astre-solide/astre-solide.facts.js';
@@ -567,28 +566,20 @@ export const compassMethods = {
   // Fin de hideSolidBody.
   },
   /**
-   * Atmosphère et pollution lumineuse au-dessus du globe CesiumJS : le globe (le sol, ses tuiles) est dessiné par
-   * CesiumJS par-dessus la scène three.js ; l'atmosphère de l'astre (moteur d'atmosphère de three.js : diffusion, nuages simulés) est
-   * redessinée sur une couche transparente posée au-dessus du globe, avec la même caméra, après la pollution lumineuse
-   * de la Terre (engine pollution-lumineuse, sous les nuages). Seuls les objets de ces deux calques (ATMO_LAYER,
-   * POLLUTION_LAYER) y sont dessinés. `bodyId` null, ou atmosphère absente ou coupée dans
-   * Paramètres : la couche est masquée.
+   * Atmosphère au-dessus du globe CesiumJS : le globe (le sol, ses tuiles ; pour la Terre aussi l'ombre, les lumières
+   * de la nuit et les nuages, voir astre-solide.terre.js) est dessiné par CesiumJS par-dessus la scène three.js ;
+   * l'atmosphère de l'astre (diffusion du moteur d'atmosphère de three.js) est redessinée sur une couche transparente
+   * posée au-dessus du globe, avec la même caméra. Seuls les objets du calque ATMO_LAYER y sont dessinés. `bodyId`
+   * null, ou atmosphère absente ou coupée dans Paramètres : la couche est masquée.
    */
   // renderAtmosphereOverlay : l'astre et la caméra (début).
   renderAtmosphereOverlay(bodyId, cam, opacity = 1) {
     // Atmosphère de l'astre (affichée seulement si elle n'est pas coupée dans Paramètres).
     const atmo = bodyId && this.atmospheres?.[bodyId]?.visible ? this.atmospheres[bodyId] : null;
-    // Fondu du zoom adouci du globe de la Terre (0 de près : ni ombre ni lumières de la nuit ; transition dans le temps).
-    const earthFade = this.solidGlobe?.body?.id === 'earth' ? (this.solidGlobe.visualFade ?? this.solidGlobe.zoomFade ?? 1) : 1;
-    // Ombre de la Terre et lumières de la nuit (engine pollution-lumineuse) : seulement sur la Terre, tant que l'ombre
-    // ou son fondu ne sont pas nuls (la Terre de CesiumJS n'a pas d'autre ombre).
-    const pollution = bodyId === 'earth' && this.lightPollution && earthFade * (this.shadeNow ?? 1) > 0.002 ? this.lightPollution : null;
-    // Lumières de la nuit allumées dans Paramètres.
-    const lightsOn = this.tiledById?.earth?.tiles.uniforms.lightsOn.value > 0.5;
     // Couche existante.
     const layer = this.atmoOverlay;
-    // Ni atmosphère ni pollution lumineuse : couche masquée.
-    if (!atmo && !pollution) { if (layer) layer.canvas.style.display = 'none'; return; }
+    // Pas d'atmosphère : couche masquée.
+    if (!atmo) { if (layer) layer.canvas.style.display = 'none'; return; }
     // Couche créée à la première atmosphère (début).
     if (!layer) {
       // Canevas transparent, plein cadre, qui laisse passer les gestes.
@@ -627,23 +618,13 @@ export const compassMethods = {
       atmo.userData.track?.(cam.position);
     // Fin de l'atmosphère.
     }
-    // Pollution lumineuse (début).
-    if (pollution) {
-      // Mosaïque mondiale des lumières chargée (une fois) par les tuiles de la Terre.
-      if (lightsOn) this.tiledById.earth.tiles.loadLightsMosaic?.();
-      // Soleil vu de la Terre (repère de ses tuiles), ombre de l'app et fondu du zoom adouci.
-      pollution.update(this.solidBodyView('earth')?.sunDir, this.shadeNow ?? 1, earthFade);
-    // Fin de la pollution lumineuse.
-    }
-    // Coque des lumières dessinée seulement ici, sur la Terre.
-    this.lightPollution?.setVisible(Boolean(pollution) && lightsOn, Boolean(pollution));
     // Calques de la caméra gardés.
     const mask = cam.layers.mask;
-    // Seuls les calques de l'atmosphère et de la pollution lumineuse (dessinée en premier, donc sous les nuages).
-    cam.layers.set(ATMO_LAYER); cam.layers.enable(POLLUTION_LAYER);
+    // Seul le calque de l'atmosphère.
+    cam.layers.set(ATMO_LAYER);
     // Coquille de l'atmosphère en mode couche : le sol du globe n'est plus assombri sous la caméra.
     atmo?.userData.overlayMode?.(true);
-    // Une image de la pollution lumineuse, de l'atmosphère et des nuages.
+    // Une image de l'atmosphère.
     // Couche pas encore prête (WebGPURenderer asynchrone) : rien cette image.
     if (o.renderer.isReady) o.renderer.render(this.scene, cam);
     // Mode d'origine rendu pour la scène three.js.

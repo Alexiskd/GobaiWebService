@@ -15,3 +15,5 @@ export { createTerrainProvider, createBodyTerrainProvider, bodyTilePlan, terrari
 export { placeText, nearestCity, distanceKm } from './astre-solide.place.js';
 // Les données du globe lues comme dans la fiche d'information (rayon, type, air, couleur).
 export { solidBodyFacts, MOON_RADIUS_KM, THREE_ONLY_SOLIDS } from './astre-solide.facts.js';
+// La Terre sur le globe : ombre, lumières de la nuit et nuages dessinés par CesiumJS.
+export { EarthSky, earthShade, cloudShaderSource, NIGHT_FLOOR, LAMBERT_GAIN } from './astre-solide.terre.js';

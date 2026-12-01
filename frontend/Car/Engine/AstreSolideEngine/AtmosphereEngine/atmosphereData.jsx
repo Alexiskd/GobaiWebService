@@ -33,8 +33,9 @@ export const ATMOSPHERES = {
     rayleigh: [5.8e-6, 13.5e-6, 33.1e-6], rayleighScaleKm: 8,
     // Coefficients de Mie, extinction de 1,1, hauteur d'échelle de 1,2 km et asymétrie de 0,76.
     mie: [21e-6, 21e-6, 21e-6], mieExt: [1.1, 1.1, 1.1], mieScaleKm: 1.2, mieG: 0.76,
-    // Nuages simulés : à 8 km d'altitude, opacité de 0,9, effacés entre 3000 et 600 km d'altitude de la caméra.
-    simClouds: { altitudeKm: 8, opacity: 0.9, fadeNearKm: 600, fadeFarKm: 3000 },
+    // Nuages simulés : à 8 km d'altitude, opacité de 0,9, effacés entre 3000 et 600 km d'altitude de la caméra ;
+    // dessinés par le globe CesiumJS (`cesium`, voir engines/astre-solide/astre-solide.terre.js), pas par three.js.
+    simClouds: { altitudeKm: 8, opacity: 0.9, fadeNearKm: 600, fadeFarKm: 3000, cesium: true },
     // Perspective aérienne complète : voile entier devant le sol, fond atténué par l'air.
     aerial: true,
   // Fin de la Terre.
