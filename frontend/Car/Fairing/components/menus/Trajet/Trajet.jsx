@@ -121,9 +121,16 @@ export function TrajetContent({ open, autoFocus = false, onClose }) {
   // Fermeture du composant : calcul en cours annulé.
   useEffect(() => () => ctrlRef.current?.abort(), []);
 
+  // Onglet « Transports » : retiré quand son calcul est fini et qu'aucun de ses trajets n'emprunte un métro, un RER ou
+  // un train (hors réseau, ou marche seule) ; il reste montré pendant le calcul.
+  const transit = results.aucun ?? { status: 'idle', list: [] };
+  const noTransit = (transit.status === 'done' || transit.status === 'error') && !transit.list.some((it) => it.segments.some((s) => s.mode === 'metro'));
+  const tabs = noTransit ? VEHICLES.filter((v) => v.id !== 'aucun') : VEHICLES;
+  // Moyen montré : celui retenu, ou le premier onglet restant si le sien est retiré (le choix retenu n'est pas changé).
+  const shown = tabs.some((v) => v.id === vehicle) ? vehicle : tabs[0].id;
   // Liste du moyen montré, et trajet choisi dans cette liste.
-  const current = results[vehicle] ?? { status: 'idle', list: [] };
-  const chosenRank = Math.min(choices[vehicle] ?? 0, Math.max(0, current.list.length - 1));
+  const current = results[shown] ?? { status: 'idle', list: [] };
+  const chosenRank = Math.min(choices[shown] ?? 0, Math.max(0, current.list.length - 1));
   const chosen = current.list[chosenRank] ?? null;
   // Le trajet choisi est tracé sur la carte, caméra cadrée dessus ; sans trajet, le tracé est effacé.
   useEffect(() => { setRoute(sig ? chosen : null, { focus: true }); }, [sig, chosen]);
@@ -131,14 +138,14 @@ export function TrajetContent({ open, autoFocus = false, onClose }) {
   // Clic sur un trajet : il devient le trajet choisi, la carte se cadre dessus et la barre se replie pour la laisser
   // voir. Le départ, l'arrivée et les listes sont gardés : rouvrir la barre les retrouve tels quels.
   const pick = (trajet, rank) => {
-    setChoices((c) => ({ ...c, [vehicle]: rank }));
+    setChoices((c) => ({ ...c, [shown]: rank }));
     setRoute(trajet, { focus: true });
     onClose?.();
   };
   // Inverse le départ et l'arrivée.
   const swap = () => { setA(b); setB(a); };
   // Aide de l'onglet montré (« Marche, métro, RER, Transilien »…).
-  const hint = VEHICLES.find((v) => v.id === vehicle)?.hint;
+  const hint = VEHICLES.find((v) => v.id === shown)?.hint;
 
   // Rend le contenu.
   return (
@@ -172,8 +179,8 @@ export function TrajetContent({ open, autoFocus = false, onClose }) {
       {onEarth && (
         <>
           {/* Un onglet par moyen : glyphe, nom court et durée de son trajet le plus court. */}
-          <Tabs value={vehicle} onChange={(e, v) => setVehicle(v)} aria-label="Moyen de se déplacer" className="border-b border-line">
-            {VEHICLES.map((v) => {
+          <Tabs value={shown} onChange={(e, v) => setVehicle(v)} aria-label="Moyen de se déplacer" className="border-b border-line">
+            {tabs.map((v) => {
               // Trajet le plus court de ce moyen, s'il est calculé.
               const best = results[v.id]?.list[0];
               return (
@@ -193,7 +200,7 @@ export function TrajetContent({ open, autoFocus = false, onClose }) {
           </Tabs>
 
           {/* Liste du moyen montré. Les changements sont annoncés aux lecteurs d'écran. */}
-          <div id="trajet-liste" role="tabpanel" aria-labelledby={`trajet-onglet-${vehicle}`} aria-live="polite" aria-busy={current.status === 'loading'} className="flex flex-col gap-2">
+          <div id="trajet-liste" role="tabpanel" aria-labelledby={`trajet-onglet-${shown}`} aria-live="polite" aria-busy={current.status === 'loading'} className="flex flex-col gap-2">
             {/* Aide du moyen et règle de tri. */}
             <span className="t-caption text-faint">{hint} · du plus court au plus long</span>
 
@@ -217,7 +224,7 @@ export function TrajetContent({ open, autoFocus = false, onClose }) {
               <List disablePadding component="ol" aria-label="Trajets, du plus court au plus long" className="flex flex-col gap-2 m-0 p-0 list-none">
                 {current.list.map((trajet, i) => (
                   <TrajetCard
-                    key={`${vehicle}-${i}-${Math.round(trajet.totalMinutes * 10)}`} trajet={trajet} rank={i} bestMinutes={current.list[0].totalMinutes}
+                    key={`${shown}-${i}-${Math.round(trajet.totalMinutes * 10)}`} trajet={trajet} rank={i} bestMinutes={current.list[0].totalMinutes}
                     selected={i === chosenRank} onSelect={() => pick(trajet, i)}
                     onShow={() => setRoute(trajet, { focus: true })}
                     passages={i === chosenRank ? passagesOf(networkRef.current, trajet) : null}
