@@ -1,7 +1,7 @@
 // Tests des calculs de la caméra du globe CesiumJS (node --test).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN_ALTITUDE_M, PITCH_MAX_DEG, PITCH_MIN_DEG, approachPitch, clampPitch, tiltEngagement, moveAngles, pitchForTilt, wrapHeading, zoomStep, globeCacheOptions, fadeProgress } from './astre-solide.camera-math.js';
+import { FIXED_VIEW_ALTITUDE_M, autoRotateAllowed, isFixedView, MIN_ALTITUDE_M, PITCH_MAX_DEG, PITCH_MIN_DEG, approachPitch, clampPitch, tiltEngagement, moveAngles, pitchForTilt, wrapHeading, zoomStep, globeCacheOptions, fadeProgress } from './astre-solide.camera-math.js';
 
 test('zoom : facteur sur l\'altitude, jamais sous le plancher', () => {
   assert.equal(zoomStep(1000, 0.5), 500);
@@ -301,4 +301,24 @@ test('vue 3/4 centrée : la caméra recule au sud de altitude / tan(tangage), le
   // Cap à l'est : la caméra recule vers l'ouest.
   const east = centeredCameraLonLat({ lon: 0, lat: 0, altitudeM: 1000, headingRad: Math.PI / 2, pitchRad: -Math.PI / 4 });
   assert.ok(east.lon < 0 && Math.abs(east.lat) < 1e-6);
+});
+
+test('caméra fixe : Terre, 10 km ou moins, nord verrouillé ; aucune rotation automatique sous 10 km', () => {
+  assert.equal(FIXED_VIEW_ALTITUDE_M, 10_000);
+  // Fixe à 10 km et en dessous, verrou fermé.
+  assert.equal(isFixedView('earth', 10_000, true), true);
+  assert.equal(isFixedView('earth', 350, true), true);
+  // Au-dessus de 10 km, sur un autre astre, ou cadenas ouvert : libre.
+  assert.equal(isFixedView('earth', 10_001, true), false);
+  assert.equal(isFixedView('moon', 500, true), false);
+  assert.equal(isFixedView('earth', 500, false), false);
+  assert.equal(isFixedView('earth', NaN, true), false);
+  // Vue fixe : regard vertical, même avec la vue 3/4 active.
+  assert.equal(pitchForTilt(true && !isFixedView('earth', 800, true), 800), PITCH_MIN_DEG);
+  assert.ok(pitchForTilt(true && !isFixedView('earth', 800, false), 800) > PITCH_MIN_DEG);
+  // Rotation automatique : coupée sur la Terre à 10 km ou moins, que le cadenas soit fermé ou ouvert.
+  assert.equal(autoRotateAllowed('earth', 9_000), false);
+  assert.equal(autoRotateAllowed('earth', 10_000), false);
+  assert.equal(autoRotateAllowed('earth', 50_000), true);
+  assert.equal(autoRotateAllowed('mars', 9_000), true);
 });

@@ -85,7 +85,7 @@ export class SolarEngine {
     // Inclinaison pilotée : aucune.
     this.pilotTilt = null; // inclinaison pilotée depuis la navball (radians) ; null = vue 3/4 automatique
     // Nord non verrouillé.
-    this.northLock = false; // boussole verrouillée : nord en haut de l'écran en permanence (setNorthLock)
+    this.northLock = true; // boussole verrouillée par défaut : nord en haut de l'écran en permanence ; le cadenas la libère (setNorthLock)
     // Rotation propre de l'astre à l'image précédente : inconnue.
     this.spinRef = null; // rotation propre de l'astre ciblé à l'image précédente (followSpin)
     // Vecteur de travail : axe de rotation.

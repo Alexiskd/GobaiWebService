@@ -25,7 +25,7 @@ import {
 // Importe le calcul de l'attitude à partir d'une base.
 import { attitudeFromBasis } from './attitude.js';
 // Importe les icônes : cadenas, pilotage au téléphone et « Ma position ».
-import { ArrowUpwardIcon, FlightTakeoffIcon, LockIcon, MyLocationIcon } from '../../ui/icons.jsx';
+import { ArrowUpwardIcon, FlightTakeoffIcon, LockIcon, LockOpenIcon, MyLocationIcon } from '../../ui/icons.jsx';
 
 // Taille du dessin d'origine de la navball, en pixels.
 const DESIGN = 420;
@@ -157,14 +157,16 @@ export function NavballPilote({ hud, engine, locked = false, onRecalibrate, onSt
     if (!engine) return;
     // Arrête la rotation automatique.
     onStopAuto?.();
-    // Si le cap change alors que le nord est verrouillé, relâche le verrou.
-    if (dh && lockedRef.current) onRecalibrate?.(); // tourner le cap à la main libère le verrou nord
+    // Nord verrouillé (l'état par défaut) : le cap ne tourne pas à la main ; seul le cadenas libère le verrou.
+    if (dh && lockedRef.current) dh = 0;
+    // Plus rien à appliquer (cap ignoré, pas d'inclinaison) : rien.
+    if (!dh && !dp) return;
     // Si le cap change pendant un pilotage au téléphone, arrête ce pilotage.
     if (dh && pilotRef.current.mode) pilotRef.current.stop(); // … et reprend la main sur le téléphone
     // Transmet le changement au moteur.
     engine.pilot({ dh, dp });
   // Fin de onPilot ; dépendances : le moteur et les deux rappels.
-  }, [engine, onRecalibrate, onStopAuto]);
+  }, [engine, onStopAuto]);
 
   // Pilotage au glisser sur la boule : horizontal = cap, vertical = inclinaison ; molette = cap.
   // Référence : la position du pointeur pendant le glisser, null sinon.
@@ -277,9 +279,9 @@ export function NavballPilote({ hud, engine, locked = false, onRecalibrate, onSt
   // Infobulle du verrou : s'il est actif…
   const lockHint = locked
     // … l'orientation en cours et le moyen de la débloquer…
-    ? `Orientation verrouillée : nord ${ref} en haut, sud en bas · débloquer`
-    // … sinon ce que le bouton propose.
-    : `Bloquer l’orientation nord/sud ${ref}`;
+    ? `Nord ${ref} verrouillé en haut (par défaut) · toucher pour débloquer l’orientation`
+    // … sinon l'état débloqué et le moyen de revenir.
+    : `Orientation débloquée · toucher pour verrouiller de nouveau le nord ${ref} en haut`;
 
   // Même colonne que les boutons +/− (ZoomPad) : même bord droit, même largeur (48 px), posée juste au-dessus.
   // Placement vertical commun à la navball et à sa réglette de sensibilité.
@@ -388,13 +390,14 @@ export function NavballPilote({ hud, engine, locked = false, onRecalibrate, onSt
           {/* Le bouton du verrou (début de la balise). */}
           <button type="button"
             // Nom, état enfoncé, désactivation sans boussole, et action au clic.
-            aria-label={lockHint} aria-pressed={locked} disabled={!compass} onClick={onLock}
+            aria-label={lockHint} aria-pressed={!locked} disabled={!compass} onClick={onLock}
             // Taille, police et graisse du bouton…
-            className="g-base grid place-items-center text-[13px] font-bold hover:bg-white/8" style={{ width: btnW, height: btnH, fontFamily: C.display, color: locked ? C.bg : C.fg, backgroundColor: locked ? C.amber : undefined }}
+            className="g-base grid place-items-center text-[13px] font-bold hover:bg-white/8" style={{ width: btnW, height: btnH, fontFamily: C.display, color: locked ? C.fg : C.bg, backgroundColor: locked ? undefined : C.amber }}
           // Fin de la balise ouvrante.
           >
-            {/* Un cadenas s'il est verrouillé, la lettre N sinon. */}
-            {locked ? <LockIcon className="text-[16px] block" /> : 'N'}
+            {/* Cadenas fermé par défaut (nord verrouillé) ; une fois touché, cadenas ouvert sur fond coloré : le
+                déblocage est actif. */}
+            {locked ? <LockIcon className="text-[16px] block" /> : <LockOpenIcon className="text-[16px] block" />}
           {/* Fin du bouton du verrou. */}
           </button>
         {/* Fin de la balise span. */}

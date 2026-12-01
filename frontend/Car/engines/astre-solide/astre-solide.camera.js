@@ -5,7 +5,7 @@
  */
 
 // Importe les calculs de la caméra.
-import { MIN_ALTITUDE_M, approachPitch, autoRotateAngle, centeredCameraLonLat, clampPitch, dragMove, easeAltitude, isTiltedView, keyMove, moveAngles, panGoal, panStep, pitchForTilt, surfaceRotation, wrapHeading, zoomAlongView, zoomGoal } from './astre-solide.camera-math.js';
+import { MIN_ALTITUDE_M, PITCH_MIN_DEG, approachPitch, autoRotateAllowed, autoRotateAngle, isFixedView, centeredCameraLonLat, clampPitch, dragMove, easeAltitude, isTiltedView, keyMove, moveAngles, panGoal, panStep, pitchForTilt, surfaceRotation, wrapHeading, zoomAlongView, zoomGoal } from './astre-solide.camera-math.js';
 // Importe la mise en forme d'une distance (comme le HUD de three.js).
 import { formatDistanceKm } from '../../Engine/AstreSolideEngine/OrbitEngine/gravityMath.jsx';
 // Importe le lien de la vue (ancre de l'adresse).
@@ -197,6 +197,8 @@ export class CesiumCamera {
   /** Navball : changement de cap (dh) et de tangage (dp), en degrés, autour du point visé. */
   // pilot : les deux changements (début).
   pilot({ dh = 0, dp = 0 } = {}) {
+    // Caméra fixe (Terre, 10 km ou moins, nord verrouillé) : ni cap ni inclinaison.
+    if (this.fixedAt(this.altitudeM)) return;
     // Rien : rien.
     if (!dh && !dp) return;
     // Cap et tangage actuels, en degrés.
@@ -263,6 +265,8 @@ export class CesiumCamera {
    */
   // autoRotate : le temps écoulé en ms (début).
   autoRotate(dtMs) {
+    // Terre, 10 km d'altitude ou moins : aucune rotation automatique.
+    if (!autoRotateAllowed(this.body.id, this.altitudeM)) return;
     // Angle de cette image.
     const a = autoRotateAngle(dtMs, this.engine.rotateSpeed ?? 1, this.altitudeM, this.radiusM);
     // Rien : rien.
@@ -290,6 +294,13 @@ export class CesiumCamera {
     // Une image.
     this.viewer.scene.requestRender();
   // Fin de travel.
+  }
+
+  /** La caméra est-elle fixe à cette altitude ? (Terre, 10 km ou moins, nord verrouillé : voir isFixedView.) */
+  // fixedAt : l'altitude en mètres.
+  fixedAt(altitudeM) {
+    return isFixedView(this.body.id, altitudeM, this.engine.northLock);
+  // Fin de fixedAt.
   }
 
   /** Verrou du nord : le nord en haut de l'écran tant qu'il est actif. Renvoie l'état. */
@@ -339,7 +350,8 @@ export class CesiumCamera {
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
     // Raccourci, altitude et tangage de la vue en cours (vue 3/4 ou de dessus).
     const { Cesium } = this, alt = Math.max(MIN_ALTITUDE_M, altitudeM);
-    const pitch = Cesium.Math.toRadians(pitchForTilt(this.engine.tiltOn && !this.pilotTilt, alt, this.radiusM));
+    // Regard vertical à l'arrivée si la caméra y est fixe (Terre, 10 km ou moins, nord verrouillé).
+    const pitch = Cesium.Math.toRadians(pitchForTilt(this.engine.tiltOn && !this.pilotTilt && !this.fixedAt(alt), alt, this.radiusM));
     // Caméra reculée sur son axe de visée : le lieu cherché au centre de l'écran, même en vue 3/4 (cap au nord).
     const at = centeredCameraLonLat({ lon, lat, altitudeM: alt, headingRad: 0, pitchRad: pitch, radiusM: this.radiusM });
     // Vol (début) :
@@ -368,6 +380,15 @@ export class CesiumCamera {
     // Globe sans la main (superposition) : la caméra suit three.js, rien ici.
     if (!this.engine.cesiumHold) return;
     // Vue 3/4 coupée, inclinaison pilotée ou vol en cours : rien.
+    // Caméra fixe (Terre, 10 km ou moins, nord verrouillé) : la vue revient à la verticale, nord en haut, en douceur,
+    // même si la navball ou un lien l'avaient inclinée ; rien d'autre ne la fait tourner.
+    if (this.fixedAt(this.altitudeM)) {
+      if (this.cam._currentFlight) return;
+      this.pilotTilt = false;
+      const pitchNow = this.Cesium.Math.toDegrees(this.cam.pitch);
+      if (Math.abs(PITCH_MIN_DEG - pitchNow) >= 0.05) this.orbit(0, approachPitch(pitchNow, PITCH_MIN_DEG, dt));
+      return;
+    }
     if (!this.engine.tiltOn || this.pilotTilt || this.cam._currentFlight) return;
     // Tangage actuel et tangage voulu, en degrés.
     const current = this.Cesium.Math.toDegrees(this.cam.pitch), target = pitchForTilt(true, this.altitudeM, this.radiusM);
