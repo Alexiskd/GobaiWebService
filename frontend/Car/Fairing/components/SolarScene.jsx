@@ -764,7 +764,7 @@ export function SolarScene({ data, onSettled, covered = false }) {
       {/* Le pavé de zoom. */}
       <ZoomPad onZoom={actions.zoom} />
       {/* La barre d'outils (ordinateur). */}
-      {!compact && toolbarEl}
+      {!compact && panels.panel !== 'trip' && toolbarEl}
       {/* Téléphone : les deux zones de commandes, où chaque élément a sa place et rien ne se recouvre. */}
       {/* En mode compact (début). */}
       {compact && (
@@ -799,7 +799,7 @@ export function SolarScene({ data, onSettled, covered = false }) {
           {/* Fin de la zone du titre. */}
           </MobileTopBar>
           {/* Dock du bas : tiroir Informations et assistant, puis bande des astres et navigation. */}
-          <MobileDock surfaces={<>{informationsEl}{assistantEl}</>} base={<>{navigatorEl}{toolbarEl}</>} />
+          <MobileDock surfaces={<>{informationsEl}{assistantEl}</>} base={<>{navigatorEl}{panels.panel !== 'trip' && toolbarEl}</>} />
         {/* Fin du fragment. */}
         </>
       // Fin du mode compact.
