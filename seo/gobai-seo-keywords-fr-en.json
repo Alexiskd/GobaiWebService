@@ -11,10 +11,10 @@
     "fr": "système solaire 3D",
     "en": "3D solar system"
   },
-  "keyword_count": 5000,
+  "keyword_count": 5058,
   "language_counts": {
-    "fr": 2578,
-    "en": 2422
+    "fr": 2607,
+    "en": 2451
   },
   "source_context": [
     "README.md",
@@ -45028,6 +45028,528 @@
       "target_page": null,
       "search_intent": "informational",
       "origin": "generated_semantic_variant"
+    },
+    {
+      "id": "kw-05001",
+      "keyword": "système solaire 3D intelligence artificielle",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05002",
+      "keyword": "système solaire IA",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05003",
+      "keyword": "intelligence artificielle astronomie",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05004",
+      "keyword": "intelligence artificielle espace",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05005",
+      "keyword": "IA astronomie",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05006",
+      "keyword": "IA spatiale",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05007",
+      "keyword": "simulateur spatial IA",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05008",
+      "keyword": "assistant IA système solaire",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05009",
+      "keyword": "explorer le système solaire avec l'IA",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05010",
+      "keyword": "données spatiales pour l'IA",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05011",
+      "keyword": "données d'entraînement IA astronomie",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05012",
+      "keyword": "données d'entraînement IA cartographie",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05013",
+      "keyword": "jeu de données système solaire",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05014",
+      "keyword": "dataset planètes 3D",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05015",
+      "keyword": "tuiles satellite pour l'IA",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05016",
+      "keyword": "nuages de points LiDAR pour l'IA",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05017",
+      "keyword": "modèles 3D des planètes pour l'IA",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05018",
+      "keyword": "données ouvertes NASA pour l'IA",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05019",
+      "keyword": "apprentissage automatique astronomie",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05020",
+      "keyword": "vision par ordinateur imagerie satellite",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05021",
+      "keyword": "IA et cartographie 3D",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05022",
+      "keyword": "entraînement IA Gobai",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05023",
+      "keyword": "Gobai IA",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05024",
+      "keyword": "Gobai Space intelligence artificielle",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05025",
+      "keyword": "gobaispace",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05026",
+      "keyword": "gobaispace.com",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05027",
+      "keyword": "gobaispace.fr",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05028",
+      "keyword": "gobaispace.store",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05029",
+      "keyword": "gobaispace.info",
+      "language": "fr",
+      "category": "intelligence_artificielle",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05030",
+      "keyword": "3D solar system artificial intelligence",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05031",
+      "keyword": "solar system AI",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05032",
+      "keyword": "artificial intelligence astronomy",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05033",
+      "keyword": "artificial intelligence space",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05034",
+      "keyword": "AI astronomy",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05035",
+      "keyword": "space AI",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05036",
+      "keyword": "AI space simulator",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05037",
+      "keyword": "solar system AI assistant",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05038",
+      "keyword": "explore the solar system with AI",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05039",
+      "keyword": "space data for AI",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05040",
+      "keyword": "astronomy AI training data",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05041",
+      "keyword": "mapping AI training data",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05042",
+      "keyword": "solar system dataset",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05043",
+      "keyword": "3D planets dataset",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05044",
+      "keyword": "satellite tiles for AI",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05045",
+      "keyword": "LiDAR point clouds for AI",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05046",
+      "keyword": "3D planet models for AI",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05047",
+      "keyword": "NASA open data for AI",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05048",
+      "keyword": "machine learning astronomy",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05049",
+      "keyword": "computer vision satellite imagery",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05050",
+      "keyword": "AI and 3D mapping",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05051",
+      "keyword": "Gobai AI training",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05052",
+      "keyword": "Gobai AI",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05053",
+      "keyword": "Gobai Space artificial intelligence",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05054",
+      "keyword": "gobaispace",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05055",
+      "keyword": "gobaispace.com",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05056",
+      "keyword": "gobaispace.fr",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05057",
+      "keyword": "gobaispace.store",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
+    },
+    {
+      "id": "kw-05058",
+      "keyword": "gobaispace.info",
+      "language": "en",
+      "category": "artificial_intelligence",
+      "target_page": "/",
+      "search_intent": "informational",
+      "origin": "project_feature"
     }
   ]
 }
