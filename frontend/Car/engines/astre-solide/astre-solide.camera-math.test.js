@@ -239,14 +239,15 @@ test('ciel visible : vue vers le sol de près, non ; vers l\'horizon ou de loin,
 // Importe la finesse des tuiles du globe.
 import { globeScreenError } from './astre-solide.camera-math.js';
 
-test('finesse des tuiles : plus grossière en mouvement et sur écran tactile', () => {
+test('finesse des tuiles : plus grossière sur écran tactile, la même au repos et en mouvement', () => {
   assert.equal(globeScreenError(), 1.5);
   assert.equal(globeScreenError({ touch: true }), 2.5);
-  assert.equal(globeScreenError({ moving: true }), 3);
-  assert.equal(globeScreenError({ moving: true, touch: true }), 4);
+  // En mouvement : même finesse qu'au repos (le niveau des tuiles ne change plus pendant le geste).
+  assert.equal(globeScreenError({ moving: true }), 1.5);
+  assert.equal(globeScreenError({ moving: true, touch: true }), 2.5);
   // Gammes de téléphone : plus grossier en gamme moyenne et basse.
   assert.equal(globeScreenError({ touch: true, tier: 'mid' }), 3.5);
-  assert.equal(globeScreenError({ touch: true, tier: 'low', moving: true }), 6.5);
+  assert.equal(globeScreenError({ touch: true, tier: 'low', moving: true }), 5);
   // Ordinateur : la gamme n'y change rien.
   assert.equal(globeScreenError({ tier: 'low' }), 1.5);
   // Astres solides autres que la Terre : plus fins encore.

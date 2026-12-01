@@ -40,7 +40,7 @@ import { GlobeOverlays } from './astre-solide.overlays.js';
 import { MetroLayer } from '../metro/metro.layer.js';
 import { RouteLayer } from '../metro/route.layer.js';
 // Importe les profils de tuiles par astre (fond des océans en relief).
-import { roadDisplayScale, tileProfile } from './astre-solide.tiles.js';
+import { layerFadeAlpha, roadDisplayScale, terrainLevelDistance, tileProfile } from './astre-solide.tiles.js';
 import { centeredCameraLonLat, cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, isFixedView, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
 
 // Règle CSS : globe de près, les repères HTML de la scène three.js (noms, carte de ville, position) sont masqués.
@@ -324,6 +324,8 @@ export class AstreSolideGlobe {
     if (this.engine.northLock) this.camera.keepNorth();
     // HUD à jour.
     this.camera.publishHud();
+    // Couches d'imagerie à niveau minimal (photos IGN) : opacité selon l'altitude.
+    this.syncLayerFade();
     // Retour à la scène three.js si la caméra s'est éloignée.
     this.watchExit();
   // Fin de onCameraChange.
@@ -634,6 +636,29 @@ export class AstreSolideGlobe {
     // Appliquée (le canevas du globe est redimensionné), puis une image.
     this.viewer.resolutionScale = scale; this.viewer.scene.requestRender();
   // Fin de syncResolution.
+  }
+
+  /**
+   * Fondu des couches d'imagerie qui n'existent qu'à partir d'un niveau de terrain (photos aériennes IGN) : leur
+   * opacité suit l'altitude de la caméra, de 0 là où leurs premières tuiles apparaissent à 1 un peu plus bas, pour
+   * que le passage d'une image à l'autre ne se voie plus tuile par tuile (voir layerFadeAlpha).
+   */
+  // syncLayerFade : à chaque mouvement de la caméra du globe (début).
+  syncLayerFade() {
+    const viewer = this.viewer;
+    // Seule la Terre a de telles couches.
+    if (!viewer || this.body?.id !== 'earth' || !this.camera) return;
+    const layers = viewer.imageryLayers;
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers.get(i);
+      if (!layer.fadeFromLevel) continue;
+      // Altitude où les tuiles de ce niveau commencent à être dessinées, sur cet écran et à cette finesse.
+      const startM = terrainLevelDistance(layer.fadeFromLevel, { radiusM: this.ellipsoid.maximumRadius, viewportH: viewer.canvas.clientHeight || 800, fovy: viewer.camera.frustum.fovy || Math.PI / 3, sse: viewer.scene.globe.maximumScreenSpaceError });
+      const alpha = layerFadeAlpha(this.camera.altitudeM, startM);
+      // Opacité changée d'au moins 1 %, ou arrivée à l'un des deux bouts : appliquée, et une image redemandée.
+      if (Math.abs(layer.alpha - alpha) >= 0.01 || (alpha !== layer.alpha && (alpha === 0 || alpha === 1))) { layer.alpha = alpha; viewer.scene.requestRender(); }
+    }
+  // Fin de syncLayerFade.
   }
 
   /** Finesse des tuiles du globe selon le mouvement de la caméra (voir globeScreenError). */

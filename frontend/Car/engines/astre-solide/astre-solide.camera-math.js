@@ -354,9 +354,9 @@ export function skyVisible({ position: p, direction: d, up: u, fovy, aspect = 1,
 }
 
 /**
- * Finesse des tuiles du globe (erreur d'écran tolérée, en pixels ; CesiumJS : 2 par défaut). Au repos : 2 sur
- * ordinateur, 3 sur écran tactile (téléphone, tablette : moins de tuiles, moins de chauffe). En mouvement : 2 de plus
- * (des tuiles plus grossières suffisent pendant que la vue bouge ; les fines arrivent dès l'arrêt).
+ * Finesse des tuiles du globe (erreur d'écran tolérée, en pixels ; CesiumJS : 2 par défaut) : plus fine sur
+ * ordinateur, plus grossière sur écran tactile (téléphone, tablette : moins de tuiles, moins de chauffe). La même au
+ * repos et en mouvement : le niveau des tuiles ne change plus quand la vue bouge puis s'arrête.
  */
 // Déclare et exporte globeScreenError : en mouvement ? écran tactile ? (début).
 export function globeScreenError({ moving = false, touch = false, tier = 'high', bodyId = 'earth' } = {}) {

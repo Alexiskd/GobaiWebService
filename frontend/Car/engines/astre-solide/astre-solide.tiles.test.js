@@ -1,12 +1,12 @@
 // Tests des profils de tuiles par astre.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TILE_PROFILES, profileCacheOptions, profileScreenError, roadDisplayScale, tileProfile } from './astre-solide.tiles.js';
+import { TILE_PROFILES, layerFadeAlpha, profileCacheOptions, profileScreenError, roadDisplayScale, terrainLevelDistance, tileProfile } from './astre-solide.tiles.js';
 
 test('profils : finesse et mémoire par astre et par appareil', () => {
   // Terre : qualité relevée (ordinateur 1,5, téléphone 2,5/3,5/5, mémoire 600 et 220/130/70).
   assert.equal(profileScreenError({ bodyId: 'earth' }), 1.5);
-  assert.equal(profileScreenError({ bodyId: 'earth', touch: true, tier: 'low', moving: true }), 6.5);
+  assert.equal(profileScreenError({ bodyId: 'earth', touch: true, tier: 'low', moving: true }), 5);
   assert.equal(profileCacheOptions({ bodyId: 'earth' }).tileCacheSize, 600);
   // Astres solides (Lune, Mars, Mercure, Vénus) : plus fins que la Terre.
   for (const id of ['moon', 'mars', 'mercury', 'venus']) assert.ok(profileScreenError({ bodyId: id }) < profileScreenError({ bodyId: 'earth' }));
@@ -29,4 +29,30 @@ test('échelle d’affichage des rues : plus fine quand la tuile est agrandie, b
   assert.equal(roadDisplayScale({ sse: 6, deviceRatio: 2, resolutionScale: 0.5 }), 0.35);
   // Valeurs illisibles : défauts.
   assert.ok(roadDisplayScale({ deviceRatio: Number.NaN }) > 0);
+});
+
+test('même niveau de tuiles au repos et en mouvement, sur tous les astres et tous les appareils', () => {
+  for (const bodyId of Object.keys(TILE_PROFILES)) for (const touch of [false, true]) for (const tier of ['high', 'mid', 'low']) {
+    assert.equal(profileScreenError({ bodyId, touch, tier, moving: true }), profileScreenError({ bodyId, touch, tier, moving: false }));
+  }
+});
+
+test('couche à niveau minimal : arrive en fondu à partir de l’altitude où ses tuiles apparaissent', () => {
+  // Téléphone (850 px de haut, finesse 2,5) : les tuiles de niveau 10 apparaissent vers 44 km d'altitude.
+  const phone = terrainLevelDistance(10, { viewportH: 850, sse: 2.5 });
+  assert.ok(phone > 43_000 && phone < 46_000, String(phone));
+  // Ordinateur (1 000 px, finesse 1,5) : plus haut ; un niveau plus fin : deux fois plus bas.
+  assert.ok(terrainLevelDistance(10, { viewportH: 1000, sse: 1.5 }) > phone);
+  assert.ok(Math.abs(terrainLevelDistance(11, { viewportH: 850, sse: 2.5 }) - phone / 2) < 1);
+  // Fondu : invisible au seuil et au-dessus, pleine à 60 % du seuil et en dessous, à moitié entre les deux.
+  assert.equal(layerFadeAlpha(phone, phone), 0);
+  assert.equal(layerFadeAlpha(phone * 3, phone), 0);
+  assert.equal(layerFadeAlpha(phone * 0.6, phone), 1);
+  assert.equal(layerFadeAlpha(500, phone), 1);
+  assert.ok(Math.abs(layerFadeAlpha(phone * 0.8, phone) - 0.5) < 1e-9);
+  // Toujours croissante en descendant ; valeurs illisibles : couche pleine.
+  let last = 0;
+  for (let k = 1; k >= 0.5; k -= 0.05) { const a = layerFadeAlpha(phone * k, phone); assert.ok(a >= last); last = a; }
+  assert.equal(layerFadeAlpha(NaN, phone), 1);
+  assert.equal(layerFadeAlpha(1000, 0), 1);
 });

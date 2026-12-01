@@ -37,12 +37,52 @@ export const tileProfile = (bodyId) => TILE_PROFILES[bodyId] ?? TILE_PROFILES.so
 // deviceKey : écran tactile et gamme.
 const deviceKey = (touch, tier) => (touch ? (['high', 'mid', 'low'].includes(tier) ? tier : 'high') : 'desktop');
 
-/** Erreur d'écran tolérée (pixels) : celle du profil au repos, + 1,5 en mouvement (moins de tuiles pendant le geste). */
+/**
+ * Erreur d'écran tolérée (pixels) : celle du profil, la même au repos et en mouvement. Avant, elle montait de 1,5 en
+ * mouvement : un même endroit était dessiné à un niveau plus grossier pendant le geste puis à un niveau plus fin à
+ * l'arrêt, et ce changement de niveau se voyait à chaque déplacement. `moving` est gardé pour les appelants.
+ */
 // Déclare et exporte profileScreenError (début).
+// eslint-disable-next-line no-unused-vars
 export function profileScreenError({ bodyId = 'earth', moving = false, touch = false, tier = 'high' } = {}) {
-  // Repos selon l'astre et l'appareil, plus le surcoût du mouvement.
-  return tileProfile(bodyId).sse[deviceKey(touch, tier)] + (moving ? 1.5 : 0);
+  // Finesse de l'astre et de l'appareil, sans surcoût pendant le mouvement.
+  return tileProfile(bodyId).sse[deviceKey(touch, tier)];
 // Fin de profileScreenError.
+}
+
+/** Erreur géométrique (m) du niveau 0 d'un terrain en grille de 65 points, deux tuiles au niveau 0 (CesiumJS). */
+// Déclare levelZeroError : le rayon de l'astre en mètres.
+const levelZeroError = (radiusM) => (radiusM * 2 * Math.PI * 0.25) / (65 * 2);
+
+/**
+ * Distance (m) à partir de laquelle le globe dessine les tuiles de terrain du niveau `level` : celle où une tuile du
+ * niveau au-dessus dépasse l'erreur d'écran tolérée. `viewportH` : hauteur de l'écran en pixels CSS ; `fovy` : champ
+ * vertical (radians) ; `sse` : erreur d'écran tolérée (pixels).
+ */
+// Déclare et exporte terrainLevelDistance (début).
+export function terrainLevelDistance(level, { radiusM = 6_378_137, viewportH = 800, fovy = Math.PI / 3, sse = 2 } = {}) {
+  // Erreur géométrique du niveau parent, celui qui laisse la place au niveau demandé.
+  const parentError = levelZeroError(radiusM) / 2 ** Math.max(0, level - 1);
+  // Distance où cette erreur vaut `sse` pixels à l'écran.
+  return (parentError * viewportH) / (Math.max(0.1, sse) * 2 * Math.tan(fovy / 2));
+// Fin de terrainLevelDistance.
+}
+
+/**
+ * Opacité d'une couche d'imagerie qui n'existe qu'à partir d'un niveau de terrain (les photos aériennes IGN, niveau
+ * 10) : 0 à l'altitude où ses premières tuiles apparaissent (`startM`, voir terrainLevelDistance), 1 à 60 % de cette
+ * altitude, en courbe en S entre les deux. La couche arrive ainsi en fondu au lieu de remplacer d'un coup, tuile par
+ * tuile, l'image du dessous (Sentinel-2), dont les couleurs sont différentes.
+ */
+// Déclare et exporte layerFadeAlpha (début).
+export function layerFadeAlpha(altitudeM, startM) {
+  // Altitude ou seuil illisible : couche pleine.
+  if (!Number.isFinite(altitudeM) || !(startM > 0)) return 1;
+  // Avancement de 0 (au seuil) à 1 (à 60 % du seuil).
+  const t = Math.max(0, Math.min(1, (startM - altitudeM) / (startM * 0.4)));
+  // Courbe en S.
+  return t * t * (3 - 2 * t);
+// Fin de layerFadeAlpha.
 }
 
 /** Mémoire des tuiles et préchargement (voisines sur ordinateur seulement, ancêtres partout). */
