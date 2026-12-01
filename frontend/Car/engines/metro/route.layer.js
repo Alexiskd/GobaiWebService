@@ -4,7 +4,7 @@
  * arrivée (rouge). Les parties en tunnel (métro, RER, Transilien sous terre) sont tracées à leur profondeur, en
  * translucide, visibles à travers le sol ; les parties au sol ou en viaduc, opaques. Suit le magasin route.store.js.
  */
-import { getRoute, segmentPoints, splitUnderground, subscribeRoute } from './route.store.js';
+import { getRoute, routeLabelRanges, segmentPoints, splitUnderground, subscribeRoute } from './route.store.js';
 import { GroundHeights, flatTerrain } from './ground.js';
 
 /** Couleur et largeur de chaque moyen (hors lignes de métro, qui ont la leur). */
@@ -121,16 +121,21 @@ export class RouteLayer {
     const first = segmentPoints(route.segments[0])[0];
     const lastPts = segmentPoints(route.segments[route.segments.length - 1]);
     const last = lastPts[lastPts.length - 1];
+    // Distances d'affichage : vus de trop loin, les deux noms se superposaient (« Départ » sur « Arrivée ») et les
+    // repères restaient posés sur une Terre devenue minuscule. Les noms disparaissent quand les deux bouts du trajet
+    // sont à moins d'une soixantaine de pixels l'un de l'autre, les repères bien plus loin (voir routeLabelRanges).
+    const range = routeLabelRanges(first && last ? Cesium.Cartesian3.distance(Cesium.Cartesian3.fromDegrees(first.lon, first.lat, 0, ellipsoid), Cesium.Cartesian3.fromDegrees(last.lon, last.lat, 0, ellipsoid)) : 0);
     const marks = scene.primitives.add(new Cesium.BillboardCollection({ scene }));
     const labels = scene.primitives.add(new Cesium.LabelCollection({ scene }));
     for (const [p, css, text] of [[first, '#2E7D32', 'Départ'], [last, '#E53935', 'Arrivée']]) {
       if (!p) continue;
       const position = Cesium.Cartesian3.fromDegrees(p.lon, p.lat, 0, ellipsoid);
-      marks.add({ position, image: dotImage(css), width: 20, height: 20, heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY });
+      marks.add({ position, image: dotImage(css), width: 20, height: 20, heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, range.marksM) });
       labels.add({
         position, text, font: '600 13px "Google Sans", system-ui, sans-serif', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.fromCssColorString('#0b1020'), outlineWidth: 3,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE, verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -14),
         heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, range.labelsM),
       });
     }
     this.prims.push({ p: marks, ground: false, group: 'surface' }, { p: labels, ground: false, group: 'surface' });

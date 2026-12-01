@@ -1,7 +1,7 @@
 // Tests des paramètres de l'astre redessinés sur le globe CesiumJS (node --test via tsx).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MOON_LABEL_FADES, OVERLAYS, deferred, fadeRadii, moonPlaces, splitLines } from './astre-solide.overlays.js';
+import { MOON_LABEL_FADES, MOON_LABEL_HIDE_RADII, OVERLAYS, deferred, fadeRadii, moonPlaces, splitLines } from './astre-solide.overlays.js';
 
 test('lignes : coupées au saut de l’antiméridien, morceaux d’au moins deux points', () => {
   // Une ligne qui passe de 179° à −179° : deux morceaux.
@@ -54,4 +54,11 @@ test('calcul différé : null à la première demande, le résultat ensuite', as
   assert.equal(get(), null);
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(get(), [1]); assert.deepEqual(get(), [1]); assert.equal(n, 1);
+});
+
+test('noms de la Lune : cachés de loin, bien après la fin de leur fondu', () => {
+  // Au-delà de 12 rayons, la Lune fait moins de la moitié de la largeur d'un téléphone : plus aucun nom.
+  assert.equal(MOON_LABEL_HIDE_RADII, 12);
+  // Le fondu entre pays et continents (jusqu'à 1,5 rayon) est fini bien avant.
+  for (const fade of Object.values(MOON_LABEL_FADES)) assert.ok(fade[2] < MOON_LABEL_HIDE_RADII);
 });

@@ -38,10 +38,29 @@ import { TAU, REGIONS_REPLACE_MS, UP_Y, EARTH_RADIUS_KM, HUD_DATE_FORMAT, HUD_IN
 export const loopMethods = {
   // ----------------------------------------------------------------- boucle
 
+  /**
+   * Heure du bandeau pendant que le globe CesiumJS tient l'écran : une mise à jour par seconde, rien d'autre.
+   * En temps réel, l'heure simulée suit l'horloge ; à une autre vitesse, elle reprend au retour dans la scène.
+   */
+  // tickHeldClock : l'instant de l'image (ms).
+  tickHeldClock(now) {
+    // Au plus une fois par seconde.
+    if (now - (this.heldClockAt ?? -Infinity) < 1000) return;
+    this.heldClockAt = now;
+    // Temps réel : l'heure simulée est celle de l'horloge.
+    if (this.speed === 1) this.simMs = Date.now();
+    // Même texte que updateHud : la date, et « temps réel » à vitesse 1.
+    this.hud?.set({ date: HUD_DATE_FORMAT.format(this.simMs) + (this.speed === 1 ? ' · temps réel' : '') });
+  // Fin de tickHeldClock.
+  },
+
   // frame : une image (début).
   frame(now) {
     // Moteur arrêté, en pause (onglet caché) ou suspendu : rien.
-    if (this.stopped || this.paused || this.suspended || this.cesiumHold) return;
+    if (this.stopped || this.paused || this.suspended) return;
+    // Globe CesiumJS aux commandes : la scène three.js ne se dessine pas, mais l'heure du bandeau continue d'avancer
+    // (elle restait figée tant que la caméra survolait le globe).
+    if (this.cesiumHold) { this.tickHeldClock(now); return; }
     // Moteur de rendu pas encore prêt (WebGPURenderer s'initialise de façon asynchrone) : rien.
     if (this.renderer.isReady === false) return;
     // Temps écoulé depuis la dernière image.

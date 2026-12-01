@@ -45,6 +45,19 @@ export function splitUnderground(pts) {
 }
 
 /**
+ * Distances (m) jusqu'où les repères et les noms « Départ » et « Arrivée » d'un trajet sont affichés, d'après la
+ * distance `spanM` entre ses deux bouts. Les noms restent lisibles tant que les deux bouts sont écartés d'une
+ * soixantaine de pixels à l'écran, soit jusqu'à environ 17 fois leur écart en altitude (au moins 3 km, pour un trajet
+ * très court). Les repères, plus petits, restent visibles 20 fois plus loin (au plus 3 000 km : au-delà, la Terre
+ * entière tient à l'écran).
+ */
+export function routeLabelRanges(spanM) {
+  const span = Number.isFinite(spanM) && spanM > 0 ? spanM : 0;
+  const labelsM = Math.max(3_000, span * 17);
+  return { labelsM, marksM: Math.min(3_000_000, Math.max(60_000, labelsM * 20)) };
+}
+
+/**
  * Cadrage d'un trajet : centre (lat, lon) et altitude de caméra (m) pour le voir en entier (≈ 1,6 × sa plus grande
  * étendue, entre 1,5 km et 4 000 km).
  */
