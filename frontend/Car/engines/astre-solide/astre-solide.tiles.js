@@ -108,3 +108,49 @@ export function roadDisplayScale({ sse = 2, deviceRatio = 1, resolutionScale = 1
   // Inverse, borné et arrondi au pas de 0,05.
   return Math.round(Math.max(0.35, Math.min(1, 1 / cssPerTexel)) * 20) / 20;
 }
+
+/**
+ * Réglage des couleurs d'une couche à niveau minimal (les photos aériennes IGN) selon l'altitude, pour que son
+ * arrivée ne tranche pas avec l'image du dessous (Sentinel-2, plus sombre et plus neutre). Mesuré sur un
+ * enregistrement d'écran : les photos IGN sont environ 1,5 fois plus claires, avec une dominante violette en ville.
+ *  - pendant le fondu (au-dessus de 60 % de `startM`) : assombries et désaturées jusqu'à rejoindre Sentinel-2 ;
+ *  - plus près, elles retrouvent peu à peu leurs couleurs (à 15 % de `startM` et en dessous), sans jamais de saut.
+ * Renvoie { brightness, saturation } (1 = image d'origine), valeurs de CesiumJS (ImageryLayer).
+ */
+export const LAYER_GRADE = Object.freeze({ far: { brightness: 0.65, saturation: 0.55 }, near: { brightness: 0.9, saturation: 0.9 } });
+// Déclare et exporte layerGrade (début).
+export function layerGrade(altitudeM, startM) {
+  // Altitude ou seuil illisible : réglage de près.
+  if (!Number.isFinite(altitudeM) || !(startM > 0)) return { ...LAYER_GRADE.near };
+  // Avancement de 0 (60 % du seuil : fin du fondu) à 1 (15 % du seuil), en courbe en S.
+  const k = Math.max(0, Math.min(1, (0.6 * startM - altitudeM) / (0.45 * startM))), t = k * k * (3 - 2 * k);
+  // Mélange des deux réglages.
+  const mix = (a, b) => a + (b - a) * t;
+  return { brightness: mix(LAYER_GRADE.far.brightness, LAYER_GRADE.near.brightness), saturation: mix(LAYER_GRADE.far.saturation, LAYER_GRADE.near.saturation) };
+// Fin de layerGrade.
+}
+
+/**
+ * Rotation automatique et proximité d'un astre. De près (dès que le globe de l'astre prend la main, c'est-à-dire aux
+ * premiers changements de niveau de tuiles), la rotation automatique est coupée ; en reculant, elle reprend si c'est
+ * la proximité qui l'avait coupée. `state` : { on, suspended } (rotation active ; coupée par la proximité) ;
+ * `event` : 'near' (on s'approche), 'far' (on recule) ou { user: vrai/faux } (bouton « Rotation »).
+ * Un choix de l'utilisateur l'emporte : s'il rallume la rotation de près, ou la coupe lui-même, rien ne la change au recul.
+ */
+// Déclare et exporte autoRotateByProximity (début).
+export function autoRotateByProximity(state, event) {
+  const on = Boolean(state?.on), suspended = Boolean(state?.suspended);
+  // On s'approche : rotation coupée, et retenue comme « à reprendre » si elle tournait.
+  if (event === 'near') return { on: false, suspended: suspended || on };
+  // On recule : elle reprend si la proximité l'avait coupée.
+  if (event === 'far') return { on: on || suspended, suspended: false };
+  // Bouton de l'utilisateur : son choix, et plus rien à reprendre s'il l'a rallumée ou si elle tournait encore.
+  if (event && typeof event === 'object' && 'user' in event) {
+    const want = Boolean(event.user);
+    // Coupée par la proximité, l'interface confirme « coupée » : la reprise au recul est gardée.
+    if (!want && !on && suspended) return { on: false, suspended: true };
+    return { on: want, suspended: false };
+  }
+  return { on, suspended };
+// Fin de autoRotateByProximity.
+}

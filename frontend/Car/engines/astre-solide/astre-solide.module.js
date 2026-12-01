@@ -40,7 +40,7 @@ import { GlobeOverlays } from './astre-solide.overlays.js';
 import { MetroLayer } from '../metro/metro.layer.js';
 import { RouteLayer } from '../metro/route.layer.js';
 // Importe les profils de tuiles par astre (fond des océans en relief).
-import { layerFadeAlpha, roadDisplayScale, terrainLevelDistance, tileProfile } from './astre-solide.tiles.js';
+import { layerFadeAlpha, layerGrade, roadDisplayScale, terrainLevelDistance, tileProfile } from './astre-solide.tiles.js';
 import { centeredCameraLonLat, cesiumShade, fadeProgress, globeCacheOptions, globeScreenError, isFixedView, pitchForTilt, skyVisible, threeViewToCesium, tilesLocalToEcef } from './astre-solide.camera-math.js';
 
 // Règle CSS : globe de près, les repères HTML de la scène three.js (noms, carte de ville, position) sont masqués.
@@ -307,6 +307,8 @@ export class AstreSolideGlobe {
     this.active = true;
     // Scène three.js en attente.
     this.engine.cesiumHold = true;
+    // De près : la rotation automatique est coupée (elle reprendra au recul si c'est la proximité qui la coupe).
+    this.engine.setNearBody?.(true);
     // Horloge de la boucle du globe repartie de maintenant, ombre, Soleil et fond de carte réglés tout de suite.
     this.lastTick = performance.now(); this.shadeApplied = undefined; this.applyShade(); this.syncSun(); this.syncImagery();
     // Espace de la scène three.js dessiné tout de suite derrière le globe (sans attendre la première image du globe).
@@ -364,6 +366,8 @@ export class AstreSolideGlobe {
     this.container.style.display = 'none'; this.viewer.useDefaultRenderLoop = false; this.setLabelsHidden(false);
     // Scène three.js relancée.
     this.engine.cesiumHold = false;
+    // Au recul : la rotation automatique reprend si la proximité l'avait coupée.
+    this.engine.setNearBody?.(false);
     // L'horloge three.js repart de maintenant, sans saut de temps.
     this.engine.lastNow = performance.now();
     // Avec un lieu : la caméra three.js se place au-dessus, à l'altitude de retour de l'astre, sans animation de zoom.
@@ -659,6 +663,9 @@ export class AstreSolideGlobe {
       const alpha = layerFadeAlpha(this.camera.altitudeM, startM);
       // Opacité changée d'au moins 1 %, ou arrivée à l'un des deux bouts : appliquée, et une image redemandée.
       if (Math.abs(layer.alpha - alpha) >= 0.01 || (alpha !== layer.alpha && (alpha === 0 || alpha === 1))) { layer.alpha = alpha; viewer.scene.requestRender(); }
+      // Couleurs : accordées à l'image du dessous pendant le fondu, puis rendues peu à peu en s'approchant.
+      const grade = layerGrade(this.camera.altitudeM, startM);
+      if (Math.abs(layer.brightness - grade.brightness) >= 0.005 || Math.abs(layer.saturation - grade.saturation) >= 0.005) { layer.brightness = grade.brightness; layer.saturation = grade.saturation; viewer.scene.requestRender(); }
     }
   // Fin de syncLayerFade.
   }
@@ -787,6 +794,7 @@ export class AstreSolideGlobe {
   dispose() {
     // Scène three.js libérée de l'attente, repères rendus.
     this.engine.cesiumHold = false; this.setLabelsHidden(false);
+    this.engine.setNearBody?.(false);
     // Superposition coupée, globe détruit.
     this.hideOverlay(); this.destroyViewer(); this.active = false;
   // Fin de dispose.
