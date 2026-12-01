@@ -44,6 +44,8 @@ test('Lune : continents et pays suivent l’interrupteur, noms en fondu enchaîn
   for (const id of ['moon-continent-borders', 'moon-borders', 'moon-continents', 'moon-countries']) {
     assert.equal(byId[id].body, 'moon'); assert.equal(byId[id].want({ moonCountriesOn: true }), true); assert.equal(byId[id].want({}), false);
   }
+  // Noms des continents : à plat, en tuiles (moteur des noms de la Terre) ; noms des pays : repères.
+  assert.equal(byId['moon-continents'].kind, 'imagery'); assert.equal(byId['moon-countries'].kind, 'labels');
   // Continents : invisibles de près, entiers de loin ; pays : l'inverse.
   assert.equal(MOON_LABEL_FADES.continent[1], 0); assert.equal(MOON_LABEL_FADES.continent[3], 1);
   assert.equal(MOON_LABEL_FADES.country[1], 1); assert.equal(MOON_LABEL_FADES.country[3], 0);

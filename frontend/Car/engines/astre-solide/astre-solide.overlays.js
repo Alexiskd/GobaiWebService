@@ -21,7 +21,9 @@ import { tileSourceImageryProvider } from './astre-solide.imagery.js';
 // Importe les lieux de la Lune (mêmes données que les repères three.js).
 import { MOON_FEATURES } from '../../Engine/AstreSolideEngine/MoonEngine/moonFeatures.jsx';
 // Importe les pays et les continents de la Lune : frontières lissées et noms.
-import { continentLabels, countryLabels, moonBorders, moonContinentBorders } from '../../Engine/AstreSolideEngine/MoonEngine/moonCountries.jsx';
+import { countryLabels, moonBorders, moonContinentBorders } from '../../Engine/AstreSolideEngine/MoonEngine/moonCountries.jsx';
+// Importe la source des noms de continents de la Lune écrits à plat (moteur des noms de la Terre).
+import { createMoonContinentTiles } from '../../Engine/AstreSolideEngine/MoonEngine/moonContinentTiles.jsx';
 // Importe l'identifiant du calque des rues de la Terre.
 import { ROADS_LAYER_ID } from '../../Engine/AstreSolideEngine/MapEngine/earth/roadSource.jsx';
 
@@ -118,7 +120,9 @@ export const MOON_LABEL_HIDE_RADII = 12;
 const MOON_BORDERS = deferred(() => Object.assign(moonBorders(), { ref: 'pays-lune' }));
 const MOON_CONTINENT_BORDERS = deferred(() => Object.assign(moonContinentBorders(), { ref: 'continents-lune' }));
 const MOON_COUNTRY_LABELS = deferred(() => Object.assign(countryLabels().map((c) => ({ ...c, rank: 0, kind: 'country', color: moonCountryColor(c.id), fade: MOON_LABEL_FADES.country })), { ref: 'pays-lune' }));
-const MOON_CONTINENT_LABELS = deferred(() => Object.assign(continentLabels().map((c) => ({ ...c, rank: 0, kind: 'continent', fade: MOON_LABEL_FADES.continent })), { ref: 'continents-lune' }));
+// Noms des continents de la Lune : tuiles transparentes écrites par le même moteur que les noms de la Terre (à plat,
+// dans les limites de chaque continent, identiques à tous les niveaux).
+const MOON_CONTINENT_TILES = deferred(() => Object.assign([createMoonContinentTiles()], { ref: 'continents-lune-plat' }));
 
 /** Signature d'un jeu de données : change quand les données changent (nouvelle liste ou autre longueur). */
 // sig : les données (début).
@@ -158,9 +162,9 @@ export const OVERLAYS = [
   // Pays de la Lune : frontières entre les territoires des alunissages de chaque nation.
   { id: 'moon-borders', body: 'moon', kind: 'lines', ...LINES.moonBorder,
     want: (e) => Boolean(e.moonCountriesOn), data: () => MOON_BORDERS() },
-  // Continents de la Lune : leurs noms, visibles de loin.
-  { id: 'moon-continents', body: 'moon', kind: 'labels',
-    want: (e) => Boolean(e.moonCountriesOn), data: () => MOON_CONTINENT_LABELS() },
+  // Continents de la Lune : leurs noms à plat sur le sol, dans leurs limites (même moteur que les noms de la Terre).
+  { id: 'moon-continents', body: 'moon', kind: 'imagery',
+    want: (e) => Boolean(e.moonCountriesOn), data: () => MOON_CONTINENT_TILES() },
   // Pays de la Lune : leurs noms, sur leur capitale, visibles de près.
   { id: 'moon-countries', body: 'moon', kind: 'labels',
     want: (e) => Boolean(e.moonCountriesOn), data: () => MOON_COUNTRY_LABELS() },

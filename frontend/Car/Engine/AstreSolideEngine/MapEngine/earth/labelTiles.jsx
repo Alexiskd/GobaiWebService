@@ -109,9 +109,10 @@ export const cityLevel = (c) => {
 const fold = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 export const nativeLine = (main, local) => (local && fold(local) !== fold(main) ? String(local).trim() : null);
 const entry = (level, fields, i) => ({ ...fields, level, kind: level, prio: LEVELS[level].order * 1e6 + i, minZoom: LEVELS[level].minZoom, maxZoom: LEVELS[level].maxZoom ?? LABEL_MAX_ZOOM });
-export function labelEntries({ countries = [], cities = [] } = {}) {
+export function labelEntries({ countries = [], cities = [], continents = CONTINENTS, continentMaxZoom = LEVELS.continent.maxZoom } = {}) {
   const out = [];
-  CONTINENTS.forEach((c, i) => out.push(entry('continent', { id: c.id, text: spaced(c.text), compact: c.text.toLocaleUpperCase('fr'), native: nativeLine(c.text, c.native), lon: c.lon, lat: c.lat }, i)));
+  // Continents de l'astre (ceux de la Terre par défaut). `anchor` : le nom vise ce point plutôt que le centre de gravité.
+  continents.forEach((c, i) => out.push({ ...entry('continent', { id: c.id, text: spaced(c.text), compact: c.text.toLocaleUpperCase('fr'), native: nativeLine(c.text, c.native), lon: c.lon, lat: c.lat, anchor: Boolean(c.anchor) }, i), maxZoom: continentMaxZoom }));
   countries.forEach((c, i) => {
     // Sans contour (frontières pas encore reçues) : pas de nom, il pourrait déborder.
     if (!Number.isFinite(c?.lon) || !Number.isFinite(c?.lat) || !c.text || !Array.isArray(c.ring) || c.ring.length < 6) return;
@@ -212,7 +213,7 @@ const CONTINENT_NEAR = 0.2;
 export function placeContinent(e, z, land, measure, scale) {
   const area = land?.ready ? land.bounds(z) : null;
   if (!area) return null;
-  const st = LEVELS.continent, [cx, cy] = land.center(z) ?? worldPx(e.lon, e.lat, z), coarse = 2 ** z;
+  const st = LEVELS.continent, [cx, cy] = (e.anchor ? null : land.center(z)) ?? worldPx(e.lon, e.lat, z), coarse = 2 ** z;
   // Le bloc des deux lignes est centré sur le centre de gravité. Rayon « centré » : un cinquième de l'emprise du continent autour de son centre de gravité.
   const near = (CONTINENT_NEAR * Math.max(area[2] - area[0], area[3] - area[1])) ** 2;
   const variants = [e.text, e.compact].filter((t, i, a) => t && a.indexOf(t) === i);
@@ -248,6 +249,14 @@ export function placeContinent(e, z, land, measure, scale) {
   return null;
 }
 
+/** Niveau de référence où la place de chaque nom de continent est calculée (le plus lointain où il est écrit). */
+export const CONTINENT_REF_ZOOM = 1;
+/** Un nom placé au niveau de référence, exprimé au niveau z : mêmes lieu et taille sur le globe (pixels × 2^écart). */
+export function atZoom(ref, z) {
+  const k = 2 ** (z - CONTINENT_REF_ZOOM);
+  return k === 1 ? ref : { ...ref, px: ref.px * k, py: ref.py * k, font: ref.font * k, box: ref.box.map((v) => v * k) };
+}
+
 const overlap = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 const intersects = (box, x0, y0, x1, y1) => box[0] < x1 && box[2] > x0 && box[1] < y1 && box[3] > y0;
 
@@ -266,10 +275,13 @@ export function planGlobal(entries, z, [x0, y0, x1, y1], { measure, scale = 1, l
     // Continent : place calculée une fois par niveau (centrée dans ses terres), ou aucune.
     let placed = null;
     if (e.kind === 'continent') {
-      const key = `${z}|${scale}|${e.text}`;
-      placed = cache?.has(key) ? cache.get(key) : placeContinent(e, z, land?.[e.id], measure, scale);
-      cache?.set(key, placed);
-      if (!placed) continue;
+      // Place calculée une seule fois, au niveau de référence, puis agrandie au niveau demandé : le nom garde le
+      // même endroit et la même taille sur le globe à tous les niveaux (aucun saut quand les tuiles changent de niveau).
+      const key = `${scale}|${e.id ?? e.text}`;
+      const ref = cache?.has(key) ? cache.get(key) : placeContinent(e, CONTINENT_REF_ZOOM, land?.[e.id], measure, scale);
+      cache?.set(key, ref);
+      if (!ref) continue;
+      placed = atZoom(ref, z);
     }
     const [px, py] = placed ? [placed.px, placed.py] : worldPx(e.lon, e.lat, z);
     if (px < ex0 || px > ex1 || py < ey0 || py > ey1) continue;
@@ -350,11 +362,17 @@ const browserCanvas = (size) => {
  * `getRoadSource` : la source des rues, dont les tuiles de données donnent les lieux habités.
  */
 export class LabelTileSource {
-  constructor({ getRoadSource = () => null, makeCanvas = browserCanvas } = {}) {
+  /**
+   * `continents` : continents de l'astre ({ id, text, native?, lon, lat, anchor? }), ceux de la Terre par défaut ;
+   * `land` : leurs masques par identifiant (sinon reçus plus tard par setLand) ; `continentMaxZoom` : dernier niveau
+   * où ils sont écrits ; `maxZoom` : niveau le plus fin de la source.
+   */
+  constructor({ getRoadSource = () => null, makeCanvas = browserCanvas, continents = CONTINENTS, land = null, continentMaxZoom = LEVELS.continent.maxZoom, maxZoom = LABEL_MAX_ZOOM } = {}) {
+    this.continents = continents; this.continentMaxZoom = continentMaxZoom;
     this.getRoadSource = getRoadSource;
     this.makeCanvas = makeCanvas;
     this.minZoom = LABEL_MIN_ZOOM;
-    this.maxZoom = LABEL_MAX_ZOOM;
+    this.maxZoom = maxZoom;
     this.info = { projection: 'mercator' };
     this.countries = []; this.cities = []; this.entries = [];
     this.showCountries = true; this.showCities = true;
@@ -364,8 +382,10 @@ export class LabelTileSource {
     this.displayScale = 1;
     this.measureCtx = null;
     // Terres de chaque continent (contours des pays) et places des continents déjà calculées.
-    this.land = {};
+    this.land = land ?? {};
     this.continentCache = new Map();
+    // Masques fournis d'emblée (astre dont les continents sont connus sans chargement) : noms prêts tout de suite.
+    if (land) this.rebuild();
   }
 
   /** Prête quand au moins un pays ou une ville est connu. */
@@ -388,7 +408,7 @@ export class LabelTileSource {
     if (next !== this.displayScale) { this.displayScale = next; this.continentCache.clear(); this.version++; }
   }
   rebuild() {
-    this.entries = labelEntries({ countries: this.showCountries ? this.countries : [], cities: this.showCities ? this.cities : [] });
+    this.entries = labelEntries({ countries: this.showCountries ? this.countries : [], cities: this.showCities ? this.cities : [], continents: this.continents, continentMaxZoom: this.continentMaxZoom });
     this.continentCache.clear();
     this.version++;
   }

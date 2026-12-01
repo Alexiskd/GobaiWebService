@@ -56,13 +56,7 @@ export class LandMask {
     if (z > LAND_MAX_ZOOM || !this.ready) return null;
     let lv = this.levels.get(z);
     if (lv) return lv;
-    const W = 256 * 2 ** z, rings = this.rings.map((r) => toPx(r, z));
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const r of rings) { minX = Math.min(minX, r.minX); minY = Math.min(minY, r.minY); maxX = Math.max(maxX, r.maxX); maxY = Math.max(maxY, r.maxY); }
-    const ox = Math.max(0, Math.floor(minX)), oy = Math.max(0, Math.floor(minY));
-    const w = Math.max(1, Math.min(W, Math.ceil(maxX)) - ox), h = Math.max(1, Math.min(W, Math.ceil(maxY)) - oy);
-    const land = new Uint8Array(w * h);
-    for (const r of rings) fillRing(land, w, h, ox, oy, r);
+    const W = 256 * 2 ** z, { ox, oy, w, h, land } = this.raster(z);
     const S = w + 1, sat = new Uint32Array(S * (h + 1));
     // Centre de gravité des terres en surface réelle : un pixel du Web Mercator couvre cos²(latitude) fois moins de
     // terrain qu'à l'équateur (centre vu sur le globe, pas déformé vers les pôles).
@@ -78,6 +72,21 @@ export class LandMask {
     lv = { ox, oy, w, h, sat, center };
     this.levels.set(z, lv);
     return lv;
+  }
+
+  /**
+   * Pixels de ces terres au niveau z : origine (ox, oy), largeur w, hauteur h, et un octet par pixel (1 = terre).
+   * Ici, les contours remplis ; RegionMask le remplace par une fonction d'appartenance.
+   */
+  raster(z) {
+    const W = 256 * 2 ** z, rings = this.rings.map((r) => toPx(r, z));
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const r of rings) { minX = Math.min(minX, r.minX); minY = Math.min(minY, r.minY); maxX = Math.max(maxX, r.maxX); maxY = Math.max(maxY, r.maxY); }
+    const ox = Math.max(0, Math.floor(minX)), oy = Math.max(0, Math.floor(minY));
+    const w = Math.max(1, Math.min(W, Math.ceil(maxX)) - ox), h = Math.max(1, Math.min(W, Math.ceil(maxY)) - oy);
+    const land = new Uint8Array(w * h);
+    for (const r of rings) fillRing(land, w, h, ox, oy, r);
+    return { ox, oy, w, h, land };
   }
 
   /** Emprise des terres au niveau z, en pixels du niveau : [x0, y0, x1, y1], ou null. */
@@ -97,6 +106,41 @@ export class LandMask {
     if (x0 < 0 || y0 < 0 || x1 > lv.w || y1 > lv.h || x1 <= x0 || y1 <= y0) return false;
     const S = lv.w + 1, s = lv.sat;
     return s[y1 * S + x1] - s[y0 * S + x1] - s[y1 * S + x0] + s[y0 * S + x0] === (x1 - x0) * (y1 - y0);
+  }
+}
+
+/**
+ * Masque d'une région connue par une fonction d'appartenance `inside(lon, lat)` au lieu de contours : les continents
+ * de la Lune (moonCountries.continentAt), ou ceux de tout autre astre solide. Même interface que LandMask (emprise,
+ * centre de gravité, boîte entièrement dedans) : le même moteur y pose les noms, à plat et sans dépasser.
+ */
+export class RegionMask extends LandMask {
+  /** `inside(lon, lat)` : vrai si le point est dans la région. */
+  constructor(inside) {
+    super([]);
+    this.inside = typeof inside === 'function' ? inside : null;
+  }
+
+  get ready() { return Boolean(this.inside); }
+
+  /** Pixels de la région au niveau z : le centre de chaque pixel du Web Mercator est testé, l'emprise est rognée. */
+  raster(z) {
+    const W = 256 * 2 ** z, full = new Uint8Array(W * W);
+    let minX = W, minY = W, maxX = -1, maxY = -1;
+    for (let y = 0; y < W; y++) {
+      // Latitude du centre de la rangée (inverse du Web Mercator).
+      const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / W))) * (180 / Math.PI);
+      for (let x = 0; x < W; x++) {
+        if (!this.inside(((x + 0.5) / W) * 360 - 180, lat)) continue;
+        full[y * W + x] = 1;
+        if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+    // Région vide : un pixel sans terre.
+    if (maxX < 0) return { ox: 0, oy: 0, w: 1, h: 1, land: new Uint8Array(1) };
+    const w = maxX - minX + 1, h = maxY - minY + 1, land = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) land.set(full.subarray((y + minY) * W + minX, (y + minY) * W + minX + w), y * w);
+    return { ox: minX, oy: minY, w, h, land };
   }
 }
 
