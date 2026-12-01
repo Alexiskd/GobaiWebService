@@ -6,7 +6,7 @@ import { cameraOverMetro, routeLines, routeRides, trainSize } from './metro.laye
 import { carKm, carParts, stockOf } from './train.model.js';
 import { nearMetro, routeMetro, routeMetroAlternatives } from './metro.routing.js';
 import { MAX_TRAJETS, VEHICLES, planDeplacement, planTrajets, refineWalks, sortTrajets, walkWaypoints } from './deplacement.js';
-import { getRoute, routeFrame, segmentPoints, setRoute, splitUnderground, subscribeRoute } from './route.store.js';
+import { getRoute, routeFrame, routeLabelRanges, segmentPoints, setRoute, splitUnderground, subscribeRoute } from './route.store.js';
 import { boardText, calcPassages, liveOffsets, mergePassages, sameTerminus, stationKey } from './metro.live.js';
 
 const P = PROFILES.standard;
@@ -374,4 +374,16 @@ test('transports et marche mêlés : chaque marche est demandée une seule fois 
   assert.equal(new Set(calls).size, calls.length);
   // Le trajet à pied de bout en bout est demandé avec ses variantes (4 trajets).
   assert.ok(calls.includes(`${a.lat},${a.lon}>${b.lat},${b.lon}|4`));
+});
+
+test('repères Départ et Arrivée : cachés de loin, avant de se superposer', () => {
+  // Trajet de 5 km dans Paris : noms jusqu'à 85 km d'altitude, repères jusqu'à 1 700 km.
+  assert.deepEqual(routeLabelRanges(5_000), { labelsM: 85_000, marksM: 1_700_000 });
+  // Trajet très court ou distance illisible : noms au moins jusqu'à 3 km, repères jusqu'à 60 km.
+  assert.deepEqual(routeLabelRanges(20), { labelsM: 3_000, marksM: 60_000 });
+  assert.deepEqual(routeLabelRanges(NaN), { labelsM: 3_000, marksM: 60_000 });
+  // Long trajet : les repères ne restent jamais au-delà de 3 000 km (la Terre entière tient alors à l'écran).
+  assert.equal(routeLabelRanges(800_000).marksM, 3_000_000);
+  // Les noms disparaissent toujours avant les repères.
+  for (const span of [0, 100, 5_000, 80_000, 2_000_000]) assert.ok(routeLabelRanges(span).labelsM <= routeLabelRanges(span).marksM || routeLabelRanges(span).marksM === 3_000_000);
 });

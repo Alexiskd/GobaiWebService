@@ -108,6 +108,12 @@ export const deferred = (fn) => {
  * enchaîné entre 0,9 et 1,5 rayon. [proche, opacité proche, loin, opacité loin].
  */
 export const MOON_LABEL_FADES = Object.freeze({ continent: [0.9, 0, 1.5, 1], country: [0.9, 1, 1.5, 0] });
+/**
+ * Distance (en rayons de l'astre) au-delà de laquelle ces noms ne sont plus affichés : vue de plus loin, la Lune est
+ * trop petite à l'écran (moins de la moitié de la largeur d'un téléphone) et ses noms, de taille fixe, débordaient du
+ * disque puis se superposaient en un amas illisible.
+ */
+export const MOON_LABEL_HIDE_RADII = 12;
 // Frontières et noms des pays et des continents de la Lune, calculés une fois en différé.
 const MOON_BORDERS = deferred(() => Object.assign(moonBorders(), { ref: 'pays-lune' }));
 const MOON_CONTINENT_BORDERS = deferred(() => Object.assign(moonContinentBorders(), { ref: 'continents-lune' }));
@@ -257,11 +263,13 @@ export class GlobeOverlays {
       // Fondu propre au nom (noms de la Lune : continents de loin, pays de près), sinon effacé au-delà de sa distance.
       const translucencyByDistance = p.fade ? new Cesium.NearFarScalar(p.fade[0] * R, p.fade[1], p.fade[2] * R, p.fade[3]) : new Cesium.NearFarScalar(far * 0.6, 1, far, 0);
       // Le nom : visible de près, effacé au-delà de sa distance ; avancé vers l'œil (pas mangé par le relief).
+      // Noms à fondu (Lune) : plus aucun affichage quand l'astre est vu de trop loin.
+      const distanceDisplayCondition = p.fade ? new Cesium.DistanceDisplayCondition(0, MOON_LABEL_HIDE_RADII * R) : undefined;
       labels.add({
         position, text: labelText(p.text, p.kind), font: labelFont(p.kind), fillColor: p.color ? Cesium.Color.fromCssColorString(p.color) : fill, outlineColor: outline, outlineWidth: LABEL_INK.haloWidth,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE, verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
         pixelOffset: new Cesium.Cartesian2(0, points ? -8 : 0), eyeOffset: new Cesium.Cartesian3(0, 0, -1000),
-        translucencyByDistance,
+        translucencyByDistance, distanceDisplayCondition,
       });
       // Repère : un point.
       if (points) points.add({ position, pixelSize: 6, color: Cesium.Color.fromCssColorString(d.color), outlineColor: outline, outlineWidth: 1 });
