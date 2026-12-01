@@ -171,6 +171,11 @@ export async function createSolidViewer(container, body) {
     contextOptions: { webgl: { alpha: true } }, skyBox: false,
   // Fin du globe.
   });
+  // Logo Cesium ion retiré : l'app n'utilise aucun service ion (jeton vide, aucune couche ni relief ion), donc
+  // l'attribution ion n'est pas due. Le lien « Data attribution » (crédits des sources d'imagerie) reste affiché.
+  const ionLogo = viewer.creditDisplay?.container?.querySelector?.('.cesium-credit-logoContainer');
+  // Masqué s'il existe (version de CesiumJS sans ce conteneur : rien à faire).
+  if (ionLogo) ionLogo.style.display = 'none';
   // La Terre : ses couches d'imagerie ouvertes, dans l'ordre d'empilement.
   if (body.id === 'earth') addEarthImagery(Cesium, viewer);
   // Sol à la teinte de l'astre tant que ses tuiles arrivent (pas le bleu par défaut de CesiumJS).
