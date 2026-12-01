@@ -308,7 +308,16 @@ export const compassMethods = {
     }
   // Fin de goTo.
   },
-  /** Point bleu de la position de l'utilisateur sur la Terre : { lat, lon, accuracyM?, headingDeg? }, ou null pour l'enlever. */
+  /**
+   * Orientation du téléphone pour la sphère de position : ses trois axes dans le repère du monde
+   * (positionBall.deviceAxes), ou null sans gyroscope.
+   */
+  // setUserOrientation : les axes du téléphone.
+  setUserOrientation(axes) {
+    this.userMarker.setAxes(axes);
+  // Fin de setUserOrientation.
+  },
+  /** Sphère de la position de l'utilisateur sur la Terre : { lat, lon, accuracyM?, headingDeg? }, ou null pour l'enlever. */
   // setUserPosition : pose ou enlève le point de la position de l'utilisateur (début).
   setUserPosition(position) {
     // Met à jour le point.

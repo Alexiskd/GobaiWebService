@@ -6,6 +6,8 @@
 
 // Importe les calculs de la caméra.
 import { MIN_ALTITUDE_M, PITCH_MIN_DEG, approachPitch, autoRotateAllowed, autoRotateAngle, isFixedView, centeredCameraLonLat, clampPitch, dragMove, easeAltitude, isTiltedView, keyMove, moveAngles, panGoal, panStep, pitchForTilt, surfaceRotation, wrapHeading, zoomAlongView, zoomGoal } from './astre-solide.camera-math.js';
+// Importe le calcul du halo de précision de la sphère de position (le même que dans la scène three.js).
+import { accuracyRadiusPx, metersPerPixel } from '../../Engine/AstreSolideEngine/InputEngine/userMarkerMath.jsx';
 // Importe la mise en forme d'une distance (comme le HUD de three.js).
 import { formatDistanceKm } from '../../Engine/AstreSolideEngine/OrbitEngine/gravityMath.jsx';
 // Importe le lien de la vue (ancre de l'adresse).
@@ -39,7 +41,7 @@ export class CesiumCamera {
     // commandes que la scène three.js (InputEngine/input.jsx → dragBy, zoom, flèches), pour le même déplacement.
     viewer.scene.screenSpaceCameraController.enableInputs = false;
     // Point de l'utilisateur : pas encore posé.
-    this.userEntity = null;
+    this.userWhere = null;
     // Recalage du nord en cours (évite une boucle sur l'événement de changement).
     this.fixing = false;
     // Inclinaison pilotée à la navball : elle remplace la vue 3/4 automatique jusqu'au prochain réglage de la vue.
@@ -399,31 +401,51 @@ export class CesiumCamera {
   // Fin de autoTilt.
   }
 
-  /** Point bleu de la position de l'utilisateur ({ lat, lon }), ou null pour l'enlever. */
+  /**
+   * Position de l'utilisateur ({ lat, lon, accuracyM? }), ou null pour l'enlever. Le globe ne dessine rien lui-même :
+   * il place la sphère de position de l'app (engine.userMarker) à chaque image, voir placeUserMarker.
+   */
   // setUserPosition : la position (début).
   setUserPosition(position) {
-    // Raccourci.
-    const { Cesium, viewer } = this;
     // Latitude et longitude.
     const lat = Number(position?.lat), lon = Number(position?.lon);
-    // Sans position valable : point enlevé.
-    if (!position || !Number.isFinite(lat) || !Number.isFinite(lon)) {
-      // Retire le point.
-      if (this.userEntity) viewer.entities.remove(this.userEntity);
-      // Plus de point.
-      this.userEntity = null;
-    // Sinon (début).
-    } else {
-      // Position du point.
-      const where = Cesium.Cartesian3.fromDegrees(lon, lat);
-      // Point existant : déplacé ; sinon créé (bleu, cerclé de blanc, toujours visible).
-      if (this.userEntity) this.userEntity.position = where;
-      else this.userEntity = viewer.entities.add({ position: where, point: { pixelSize: 12, color: Cesium.Color.fromCssColorString('#3d8bff'), outlineColor: Cesium.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY } });
-    // Fin du choix.
-    }
-    // Une image.
-    viewer.scene.requestRender();
+    // Point du globe et précision du GPS, ou rien sans position valable.
+    this.userWhere = position && Number.isFinite(lat) && Number.isFinite(lon)
+      ? { point: this.Cesium.Cartesian3.fromDegrees(lon, lat, 0, this.viewer.scene.globe.ellipsoid), accuracyM: Number(position.accuracyM) > 0 ? Number(position.accuracyM) : 0 }
+      : null;
+    // Une image : la sphère y sera placée.
+    this.viewer.scene.requestRender();
   // Fin de setUserPosition.
+  }
+
+  /**
+   * Place la sphère de position de l'app sur le point de l'utilisateur, d'après la caméra du globe : appelée à la fin
+   * de chaque image quand le globe tient l'écran. Cachée derrière l'horizon ou hors de l'écran.
+   */
+  // placeUserMarker : fin d'une image du globe (début).
+  placeUserMarker() {
+    const marker = this.engine.userMarker;
+    // Seul le globe de la Terre porte la position ; quand il ne dessine pas, la scène three.js place la sphère.
+    if (!marker || this.body.id !== 'earth' || !(this.engine.cesiumHold || this.engine.cesiumOverlayOn)) return;
+    // Position connue du moteur avant la création du globe : reprise ici.
+    if (!this.userWhere && marker.position) this.setUserPosition(marker.position);
+    const where = this.userWhere;
+    // Sans position : rien à placer (le moteur a déjà caché la sphère).
+    if (!where) return;
+    const { Cesium, viewer } = this, scene = viewer.scene;
+    // Derrière l'horizon du globe : cachée.
+    if (!new Cesium.EllipsoidalOccluder(scene.globe.ellipsoid, this.cam.positionWC).isPointVisible(where.point)) { marker.hide(); return; }
+    // Position à l'écran (la fonction a changé de nom selon la version de CesiumJS).
+    const toWindow = Cesium.SceneTransforms.worldToWindowCoordinates ?? Cesium.SceneTransforms.wgs84ToWindowCoordinates;
+    const win = toWindow?.(scene, where.point);
+    const canvas = viewer.canvas, W = canvas.clientWidth, H = canvas.clientHeight;
+    if (!win || win.x < -40 || win.y < -40 || win.x > W + 40 || win.y > H + 40) { marker.hide(); return; }
+    // Le canevas du globe peut ne pas commencer au coin de la fenêtre.
+    const rect = canvas.getBoundingClientRect();
+    // Halo de précision : rayon en pixels d'après la distance de la caméra au point.
+    const mpp = metersPerPixel(Cesium.Cartesian3.distance(this.cam.positionWC, where.point), Cesium.Math.toDegrees(this.cam.frustum.fovy || Math.PI / 3), H);
+    marker.place(Math.round((rect.left + win.x) * 2) / 2, Math.round((rect.top + win.y) * 2) / 2, accuracyRadiusPx(where.accuracyM, mpp));
+  // Fin de placeUserMarker.
   }
 
   /** Vue d'un lien (latitude, longitude, altitude, cap, inclinaison) : la caméra s'y place, inclinaison gardée. */

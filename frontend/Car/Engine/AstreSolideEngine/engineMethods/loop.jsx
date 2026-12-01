@@ -178,7 +178,8 @@ export const loopMethods = {
     if (flatNames) this.worldLabels.suspend();
     else if (this.shouldUpdateCoreEngine('earthLabels', 'earth')) this.worldLabels.update({ cam: this.cam, W: this.W, H: this.H, earthMesh: this.earth.mesh });
     // Met à jour le point de l'utilisateur.
-    if (this.shouldUpdateCoreEngine('earthLabels', 'earth')) this.userMarker.update({ cam: this.cam, W: this.W, H: this.H, earthMesh: this.earth.mesh, hidden: Boolean(this.earth.hidden) });
+    // (Globe CesiumJS dessinant la Terre : c'est lui qui place la sphère, voir AstreSolideCamera.placeUserMarker.)
+    if (!(this.cesiumOverlayOn && this.solidGlobe?.bodyId === 'earth') && this.shouldUpdateCoreEngine('earthLabels', 'earth')) this.userMarker.update({ cam: this.cam, W: this.W, H: this.H, earthMesh: this.earth.mesh, hidden: Boolean(this.earth.hidden) });
     // Met à jour les noms des lieux de la Lune.
     if (this.shouldUpdateCoreEngine('moonLabels', 'moon')) this.moonLabels.update({ cam: this.cam, W: this.W, H: this.H, earthMesh: this.moonTiles.root });
     // Met à jour les sondes.

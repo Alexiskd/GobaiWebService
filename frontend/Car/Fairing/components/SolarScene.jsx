@@ -51,8 +51,6 @@ import { Toolbar } from './toolbar/Toolbar.jsx';
 import { Clavier } from './ui/Clavier/Clavier.jsx';
 // Importe hasDonationReturn, le test du retour de la page de paiement.
 import { hasDonationReturn } from './menus/Don/donationReturn.jsx';
-// Importe le rappel des dons (à l'ouverture, puis toutes les dix minutes).
-import { useDonationPrompt } from './menus/Don/useDonationPrompt.jsx';
 // Importe le plateau tournant en ligne, posé dans le panneau d'informations (plus de fenêtre séparée).
 import { PlateauInline } from './menus/Plateau/PlateauInline.jsx';
 // Importe le panneau d'informations.
@@ -389,15 +387,11 @@ export function SolarScene({ data, onSettled, covered = false }) {
   }), [actions.pickPlace]);
   // Ma position : suivie en direct (point bleu) et zoom d'arrivée, depuis l'icône ⌖ de la navball ou les paramètres.
   // « Ma position » : suivi et zoom d'arrivée.
-  const myPosition = useMyPosition({ showPosition: actions.showPosition, goPlace: actions.pickPlace, push });
+  const myPosition = useMyPosition({ showPosition: actions.showPosition, showOrientation: actions.showOrientation, goPlace: actions.pickPlace, push });
   // Nuages LiDAR sur le globe.
   const lidarGlobe = useLidarGlobe(engine);
   // Retour de Stripe : rouvre la fenêtre pour confirmer le don ou signaler son annulation.
   useEffect(() => { if (hasDonationReturn()) panels.setPanel('donate'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Rappel des dons : la fenêtre « Dons » s'ouvre à l'ouverture de l'application (une fois l'écran de chargement
-  // levé), puis toutes les dix minutes ; jamais par-dessus une autre fenêtre, en pause quand l'onglet est caché
-  // (voir menus/Don/donationPrompt.js).
-  useDonationPrompt({ ready: Boolean(engine) && !covered, panel: panels.panel, openDonate: () => panels.setPanel('donate') });
   // Adresse d'une fenêtre (https://www.gobaispace.com/galerie, /node) : ouverte dès l'arrivée.
   // Même liste que WINDOW_PAGES dans backend/src/services/core/data/body-pages.ts.
   // Effet exécuté une seule fois : ouvre la fenêtre demandée par l'adresse.
