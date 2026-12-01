@@ -155,7 +155,9 @@ export async function createSolidViewer(container, body) {
     // Fin de la source.
     });
     // Couche, avec son niveau de terrain minimal s'il y en a un.
-    viewer.imageryLayers.add(new Cesium.ImageryLayer(provider, s.minimumTerrainLevel ? { minimumTerrainLevel: s.minimumTerrainLevel } : {}));
+    const layer = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider, s.minimumTerrainLevel ? { minimumTerrainLevel: s.minimumTerrainLevel } : {}));
+    // Couche qui n'existe qu'à partir d'un niveau de terrain : notée pour arriver en fondu (AstreSolideGlobe.syncLayerFade).
+    if (s.minimumTerrainLevel) layer.fadeFromLevel = s.minimumTerrainLevel;
   // Fin de la boucle.
   }
   // Sol à la teinte de l'astre tant que ses tuiles arrivent (pas le bleu par défaut de CesiumJS).
