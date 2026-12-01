@@ -122,8 +122,8 @@ export function createAtmosphere(id, radius, uniforms, getSpin = null) {
 
   // Nuages simulés : aucun pour l'instant.
   let simClouds = null;
-  // Si l'astre en a (début).
-  if (spec.simClouds) {
+  // Si l'astre en a et qu'ils ne sont pas dessinés par le globe CesiumJS (Terre : voir astre-solide.terre.js) (début).
+  if (spec.simClouds && !spec.simClouds.cesium) {
     // Sphère des nuages simulés (début).
     simClouds = new THREE.Mesh(
       // Géométrie : une sphère à l'altitude des nuages.

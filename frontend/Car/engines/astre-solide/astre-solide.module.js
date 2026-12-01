@@ -38,6 +38,8 @@ import { terrainLoader } from './astre-solide.terrain-loader.js';
 import { GlobeOverlays } from './astre-solide.overlays.js';
 // Calque 3D du métro de Paris (tunnels, stations, rames qui roulent) : Terre seulement.
 import { MetroLayer } from '../metro/metro.layer.js';
+// Ombre, lumières de la nuit et nuages de la Terre, dessinés par CesiumJS.
+import { EarthSky, earthShade } from './astre-solide.terre.js';
 import { RouteLayer } from '../metro/route.layer.js';
 // Importe les profils de tuiles par astre (fond des océans en relief).
 import { layerFadeAlpha, layerGrade, roadDisplayScale, terrainLevelDistance, tileProfile } from './astre-solide.tiles.js';
@@ -161,6 +163,8 @@ export class AstreSolideGlobe {
       this.overlays = new GlobeOverlays({ Cesium: this.Cesium, viewer: this.viewer, engine: this.engine, body, ellipsoid: this.ellipsoid });
       // Métro, RER et Transilien : lignes de l'itinéraire en transports seulement, rames en 3D (metro.layer.js).
       this.metro = body.id === 'earth' ? new MetroLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid, load: () => import('../../Computing/api/position.jsx').then((m) => m.fetchMetroNetwork()) }) : null;
+      // Terre : ombre, lumières de la nuit et nuages sur le globe (seule l'atmosphère reste dans three.js).
+      this.earthSky = body.id === 'earth' ? new EarthSky({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid, touch: Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches) }) : null;
       // Tracé de l'itinéraire de la barre d'itinéraire (Terre seulement).
       this.route = body.id === 'earth' ? new RouteLayer({ Cesium: this.Cesium, viewer: this.viewer, ellipsoid: this.ellipsoid }) : null;
       // À chaque mouvement : verrou du nord, HUD, et retour à la scène three.js si la caméra s'éloigne.
@@ -233,7 +237,7 @@ export class AstreSolideGlobe {
   // destroyViewer : détruit le globe de l'astre en cours (début).
   destroyViewer() {
     // Paramètres de l'astre libérés avant le globe.
-    this.overlays?.destroy(); this.overlays = null; this.metro?.destroy(); this.metro = null; this.route?.destroy(); this.route = null; this.everLoaded = false;
+    this.overlays?.destroy(); this.overlays = null; this.metro?.destroy(); this.metro = null; this.route?.destroy(); this.route = null; this.earthSky?.destroy(); this.earthSky = null; this.everLoaded = false;
     // Globe détruit, s'il existe.
     if (this.viewer && !this.viewer.isDestroyed()) this.viewer.destroy();
     // Conteneur retiré.
@@ -741,11 +745,21 @@ export class AstreSolideGlobe {
     // Fondu du zoom adouci dans le temps (voir easeFade) : l'ombre et la pollution lumineuse disparaissent et
     // reviennent en transition, même quand le zoom saute un palier ou que le globe de près prend ou rend la main.
     const fade = this.easeFade();
-    // Intensité : celle du bouton « Ombre » (ombre pleine si elle n'a jamais été réglée), baissée par ce fondu. La Terre
-    // a son ombre en couche three.js (engine pollution-lumineuse, terminateur en dégradé) : son globe reste éclairé.
-    const v = this.body?.id === 'earth' ? 0 : (this.engine.shadeNow ?? 1) * fade;
+    // Intensité : celle du bouton « Ombre » (ombre pleine si elle n'a jamais été réglée), baissée par ce fondu ; la Terre
+    // comme les autres astres (son ombre est celle du globe CesiumJS).
+    const v = (this.engine.shadeNow ?? 1) * fade;
     // Distance de la caméra au centre de l'astre (m).
     const p = this.viewer.camera.positionWC, d = Math.hypot(p.x, p.y, p.z);
+    // Terre : lumières de la nuit (choix de Paramètres), nuages (interrupteur « Nuages et atmosphère de la Terre ») et
+    // altitude de la caméra (fondu des nuages près du sol), à chaque image.
+    if (this.earthSky) {
+      // Lumières de la nuit allumées (choix gardé par les tuiles de la Terre de three.js).
+      const lightsOn = (this.engine.tiledById?.earth?.tiles.uniforms.lightsOn.value ?? 1) > 0.5;
+      // Nuages : affichés sauf si l'atmosphère de la Terre est coupée.
+      const cloudsOn = this.engine.atmospheres?.earth?.visible !== false;
+      // Réglages de l'image.
+      this.earthSky.update({ shade: v, lightsOn, cloudsOn, altitudeKm: (d - this.ellipsoid.maximumRadius) / 1000 });
+    }
     // Déjà appliquée, caméra à moins de 1 000 km de la distance du réglage (écart d'ombre < 0,0001) : rien.
     if (v === this.shadeApplied && Math.abs(d - (this.shadeDist ?? -Infinity)) < 1e6) return;
     // Notées.
@@ -756,6 +770,10 @@ export class AstreSolideGlobe {
     g.enableLighting = s.enableLighting; g.vertexShadowDarkness = s.vertexShadowDarkness;
     // Globe plat : fondu de l'ombrage jour/nuit réglé pour valoir l'intensité vue de la caméra.
     g.lightingFadeOutDistance = s.lightingFadeOutDistance; g.lightingFadeInDistance = s.lightingFadeInDistance;
+    // Face de nuit des calques (lumières de la nuit) : même fondu que l'éclairage.
+    g.nightFadeOutDistance = s.lightingFadeOutDistance; g.nightFadeInDistance = s.lightingFadeInDistance;
+    // Terre : obscurité de la face de nuit fixée par EarthSky (plancher plus sombre que celui des autres astres).
+    if (this.earthSky) g.vertexShadowDarkness = earthShade(v).vertexShadowDarkness;
     // Une image (le fond three.js, dont les autres astres, est redessiné avec la même ombre).
     this.viewer.scene.requestRender();
   // Fin de applyShade.
