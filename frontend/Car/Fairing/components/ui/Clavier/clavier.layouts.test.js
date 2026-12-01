@@ -1,7 +1,7 @@
 // Tests des dispositions du clavier intégré : node --test clavier.layouts.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LAYOUTS, SYMBOLS, hasShift, latinFallback, layoutFor, rowsOf, scriptOf, upperKey, variantsOf } from './clavier.layouts.js';
+import { LAYOUTS, SKINS, SYMBOLS, columnsOf, hasShift, latinFallback, layoutFor, rowsOf, scriptOf, skinFor, upperKey, variantsOf } from './clavier.layouts.js';
 
 test('chaque langue reçoit la disposition de son écriture', () => {
   // Latin : AZERTY en français, QWERTZ en allemand, ñ en espagnol, QWERTY ailleurs (code de pays ignoré).
@@ -66,9 +66,30 @@ test('majuscules, seconde page et variantes', () => {
   assert.deepEqual(variantsOf(fr, 'q'), []);
   assert.deepEqual(variantsOf(LAYOUTS.cyrillic, 'Е'), ['Ё']);
   // Écritures sans majuscules : ⇧ mène à la seconde page quand il y en a une, sinon il est inutile.
-  assert.equal(rowsOf(LAYOUTS.devanagari, 'letters', true)[0][0], 'श');
+  assert.equal(rowsOf(LAYOUTS.devanagari, 'letters', true)[0][0], 'ष');
   assert.equal(rowsOf(LAYOUTS.arabic, 'letters', true), LAYOUTS.arabic.rows);
   assert.equal(hasShift(LAYOUTS.devanagari), true);
   assert.equal(hasShift(LAYOUTS.arabic), false);
   assert.equal(hasShift(fr), true);
+});
+
+test('proportions du clavier de l’appareil et nombre de colonnes', () => {
+  // iPhone et iPad : proportions d'iOS ; Android et le reste : proportions d'Android.
+  assert.equal(skinFor('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)').id, 'ios');
+  assert.equal(skinFor('iPad').id, 'ios');
+  assert.equal(skinFor('Mozilla/5.0 (Linux; Android 15; Pixel 9)').id, 'android');
+  assert.equal(skinFor('').id, 'android');
+  // iPhone : 6 points entre deux touches, 3 sur les bords, 11 entre deux rangées, ⇧ et ⌫ de 1,3 touche.
+  assert.deepEqual([SKINS.ios.colGap, SKINS.ios.side, SKINS.ios.rowGap, SKINS.ios.wide], [6, 3, 11, 1.3]);
+  // Android : virgule et point autour de la barre d'espace.
+  assert.equal(SKINS.android.punctuation, true);
+  assert.equal(SKINS.ios.punctuation, false);
+  // Colonnes : la rangée la plus longue de la disposition ; dix pour les chiffres.
+  assert.equal(columnsOf(LAYOUTS.azerty), 10);
+  assert.equal(columnsOf(LAYOUTS.qwerty), 10);
+  assert.equal(columnsOf(LAYOUTS.qwertz), 11);
+  assert.equal(columnsOf(LAYOUTS.cyrillicUk), 12);
+  assert.equal(columnsOf(LAYOUTS.cyrillicUk, 'symbols'), 10);
+  // La troisième rangée laisse la place de ⇧ et ⌫ (au moins une colonne chacun, espaces compris).
+  for (const layout of Object.values(LAYOUTS)) assert.ok(columnsOf(layout) - layout.rows[2].length >= (hasShift(layout) ? 2 : 1), layout.id);
 });
