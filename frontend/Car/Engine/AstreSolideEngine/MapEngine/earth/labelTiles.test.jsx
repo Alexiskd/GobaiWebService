@@ -3,7 +3,7 @@ import test from 'node:test';
 // Importe assert en mode strict, pour les vérifications.
 import assert from 'node:assert/strict';
 // Ce qui est testé.
-import { CONTINENTS, LABEL_MIN_ZOOM, LEVELS, LabelTileSource, boxInRing, cityLevel, labelEntries, nativeLine, placeContinent, planGlobal, planLabelTile, ringPx, spaced, worldPx } from './labelTiles.jsx';
+import { CONTINENTS, CONTINENT_REF_ZOOM, LABEL_MIN_ZOOM, LEVELS, LabelTileSource, boxInRing, cityLevel, labelEntries, nativeLine, placeContinent, planGlobal, planLabelTile, ringPx, spaced, worldPx } from './labelTiles.jsx';
 import { LandMask, continentLands, continentOf } from './landMask.jsx';
 import { localCountryName } from '../../LabelEngine/countryNativeNames.jsx';
 
@@ -159,4 +159,22 @@ test('continents : chacun dans ses terres, centré, jamais au-delà des littorau
   assert.equal(placeContinent(e, 1, new LandMask([rect(0, 0, 1, 1)]), measure, 0.69), null);
   // Sans terres reçues : pas de continent (il pourrait déborder).
   assert.ok(planGlobal(labelEntries({}), 2, [0, 0, 1024, 1024], { measure }).every((x) => x.level !== 'continent'));
+});
+
+test('continents : même endroit et même taille sur le globe aux niveaux 1 et 2 (aucun saut au changement de niveau)', () => {
+  const e = labelEntries({}), cache = new Map();
+  const z1 = planGlobal(e, 1, [0, 0, 512, 512], { measure, scale: 0.69, land, cache });
+  const z2 = planGlobal(e, 2, [0, 0, 1024, 1024], { measure, scale: 0.69, land, cache });
+  assert.equal(CONTINENT_REF_ZOOM, 1);
+  assert.ok(z1.length >= 5);
+  for (const a of z1) {
+    const b = z2.find((x) => x.id === a.id);
+    // Niveau 2 : la place du niveau 1, deux fois plus grande en pixels, donc identique sur le globe.
+    assert.ok(b, a.id);
+    assert.equal(b.px, a.px * 2); assert.equal(b.py, a.py * 2); assert.equal(b.font, a.font * 2);
+    assert.deepEqual(b.box, a.box.map((v) => v * 2));
+    assert.equal(b.text, a.text);
+  }
+  // Une seule place calculée par continent, quel que soit le nombre de niveaux demandés.
+  assert.equal(cache.size, CONTINENTS.length);
 });
