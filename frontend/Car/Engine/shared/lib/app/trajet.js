@@ -54,3 +54,26 @@ export function formatCoords(p) {
 
 /** Nom affiché d'une position : son nom, sinon ses coordonnées. */
 export const pointLabel = (p) => (isPoint(p) ? p.name || formatCoords(p) : '');
+
+/** Heure d'arrivée lisible (« 23 h 42 ») après `minutes` de trajet, à l'heure de l'appareil ; `now` : départ (ms). */
+export function arrivalTime(minutes, now = Date.now()) {
+  // Date d'arrivée : le départ plus la durée.
+  const d = new Date(now + (Number(minutes) || 0) * 60_000);
+  // Heures sans zéro devant, minutes sur deux chiffres.
+  return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+// Fin de arrivalTime.
+}
+
+/**
+ * Écart d'un trajet avec le plus court de sa liste : « Le plus court » pour le premier (rang 0), « Même durée » à
+ * moins d'une minute d'écart, sinon « + 6 min ».
+ */
+export function gapLabel(rank, minutes, bestMinutes) {
+  // Le premier de la liste est le plus court.
+  if (rank === 0) return 'Le plus court';
+  // Écart en minutes entières avec le plus court.
+  const gap = Math.round((Number(minutes) || 0) - (Number(bestMinutes) || 0));
+  // Moins d'une minute : même durée ; sinon l'écart, précédé d'un plus.
+  return gap < 1 ? 'Même durée' : `+ ${formatDuration(gap)}`;
+// Fin de gapLabel.
+}

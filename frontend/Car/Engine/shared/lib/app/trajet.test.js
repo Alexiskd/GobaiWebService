@@ -1,7 +1,7 @@
 // Tests des fonctions pures de la fenêtre « Trajet » : positions, signature, durée, distance, coordonnées.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { earthPoint, formatCoords, formatDuration, formatKm, isPoint, moonPoint, pointLabel, tripSignature } from './trajet.js';
+import { arrivalTime, earthPoint, formatCoords, formatDuration, formatKm, gapLabel, isPoint, moonPoint, pointLabel, tripSignature } from './trajet.js';
 
 test('une position de la Terre garde son nom ; une valeur hors bornes est refusée', () => {
   assert.deepEqual(earthPoint({ name: ' Paris ', lat: 48.85, lon: 2.35, context: 'France' }), { body: 'earth', lat: 48.85, lon: 2.35, name: 'Paris' });
@@ -50,4 +50,17 @@ test('les coordonnées portent les points cardinaux, et le nom prime sur elles',
   assert.equal(formatCoords(null), '');
   assert.equal(pointLabel({ body: 'earth', lat: 1, lon: 2, name: 'Paris' }), 'Paris');
   assert.equal(pointLabel({ body: 'earth', lat: 1, lon: 2 }), '1° N, 2° E');
+});
+
+test('l’heure d’arrivée ajoute la durée au départ ; l’écart se lit par rapport au plus court', () => {
+  // Départ à 23 h 30 (heure de l'appareil), 12 minutes de trajet : arrivée à 23 h 42.
+  const depart = new Date(2026, 11, 1, 23, 30).getTime();
+  assert.equal(arrivalTime(12, depart), '23 h 42');
+  // 45 minutes : le lendemain, minutes sur deux chiffres.
+  assert.equal(arrivalTime(35, depart), '0 h 05');
+  // Premier de la liste, puis même durée à moins d'une minute, puis l'écart.
+  assert.equal(gapLabel(0, 20, 20), 'Le plus court');
+  assert.equal(gapLabel(1, 20.4, 20), 'Même durée');
+  assert.equal(gapLabel(2, 26, 20), '+ 6 min');
+  assert.equal(gapLabel(3, 95, 20), '+ 1 h 15 min');
 });

@@ -8,13 +8,13 @@
  * Les trajets par la route viennent du serveur (GET /api/v1/metro/trajet, OSRM sur OpenStreetMap) ; sans réponse, une
  * estimation à vol d'oiseau (détour de 30 %) à la vitesse moyenne du moyen. Résultat au format ItineraireEngine.
  */
-import { WALK_DETOUR, distKm, routeMetro } from './metro.routing.js';
+import { WALK_DETOUR, distKm, routeMetro, routeMetroAlternatives } from './metro.routing.js';
 
-/** Les trois façons de se déplacer, dans l'ordre affiché. */
+/** Les trois façons de se déplacer, dans l'ordre affiché (`short` : nom court de l'onglet). */
 export const VEHICLES = Object.freeze([
-  { id: 'aucun', glyph: '🚶', label: 'À pied et en transports', hint: 'Marche, métro, RER, Transilien' },
-  { id: 'leger', glyph: '🚲', label: 'Vélo ou trottinette', hint: 'Véhicule de moins de 50 km/h' },
-  { id: 'rapide', glyph: '🚗', label: 'Voiture ou moto', hint: 'Véhicule de plus de 50 km/h' },
+  { id: 'aucun', glyph: '🚶', short: 'Transports', label: 'À pied et en transports', hint: 'Marche, métro, RER, Transilien' },
+  { id: 'leger', glyph: '🚲', short: 'Vélo', label: 'Vélo ou trottinette', hint: 'Véhicule de moins de 50 km/h' },
+  { id: 'rapide', glyph: '🚗', short: 'Voiture', label: 'Voiture ou moto', hint: 'Véhicule de plus de 50 km/h' },
 ]);
 
 /** Profil de route, moyen de l'animation et vitesse d'estimation (km/h) de chaque façon. */
@@ -112,4 +112,68 @@ export async function planDeplacement(vehicle, a, b, { network = null, road, ms 
   if (usesTransit && minutesOf(transit) < foot.minutes) return transit;
   const why = usesTransit ? 'plus rapide que les transports' : 'aucune gare ni station à moins de 1,5 km';
   return { source: 'local', summary: `À pied, ${why} : ${Math.round(foot.minutes)} min, ${foot.km.toFixed(1).replace('.', ',')} km.`, segments: [foot] };
+}
+
+/** Nombre de trajets proposés pour chaque façon de se déplacer. */
+export const MAX_TRAJETS = 4;
+
+/** Durée (minutes) et distance (km) totales d'un trajet : la somme de ses étapes. */
+export function totalsOf(itinerary) {
+  const segments = itinerary?.segments ?? [];
+  return {
+    minutes: segments.reduce((n, s) => n + (Number(s.minutes) || 0), 0),
+    km: segments.reduce((n, s) => n + (Number(s.km) || 0), 0),
+  };
+}
+
+/**
+ * Range des trajets du plus court au plus long en durée, en garde au plus `max`, et note sur chacun sa durée
+ * (`totalMinutes`) et sa distance (`totalKm`). À durée égale, le moins long en distance d'abord.
+ */
+export function sortTrajets(list, max = MAX_TRAJETS) {
+  return (list ?? []).filter((it) => it?.segments?.length)
+    .map((it) => { const t = totalsOf(it); return { ...it, totalMinutes: t.minutes, totalKm: t.km }; })
+    .sort((x, y) => x.totalMinutes - y.totalMinutes || x.totalKm - y.totalKm)
+    .slice(0, Math.max(1, max));
+}
+
+/**
+ * Trajets par la route d'une réponse du serveur : le plus rapide et ses variantes (`alternatives`), un trajet d'une
+ * seule étape chacun. Sans réponse : un seul trajet, estimé à vol d'oiseau.
+ */
+export function roadTrajets(vehicle, a, b, road, label) {
+  const routes = road?.found ? [road, ...(Array.isArray(road.alternatives) ? road.alternatives : [])] : [null];
+  return routes.map((r) => ({ source: 'local', segments: [roadSegment(vehicle, a, b, r ? { ...r, found: true } : null, label)] }));
+}
+
+/**
+ * Les trajets entre `a` et `b` pour la façon `vehicle`, du plus court au plus long en durée, au plus `max` (4).
+ *  - vélo ou trottinette, voiture ou moto : le trajet le plus rapide par la route et les variantes que le serveur
+ *    trouve (il peut y en avoir moins de 4) ;
+ *  - à pied et en transports : les trajets en métro, RER et Transilien (routeMetroAlternatives), marches tracées par
+ *    les rues, et le trajet à pied quand il n'y a pas de transports ou que les deux lieux sont proches.
+ * @param {{ network?: object|null, road: (profile: string, from?: object, to?: object, n?: number) => Promise<object|null>, ms?: number, max?: number }} o
+ *   road : trajet(s) par la route d'un profil entre deux points ; `n` : nombre de trajets voulus.
+ */
+export async function planTrajets(vehicle, a, b, { network = null, road, ms = Date.now(), max = MAX_TRAJETS }) {
+  const r = ROAD_OF[vehicle] ?? ROAD_OF.aucun;
+  // Trajets par la route de bout en bout, avec leurs variantes (serveur injoignable : null, donc une estimation).
+  const viaRoad = async () => { try { return await road(r.profile, a, b, max); } catch { return null; } };
+  if (vehicle === 'leger' || vehicle === 'rapide') return sortTrajets(roadTrajets(vehicle, a, b, await viaRoad(), r.modeLabel), max);
+  // Transports : plusieurs trajets, dont les marches sont demandées une seule fois chacune (mêmes points : même réponse).
+  const transits = network ? routeMetroAlternatives(network, a, b, ms, max) : [];
+  const asked = new Map();
+  const walkOnce = (profile, from, to) => {
+    const key = `${profile}|${from.lat},${from.lon}|${to.lat},${to.lon}`;
+    if (!asked.has(key)) asked.set(key, Promise.resolve().then(() => road(profile, from, to, 1)));
+    return asked.get(key);
+  };
+  // Le trajet à pied est proposé sans transports, ou quand les deux lieux sont assez proches pour le comparer.
+  const withFoot = !transits.length || distKm(a, b) <= FOOT_COMPARE_KM;
+  const [refined, footRoad] = await Promise.all([
+    Promise.all(transits.map((it) => refineWalks(it, walkOnce))),
+    withFoot ? viaRoad() : Promise.resolve(null),
+  ]);
+  const foot = withFoot ? roadTrajets('aucun', a, b, footRoad, 'À pied jusqu’à l’arrivée') : [];
+  return sortTrajets([...refined, ...foot], max);
 }
