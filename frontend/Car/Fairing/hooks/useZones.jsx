@@ -5,6 +5,8 @@
  */
 // Hooks de React.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+// Hauteur du clavier intégré de l'app (téléphone), quand il est affiché.
+import { getClavierHeight, subscribeClavier } from '@/Fairing/components/ui/Clavier/clavier.store.js';
 
 // Valeurs mesurées, en pixels : limite basse de la zone du titre, hauteur du dock, et du bas du dock.
 const zones = { top: 0, bottom: 0, base: 0 };
@@ -118,6 +120,9 @@ export function useKeyboardInset() {
   // Fin de l'abonnement.
   }, []);
   // La hauteur.
-  return inset;
+  // Clavier intégré de l'app : il remplace celui du téléphone, sa hauteur compte de la même façon.
+  const own = useSyncExternalStore(subscribeClavier, getClavierHeight, () => 0);
+  // La plus grande des deux hauteurs.
+  return Math.max(inset, own);
 // Fin de useKeyboardInset.
 }

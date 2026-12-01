@@ -47,6 +47,8 @@ import { ZoomPad } from './hud/ZoomPad.jsx';
 import { FullScreenMessage } from './SolarSystem.jsx';
 // Importe la barre d'outils.
 import { Toolbar } from './toolbar/Toolbar.jsx';
+// Clavier intégré de l'app, pour téléphone.
+import { Clavier } from './ui/Clavier/Clavier.jsx';
 // Importe hasDonationReturn, le test du retour de la page de paiement.
 import { hasDonationReturn } from './menus/Don/donationReturn.jsx';
 // Importe le rappel des dons (à l'ouverture, puis toutes les dix minutes).
@@ -869,6 +871,8 @@ export function SolarScene({ data, onSettled, covered = false }) {
       /></LazyWindow>
       {/* Les messages temporaires. */}
       <Toasts toasts={toasts} onDismiss={dismiss} />
+      {/* Le clavier intégré (téléphone) : ouvert par les champs de l'itinéraire et de l'assistant. */}
+      <Clavier />
 
       {/* La fenêtre de recherche (début de la balise). */}
       <Rechercher

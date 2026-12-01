@@ -6,6 +6,8 @@ import { searchPlaces } from '@/Computing/api';
 import { geolocationMessage, locate, placeFromPosition } from '@/Engine/shared/lib/device/homePlace';
 import { earthPoint, formatCoords, moonPoint } from '@/Engine/shared/lib/app/trajet';
 import { MyLocationIcon } from '../../ui/icons.jsx';
+// Clavier intégré de l'app (téléphone) : attributs à poser sur le champ.
+import { useClavierProps } from '../../ui/Clavier/useClavier.js';
 
 /** Délai avant de lancer la recherche, pendant la frappe (ms). */
 const SEARCH_DELAY_MS = 300;
@@ -20,6 +22,8 @@ const placeLabel = (p) => (p?.context ? `${p.name} — ${p.context}` : p?.name ?
  * `autoFocus` : curseur dans le champ au montage.
  */
 export function PointPicker({ label, value, onChange, moonSites, dense = false, autoFocus = false }) {
+  // Sur téléphone, le champ ouvre le clavier intégré de l'app à la place de celui du téléphone.
+  const clavier = useClavierProps();
   const inputRef = useRef(null);
   useEffect(() => { if (autoFocus) inputRef.current?.focus({ preventScroll: true }); }, [autoFocus]);
   // Astre choisi : celui de la position, la Terre au départ.
@@ -120,7 +124,7 @@ export function PointPicker({ label, value, onChange, moonSites, dense = false, 
               onFocus={() => setListOpen(true)}
               onBlur={() => { setListOpen(false); if (picked) setInput(placeLabel(picked)); }}
               onKeyDown={onKeyDown}
-              inputProps={{ 'aria-label': `Lieu — ${label}`, role: 'combobox', 'aria-expanded': typing, 'aria-autocomplete': 'list', autoComplete: 'off' }}
+              inputProps={{ 'aria-label': `Lieu — ${label}`, role: 'combobox', 'aria-expanded': typing, 'aria-autocomplete': 'list', autoComplete: 'off', ...clavier }}
             />
             {typing && (
               <ul role="listbox" aria-label={`Suggestions — ${label}`} className="g-paper g-elev absolute z-10 left-0 right-0 top-full mt-1 max-h-60 overflow-y-auto p-1">

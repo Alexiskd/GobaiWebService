@@ -17,6 +17,8 @@ import { safe } from '@/Fairing/theme/mediaQueries';
 import { AutoAwesomeIcon, CheckIcon, CloseIcon, LogoutIcon, SendIcon } from '../../ui/icons.jsx';
 import { BillingScreen, LoginScreen, MobileLoginBar } from './AssistantGate.jsx';
 import { ProviderLogo } from './ProviderLogo.jsx';
+// Clavier intégré de l'app (téléphone) : attributs à poser sur le champ du message.
+import { useClavierProps } from '../../ui/Clavier/useClavier.js';
 import { C } from './assistantTheme.js';
 
 /** Questions proposées : un appui les envoie dans la conversation. */
@@ -91,6 +93,8 @@ function ConnectedBar({ session, onLogout }) {
  * au-dessus de la pilule. Un appui sur le logo ouvre la ligne « Connecté à … · Se déconnecter ».
  */
 function MobileBar({ session, text, setText, busy, send, error, onLogout }) {
+  // Sur téléphone, le champ ouvre le clavier intégré de l'app à la place de celui du téléphone.
+  const clavier = useClavierProps();
   const [focused, setFocused] = useState(false);
   const [account, setAccount] = useState(false);
   const canSend = !busy && Boolean(text.trim());
@@ -132,7 +136,7 @@ function MobileBar({ session, text, setText, busy, send, error, onLogout }) {
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (canSend) send(); } }}
           placeholder={busy ? 'L’assistant répond…' : `Demander à ${p.label}…`}
           enterKeyHint="send"
-          inputProps={{ 'aria-label': 'Message pour l’assistant', maxLength: MAX_CHARS, autoCapitalize: 'sentences' }}
+          inputProps={{ 'aria-label': 'Message pour l’assistant', maxLength: MAX_CHARS, autoCapitalize: 'sentences', ...clavier }}
           className="flex-auto min-w-0 text-ink font-sys text-[16px] leading-[1.35] py-0 [&_textarea]:[overflow-wrap:anywhere] [&_textarea]:p-0 [&_textarea::placeholder]:text-soft [&_textarea::placeholder]:opacity-100"
         />
         <button
@@ -166,6 +170,8 @@ function MobileBar({ session, text, setText, busy, send, error, onLogout }) {
  * lesquels agir ; les autres actions (aller sur un astre, ouvrir une fenêtre…) partent à `onAction`, qui les revalide.
  */
 export function Assistant({ open, anchorEl, onClose, onAction, onNavigator, placement = 'popper', shifted = false }) {
+  // Sur téléphone, le champ du message ouvre le clavier intégré de l'app à la place de celui du téléphone.
+  const clavier = useClavierProps();
   const { compact } = useViewport();
   const session = useAssistantSession();
   const [messages, setMessages] = useState([]);
@@ -405,7 +411,7 @@ export function Assistant({ open, anchorEl, onClose, onAction, onNavigator, plac
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={`Demander à ${PROVIDERS[session.provider].label}…`}
-                slotProps={{ htmlInput: { 'aria-label': 'Message pour l’assistant', maxLength: MAX_CHARS } }}
+                slotProps={{ htmlInput: { 'aria-label': 'Message pour l’assistant', maxLength: MAX_CHARS, ...clavier } }}
                 className={`min-w-0 font-sys leading-[1.4] ${compact ? 'text-[16px]' : 'text-[14px]'} [&_.g-field-box]:bg-raised [&_.g-field-box]:border-edge [&_.g-field-box]:rounded-[12px] [&_.g-field-box:hover]:border-soft [&_.g-field-box:focus-within]:border-soft [&_.g-field-box:focus-within]:shadow-none [&_textarea]:text-ink [&_textarea]:py-[9px] [&_textarea]:[overflow-wrap:anywhere] [&_textarea::placeholder]:text-soft [&_textarea::placeholder]:opacity-100`}
               />
               <button
