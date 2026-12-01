@@ -50,8 +50,10 @@ export const pollutionColor = (n, lgMap) => Fn(() => {
   const uv = vec2(lon.div(6.2831853).add(0.5), log(tan(lat.mul(0.5).add(0.78539816))).div(6.2831853).add(0.5));
   // Cosinus de l'angle au Soleil.
   const c = dot(d, normalize(n.sunDir));
-  // Part de nuit (vue de nuit : partout).
-  const night = select(n.lightView.greaterThan(0.5), float(1), smoothstep(0.05, -0.12, c));
+  // Part de nuit (vue de nuit : partout) : 1 − smoothstep(−0,12 ; 0,05 ; c). Bornes dans l'ordre croissant :
+  // smoothstep(0.05, −0.12, c) (bornes inversées) n'est pas défini en WGSL ni en Metal, et donnait 0 sur iPhone
+  // (aucune lumière de nuit affichée).
+  const night = select(n.lightView.greaterThan(0.5), float(1), float(1).sub(smoothstep(-0.12, 0.05, c)));
   // Intensité : nuit × ombre × fondu du zoom.
   const k = night.mul(select(n.lightView.greaterThan(0.5), float(1), n.shade)).mul(n.intensity).toVar();
   // Trop faible : rien.
