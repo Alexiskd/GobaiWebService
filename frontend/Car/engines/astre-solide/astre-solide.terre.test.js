@@ -28,7 +28,9 @@ test('nuages : shader Fabric complet, moins d’octaves sur écran tactile', () 
   // Source du shader.
   const src = cloudShaderSource(4);
   // Octaves et somme des amplitudes (1 − 0,5⁴).
-  assert.match(src, /#define CLOUD_OCTAVES 4/); assert.match(src, /#define CLOUD_NORM 0\.93750/);
+  assert.match(src, /const int CLOUD_OCTAVES = 4;/); assert.match(src, /const float CLOUD_NORM = 0\.93750;/);
+  // Aucune directive de préprocesseur (refusée au milieu du shader de CesiumJS).
+  assert.doesNotMatch(src, /#/);
   // Fonction du matériau, couverture et uniforms.
   assert.match(src, /czm_material czm_getMaterial\(czm_materialInput materialInput\)/);
   assert.match(src, /earthClouds\(p\)/); assert.match(src, /nuageOpacite/); assert.match(src, /nuageOmbre/);

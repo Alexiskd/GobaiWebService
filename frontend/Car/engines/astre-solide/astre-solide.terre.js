@@ -55,8 +55,9 @@ export function cloudShaderSource(octaves = 5) {
   const norm = (1 - 0.5 ** octaves).toFixed(5);
   // Lignes du shader.
   return [
-    // Octaves et somme des amplitudes.
-    `#define CLOUD_OCTAVES ${octaves}`, `#define CLOUD_NORM ${norm}`,
+    // Octaves et somme des amplitudes : constantes GLSL, pas de #define (CesiumJS insère la source du matériau au milieu
+    // du shader : une directive y fait échouer la compilation, « '#' : invalid character »).
+    `const int CLOUD_OCTAVES = ${octaves};`, `const float CLOUD_NORM = ${norm};`,
     // Nombre pseudo-aléatoire entre 0 et 1 à partir d'un point.
     'float cHash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}',
     // Bruit lissé : interpolation des huit coins de la cellule.
@@ -152,6 +153,16 @@ export class EarthSky {
     }));
     // Cachée tant qu'aucun réglage n'est passé.
     this.clouds.show = false;
+    // Filet de sécurité : si le dessin du globe échoue (shader refusé par l'appareil), nuages et lumières sont retirés
+    // et la boucle de rendu de CesiumJS, arrêtée par l'erreur, est relancée : le globe reste affiché.
+    this.offError = viewer.scene.renderError.addEventListener(() => {
+      // Déjà fait : rien.
+      if (this.failed) return;
+      // Noté, puis retirés.
+      this.failed = true; this.destroy();
+      // Boucle relancée si le globe est affiché.
+      if (viewer.container?.style.display !== 'none') viewer.useDefaultRenderLoop = true;
+    });
     // Dernier état appliqué.
     this.last = {};
   // Fin du constructeur.
@@ -163,6 +174,8 @@ export class EarthSky {
    */
   // update (début).
   update({ shade = 1, lightsOn = true, cloudsOn = true, altitudeKm = Infinity }) {
+    // Retirés après une erreur de rendu : rien.
+    if (this.failed) return;
     // Réglages de l'ombre (l'obscurité de la face de nuit est posée sur le globe par applyShade).
     const s = earthShade(shade);
     // Lumières : seulement avec de l'ombre (sinon pas de nuit) ; luminosité compensée.
@@ -191,8 +204,10 @@ export class EarthSky {
 
   // destroy : retire le calque et la coque (début).
   destroy() {
-    // Calque des lumières retiré.
-    if (!this.viewer.isDestroyed?.()) { this.viewer.imageryLayers.remove(this.lights, true); this.viewer.scene.primitives.remove(this.clouds); }
+    // Écoute de l'erreur retirée (hors erreur en cours de traitement).
+    if (!this.failed) this.offError?.();
+    // Calque des lumières et coque des nuages retirés (une seule fois).
+    if (!this.removed && !this.viewer.isDestroyed?.()) { this.removed = true; this.viewer.imageryLayers.remove(this.lights, true); this.viewer.scene.primitives.remove(this.clouds); }
   // Fin de destroy.
   }
 // Fin de la classe EarthSky.
