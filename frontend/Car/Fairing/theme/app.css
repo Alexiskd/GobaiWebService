@@ -1,0 +1,13 @@
+@import "tailwindcss";      /* Tailwind CSS v4 : remise à zéro et classes utilitaires */
+@import "./orbite.css";     /* jetons de la palette Orbite, écrits au build depuis palette.js */
+
+html,  /* la page */
+body,  /* son corps */
+#racine {  /* et le conteneur de l'interface */
+  height: 100%;                  /* la scène occupera tout l'écran */
+}
+
+body {  /* couleurs de la page */
+  background: var(--color-bg);   /* fond : la page prolonge l'espace */
+  color: var(--color-ink);       /* encre : couleur du texte */
+}
