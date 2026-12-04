@@ -51,7 +51,7 @@ def anneau(ind):
         a = arcs[i] if i >= 0 else arcs[~i][::-1]
         pts.extend(a if not pts else a[1:])
     return pts
-geoms = {g['id']: g for g in topo['objects']['countries']['geometries']}
+geoms = {g.get('id'): g for g in topo['objects']['countries']['geometries'] if g.get('id')}
 def polygones(code):
     g = geoms[code]
     return [[anneau(r) for r in g['arcs']]] if g['type'] == 'Polygon' else [[anneau(r) for r in p] for p in g['arcs']]
