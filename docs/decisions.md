@@ -61,6 +61,13 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 4 déc. 2026 | 2 | L'échelle typographique est écrite en rem : les pixels du tableau de la charte sont ces rem multipliés par 16 | Charte p. 7 (« 15 px (0,94 rem) ») |
 | 4 déc. 2026 | 2 | Filets et ombre du thème jour, ombre du thème nuit, couleurs du badge : valeurs relevées sur le dessin du bandeau, le texte de la charte ne les donnant pas | Charte p. 4 |
 | 4 déc. 2026 | 2 | Sur téléphone, aucun élément n'est sélectionnable au doigt : la règle vaut pour tout écran tactile | 6.1 |
+| 4 déc. 2026 | 2 | Fenêtres : 320 px de large, en haut à droite, une seule à la fois. Elles se ferment par leur bouton de barre, par la touche Échap ou par un bouton Fermer, que la charte ne dessine pas mais qui reprend son bouton icône | Charte p. 8 et 9 ; point manquant |
+| 4 déc. 2026 | 2, 12 | Adresses des fenêtres : `/astres`, `/itineraire`, `/informations`, `/donnees`, `/node`, `/galerie` | 4.1 ; ENF-63 pour Galerie et Node |
+| 4 déc. 2026 | 2 | Barre d'outils : 46 px de haut, rayon de 14 px, boutons de 34 px au rayon de 9 px, relevés sur le dessin | Charte p. 8 |
+| 4 déc. 2026 | 2 | Bleu du thème jour : primaire `#3D63C9` (le bleu des accents), texte posé dessus `#F9FBFF` (le panneau du jour, lisible à 5,3 : 1), survol au bleu du jour à 10 % | Charte p. 6 ; valeurs absentes du texte |
+| 4 déc. 2026 | 2 | Le thème choisi est gardé dans le navigateur de l'utilisateur, sous la clé `gobai-theme` | 6.1 |
+| 4 déc. 2026 | 2 | La barre d'outils et le menu ⋯ sont les composants accessibles de Base UI (`@base-ui/react`) | Socle technique du prompt |
+| 4 déc. 2026 | 2 | Sous 768 px de large, la barre d'outils de l'ordinateur est masquée : le bouton ⋯ et la feuille Menu du téléphone la remplacent dans la PR suivante | Charte p. 9 |
 
 ## Valeurs provisoires
 
@@ -70,7 +77,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | Page d'attente | En français seulement | Les langues de l'interface (lot 2) |
 | Manifeste | Affichage `standalone`, nom complet aussi en nom court | À l'usage sur téléphone |
 | Heures du thème jour | De 7 h à 19 h, heure locale | Les heures voulues (6.1) |
-| Seuil entre téléphone et ordinateur | 640 px de large | À l'usage |
+| Seuil entre téléphone et ordinateur | 768 px de large : au-dessus, le bandeau et une fenêtre tiennent côte à côte sans se chevaucher | À l'usage |
 
 ## Questions ouvertes
 
@@ -92,7 +99,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 
 ### Annexe C et points manquants, par lot
 
-- **Lot 2** : tranché, voir les décisions ; reste, pour la suite du lot, les valeurs du bleu en thème jour (clair, sombre, texte posé dessus), absentes de la charte.
+- **Lot 2** : tranché, voir les décisions ; restent les valeurs claire et sombre du bleu en thème jour, absentes de la charte : elles seront fixées avec le premier bouton plein.
 - **Lot 3** : V5 ; secours si Horizons ou USGS ne répondent pas au démarrage ; vidéo Artemis II à fournir ; « 54 px avec l'astre visé » (charte p. 3) ; contenu de la fenêtre Informations (charte p. 9) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
 - **Lot 4** : V4, V6 ; licence de Sentinel-2 EOX à vérifier ; liste des sources par pays.
 - **Lot 5** : V10 et lieu d'hébergement des packs ; BP en schéma neuf ou données gardées ; Phobos et Deimos affichés par défaut.

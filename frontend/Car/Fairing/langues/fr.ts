@@ -2,4 +2,26 @@
 export const fr = {
   direct: 'En direct',                      // badge du bandeau, écrit en capitales par le style
   sujet: 'Système solaire 3D en direct',    // sujet du site, lu dans le bandeau par les moteurs de recherche et les lecteurs d'écran (ENF-61)
+  outils: 'Outils',                         // nom de la barre d'outils, pour les lecteurs d'écran
+  menu: 'Menu',                             // nom du bouton ⋯
+  fermer: 'Fermer',                         // nom du bouton qui ferme une fenêtre
+  boutons: {   // libellés de la barre d'outils (charte p. 9)
+    astres: 'Astres',                       // ouvre la fenêtre des astres
+    itineraire: 'Trajet',                   // ouvre l'Itinéraire
+    informations: 'Infos',                  // ouvre les Informations
+  },
+  fenetres: {   // titres des fenêtres (cahier des charges, 6.4)
+    astres: 'Astres',                       // arbre des astres
+    itineraire: 'Itinéraire',               // départ, arrivée, trajets
+    informations: 'Informations',           // fiche de l'astre suivi
+    donnees: 'Données',                     // couches et fonds de carte
+    node: 'Node',                           // sources, dépôts, paramètres
+    galerie: 'Galerie',                     // médias par famille d'astres
+  },
+  theme: {   // choix du thème, dans le menu
+    titre: 'Thème',                         // titre du groupe
+    auto: 'Auto',                           // suit l'heure locale
+    jour: 'Jour',                           // thème jour gardé
+    nuit: 'Nuit',                           // thème nuit gardé
+  },
 };
