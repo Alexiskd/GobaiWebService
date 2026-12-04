@@ -8,7 +8,6 @@ export const en: typeof fr = {
   menu: 'Menu',                      // nom du bouton ⋯
   fermer: 'Close',                   // nom du bouton qui ferme une fenêtre
   distance: 'Distance',                     // distance de la caméra au centre de l'astre de référence (EF-106)
-  chargement: 'Loading',                     // nom de la barre de l'écran de chargement, pour les lecteurs d'écran
   boutons: {   // libellés des boutons et des tuiles qui ouvrent une fenêtre
     astres: 'Bodies',                // ouvre la fenêtre des astres
     itineraire: 'Route',             // ouvre l'Itinéraire
