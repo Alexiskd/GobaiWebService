@@ -11,6 +11,7 @@ Le journal des décisions et des questions ouvertes est dans [`docs/decisions.md
 | --- | --- |
 | `backend/` | Serveur NestJS : API unique sous `/api/v1`, et service du frontend compilé |
 | `backend/src/contrat/` | Formes échangées entre le serveur et le frontend, écrites une seule fois |
+| `backend/src/astres/` | Domaine Astres : `catalogue/` (annexe B, astres écrits en dur), `sources/` (listings Horizons et USGS, cache disque), `calcul/` (calcul képlérien, listing servi sous `/api/v1/astres`) |
 | `frontend/Car/` | Sources du frontend (React, Vite) |
 | `frontend/Car/Fairing/` | Interface : `theme/` (palette Orbite, seule source des couleurs, thèmes jour et nuit, typographie), `kit/` (classes `g-` et icônes), `hud/` (éléments posés devant la scène), `fenetres/` (fenêtres et leurs adresses), `langues/` (textes en français et en anglais) |
 | `frontend/Car/Computing/` | Adaptateurs client de l'API |
@@ -45,6 +46,8 @@ Variables d'environnement (aucune clé dans le dépôt) :
 | `PORT` | Port d'écoute, fourni par Render | `3001` |
 | `VISITEURS_MAX` | Visiteurs simultanés acceptés ; au-delà, la page d'attente répond | `300` |
 | `RENDER_GIT_COMMIT` | Commit déployé, fourni par Render : il sert de version du site | empreinte de la page |
+| `CACHE_ASTRES` | Dossier du cache disque des listings d'astres | `backend/cache` |
+| `HORIZONS_URL`, `USGS_URL` | Adresses des listings des orbites et des paramètres physiques ; les tests les remplacent par de fausses sources | API Horizons du JPL, table des rayons de l'USGS |
 
 À chaque redéploiement, les pages déjà ouvertes se rechargent d'elles-mêmes.
 

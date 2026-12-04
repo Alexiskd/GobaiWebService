@@ -1,9 +1,13 @@
 import { spawn } from 'node:child_process';                  // lance le serveur comme le fait « npm start »
 import { createServer, type AddressInfo } from 'node:net';   // sonde d'un port libre
+import { tmpdir } from 'node:os';                            // dossier temporaire du système
 import { join } from 'node:path';                            // assemblage de chemins
 
 /** Racine du dépôt, vue depuis backend/dist-tests/test où ce fichier est compilé. */
 export const RACINE = join(__dirname, '..', '..', '..');
+
+/** Sources des astres muettes par défaut (port fermé) : un test ne dépend jamais du réseau. */
+export const SOURCES_MUETTES = { HORIZONS_URL: 'http://127.0.0.1:9/horizons.api', USGS_URL: 'http://127.0.0.1:9/usgs.csv' };
 
 /** Un serveur de test démarré : son adresse et de quoi l'arrêter. */
 export interface Serveur {
@@ -34,7 +38,7 @@ export async function lancerServeur(variables: Record<string, string> = {}): Pro
   const url = `http://127.0.0.1:${port}`;                         // adresse locale du serveur
   const processus = spawn(process.execPath, [join(RACINE, 'backend', 'dist', 'main.js')], {   // même commande que « npm start »
     cwd: RACINE,                                                  // même dossier de travail que sur Render
-    env: { ...process.env, ...variables, PORT: String(port) },    // réglages du test
+    env: { ...process.env, ...SOURCES_MUETTES, CACHE_ASTRES: join(tmpdir(), `gobai-cache-${port}`), ...variables, PORT: String(port) }, // réglages du test, cache à part
     stdio: ['ignore', 'ignore', 'pipe'],                          // seules les erreurs sont gardées
   });
   let erreurs = '';                                               // erreurs écrites par le serveur
