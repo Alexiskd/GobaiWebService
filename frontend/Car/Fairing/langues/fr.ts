@@ -5,6 +5,7 @@ export const fr = {
   outils: 'Outils',                         // nom de la barre d'outils, pour les lecteurs d'écran
   menu: 'Menu',                             // nom du bouton ⋯
   fermer: 'Fermer',                         // nom du bouton qui ferme une fenêtre
+  distance: 'Distance',                     // distance de la caméra au centre de l'astre de référence (EF-106)
   boutons: {   // libellés des boutons et des tuiles qui ouvrent une fenêtre (charte p. 9)
     astres: 'Astres',                       // ouvre la fenêtre des astres
     itineraire: 'Trajet',                   // ouvre l'Itinéraire
