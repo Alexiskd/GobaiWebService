@@ -4,19 +4,29 @@ import { tmpdir } from 'node:os';                        // dossier temporaire d
 import { join } from 'node:path';                        // assemblage de chemins
 import { patienter } from './serveur';                   // pause entre deux étapes
 
-/** Conditions d'une visite : ce que le test règle avant d'ouvrir la page. */
+/** Un geste du test dans le site, comme le ferait un visiteur. */
+export type Geste =
+  | { ouvrir: string }      // charge une adresse du site, par exemple « /galerie »
+  | { cliquer: string }     // clique au centre de l'élément désigné par ce sélecteur CSS
+  | { taper: 'Escape' }     // appuie sur une touche du clavier
+  | { lire: string };       // évalue une expression dans la page ; sa valeur rejoint le rapport
+
+/** Une visite : ses conditions, réglées avant d'ouvrir le site, puis ses gestes. */
 export interface Visite {
-  lecture: string;                                // expression évaluée dans la page à la fin de la visite
+  parcours: Geste[];                              // gestes du test, dans l'ordre
   fuseau?: string;                                // fuseau horaire de la page : il fixe son heure locale
   langues?: string;                               // langues du navigateur, par ordre de préférence
-  ecran?: { largeur: number; hauteur: number };   // écran de téléphone ; sans lui, la fenêtre d'ordinateur de Chrome
+  ecran?: { largeur: number; hauteur: number };   // écran de téléphone ; sans lui, un écran d'ordinateur de 1280 × 720
 }
 
-/** Ce que Chrome a vu en ouvrant une page. */
+/** Ce que Chrome a vu pendant une visite. */
 export interface Observation {
   messages: string[];   // tout ce qui est arrivé dans la console
-  lu: unknown;          // valeur de l'expression lue dans la page
+  lus: unknown[];       // valeur de chaque lecture, dans l'ordre du parcours
 }
+
+/** Temps laissé à la page après chaque geste, en millisecondes : chargement d'une adresse, puis fondu de 150 ms d'un clic ou d'une touche. */
+const PAUSES = { ouvrir: 3000, geste: 400 };
 
 /** Message du protocole de pilotage de Chrome (DevTools), réduit à ce que le test lit. */
 interface MessageChrome {
@@ -42,8 +52,8 @@ export function trouverChrome(): string {
   return '';                                                                           // aucun navigateur : le test sera sauté
 }
 
-/** Ouvre l'adresse dans Chrome sans écran, aux conditions de la visite, puis rapporte la console et ce que le test lit dans la page. */
-export async function observerPage(chrome: string, adresse: string, visite: Visite, attente = 3000): Promise<Observation> {
+/** Visite le site dans Chrome sans écran : règle les conditions, joue le parcours, puis rapporte la console et ce que le test a lu. */
+export async function observerPage(chrome: string, site: string, visite: Visite): Promise<Observation> {
   const profil = mkdtempSync(join(tmpdir(), 'gobai-chrome-'));                         // profil neuf à chaque essai
   const options = ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank']; // sans écran, pilotable
   const navigateur = spawn(chrome, options, { stdio: ['ignore', 'ignore', 'pipe'], detached: true }); // Chrome annonce son port de pilotage sur la sortie d'erreur ; il reçoit son propre groupe de processus
@@ -64,7 +74,6 @@ export async function observerPage(chrome: string, adresse: string, visite: Visi
       canal.addEventListener('open', () => resoudre());                                // canal prêt
       canal.addEventListener('error', () => rejeter(new Error('canal de pilotage refusé'))); // canal refusé
     });
-    const origine = new URL(adresse).origin;                                           // origine du site observé
     const messages: string[] = [];                                                     // console de la page
     const attentes = new Map<number, (reponse: MessageChrome) => void>();              // commandes en attente de réponse
     let numero = 0;                                                                    // numéro de la dernière commande
@@ -75,7 +84,7 @@ export async function observerPage(chrome: string, adresse: string, visite: Visi
       const erreur = recu.method === 'Runtime.exceptionThrown' ? recu.params?.exceptionDetails : undefined; // erreur JavaScript non rattrapée
       if (erreur) messages.push(`erreur : ${erreur.exception?.description ?? erreur.text}`); // gardée avec son détail
       const entree = recu.method === 'Log.entryAdded' ? recu.params?.entry : undefined; // entrée du journal du navigateur
-      const duSite = !entree?.url || entree.url.startsWith(origine);                   // les fichiers d'un autre site ne dépendent pas de ce build
+      const duSite = !entree?.url || entree.url.startsWith(site);                      // les fichiers d'un autre site ne dépendent pas de ce build
       if (entree && entree.level !== 'verbose' && duSite) messages.push(`${entree.level} : ${entree.text} ${entree.url ?? ''}`); // requête échouée, avertissement
     });
     const envoyer = (methode: string, parametres: object = {}): Promise<MessageChrome> =>   // envoie une commande et attend sa réponse
@@ -91,14 +100,36 @@ export async function observerPage(chrome: string, adresse: string, visite: Visi
       const agent = (await envoyer('Browser.getVersion')).result?.userAgent ?? '';     // identité du navigateur, gardée telle quelle
       await envoyer('Emulation.setUserAgentOverride', { userAgent: agent, acceptLanguage: visite.langues }); // langues annoncées à la page
     }
-    if (visite.ecran) {   // écran de téléphone
-      await envoyer('Emulation.setDeviceMetricsOverride', { width: visite.ecran.largeur, height: visite.ecran.hauteur, deviceScaleFactor: 3, mobile: true }); // taille et densité d'un téléphone
+    const ecran = visite.ecran                                                         // écran donné à la page
+      ? { width: visite.ecran.largeur, height: visite.ecran.hauteur, deviceScaleFactor: 3, mobile: true }   // taille et densité d'un téléphone
+      : { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false };             // écran d'ordinateur, le même sur toutes les machines
+    await envoyer('Emulation.setDeviceMetricsOverride', ecran);                        // la page se dessine à cette taille
+    if (visite.ecran) await envoyer('Emulation.setTouchEmulationEnabled', { enabled: true });   // écran tactile : la page se sait touchée au doigt
+    const evaluer = async (expression: string): Promise<unknown> =>   // évalue une expression dans la page
+      (await envoyer('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;   // sa valeur, copiée hors de la page
+    const lus: unknown[] = [];                                                         // lectures du parcours
+    for (const geste of visite.parcours) {   // chaque geste, dans l'ordre
+      if ('ouvrir' in geste) {   // charger une adresse
+        await envoyer('Page.navigate', { url: `${site}${geste.ouvrir}` });             // ouvre la page
+        await patienter(PAUSES.ouvrir);                                                // la laisse se dessiner, police comprise
+      } else if ('cliquer' in geste) {   // cliquer sur un élément
+        const centre = (await evaluer(`(() => { const cadre = document.querySelector(${JSON.stringify(geste.cliquer)}).getBoundingClientRect(); return { x: cadre.left + cadre.width / 2, y: cadre.top + cadre.height / 2 }; })()`)) as { x: number; y: number } | undefined; // centre de l'élément à l'écran
+        if (!centre) throw new Error(`élément introuvable : ${geste.cliquer}`);        // le parcours s'arrête sur un message clair
+        await envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', ...centre });  // la souris vient sur l'élément
+        await envoyer('Input.dispatchMouseEvent', { type: 'mousePressed', ...centre, button: 'left', clickCount: 1 });    // bouton gauche enfoncé
+        await envoyer('Input.dispatchMouseEvent', { type: 'mouseReleased', ...centre, button: 'left', clickCount: 1 });   // puis relâché
+        await patienter(PAUSES.geste);                                                 // laisse l'interface répondre
+      } else if ('taper' in geste) {   // appuyer sur une touche
+        const touche = { key: geste.taper, code: geste.taper, windowsVirtualKeyCode: 27 };   // Échap, seule touche des parcours
+        await envoyer('Input.dispatchKeyEvent', { type: 'keyDown', ...touche });       // touche enfoncée
+        await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', ...touche });         // puis relâchée
+        await patienter(PAUSES.geste);                                                 // laisse l'interface répondre
+      } else {   // lire la page
+        lus.push(await evaluer(geste.lire));                                           // valeur gardée pour le rapport
+      }
     }
-    await envoyer('Page.navigate', { url: adresse });                                  // ouvre la page à observer
-    await patienter(attente);                                                          // laisse la page se dessiner
-    const lu = (await envoyer('Runtime.evaluate', { expression: visite.lecture, returnByValue: true })).result?.result?.value; // valeur lue dans la page
     canal.close();                                                                     // fin du pilotage
-    return { messages, lu };                                                           // rapport du test
+    return { messages, lus };                                                          // rapport du test
   } finally {   // nettoyage, que l'observation ait réussi ou non
     const fin = new Promise<void>((resoudre) => navigateur.once('exit', () => resoudre())); // fin réelle du navigateur
     if (navigateur.exitCode === null) {   // Chrome tourne encore

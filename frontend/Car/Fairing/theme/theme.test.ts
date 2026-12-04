@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';                                       //
 import { test } from 'node:test';                                             // lanceur de tests de Node
 import { runInNewContext } from 'node:vm';                                    // exécution d'un script hors de ce fichier
 import { palette } from './palette.js';                                       // palette Orbite
-import { amorce, attenteDuChangement, themeDeLHeure } from './theme.ts';      // thème de l'heure
+import { amorce, attenteDuChangement, choisirTheme, choixEnCours, sAbonnerAuChoix, themeVoulu } from './theme.ts';   // thème voulu et choix de l'utilisateur
 import { jetonsCss } from './variables.js';                                   // traduction en jetons CSS
 
 /** Rouge, vert et bleu d'une couleur #RRGGBB, entre 0 et 255. */
@@ -64,14 +64,21 @@ test('le texte tient au moins 4,5 : 1 sur son panneau, dans les deux thèmes', (
     assert.ok(contraste(canaux(theme.ink), canaux(theme.panel)) >= 4.5);                // encre sur panneau
     assert.ok(contraste(canaux(theme.soft), canaux(theme.panel)) >= 4.5);               // texte secondaire sur panneau
   }
-  assert.ok(contraste(canaux(palette.nuit['on-primary']), canaux(palette.nuit.primary)) >= 4.5);   // texte posé sur le bleu
+  assert.ok(contraste(canaux(palette.nuit['on-primary']), canaux(palette.nuit.primary)) >= 4.5);   // texte posé sur le bleu, la nuit
+  assert.ok(contraste(canaux(palette.jour['on-primary']), canaux(palette.jour.primary)) >= 4.5);   // et le jour
   const rouge = canaux(palette.marque.live);                                            // rouge du badge « En direct »
   assert.ok(contraste(rouge, voile(rouge, canaux(palette.nuit.panel), 0.12)) >= 4.5);   // sur son fond : le rouge à 12 % sur le bandeau de nuit
 });
 
-test('le thème suit l’heure locale : jour de 7 h à 19 h', () => {   // 6.1
-  assert.deepEqual([0, 6, 19, 23].map(themeDeLHeure), ['nuit', 'nuit', 'nuit', 'nuit']);   // avant 7 h et à partir de 19 h
-  assert.deepEqual([7, 12, 18].map(themeDeLHeure), ['jour', 'jour', 'jour']);              // de 7 h à 18 h 59
+test('sans choix gardé, le thème suit l’heure locale : jour de 7 h à 19 h', () => {   // 6.1
+  assert.deepEqual([0, 6, 19, 23].map((heure) => themeVoulu(null, heure)), ['nuit', 'nuit', 'nuit', 'nuit']);   // avant 7 h et à partir de 19 h
+  assert.deepEqual([7, 12, 18].map((heure) => themeVoulu(null, heure)), ['jour', 'jour', 'jour']);              // de 7 h à 18 h 59
+  assert.equal(themeVoulu('auto', 12), 'jour');                                         // toute valeur qui n'est pas un thème laisse l'heure décider
+});
+
+test('un thème gardé l’emporte sur l’heure', () => {   // 6.1 : « tant que l'utilisateur n'a pas gardé un choix »
+  assert.equal(themeVoulu('nuit', 12), 'nuit');                                         // nuit gardée, en plein jour
+  assert.equal(themeVoulu('jour', 0), 'jour');                                          // jour gardé, en pleine nuit
 });
 
 test('le prochain changement de thème tombe à 7 h ou à 19 h', () => {   // minuterie du thème
@@ -82,14 +89,49 @@ test('le prochain changement de thème tombe à 7 h ou à 19 h', () => {   // mi
   assert.equal(attenteDuChangement(new Date(2026, 11, 4, 23, 30, 0)), 7.5 * HEURE);     // 23 h 30 : jour le lendemain à 7 h
 });
 
-test('le script écrit dans la page pose le thème de l’heure et la couleur de la barre', () => {   // thème posé avant le premier affichage
-  for (const [heure, theme] of [[12, 'jour'], [0, 'nuit']] as const) {   // à midi, puis à minuit
+test('le script écrit dans la page pose le thème voulu et la couleur de la barre', () => {   // thème posé avant le premier affichage
+  const refus = (): never => {   // navigateur qui refuse son stockage
+    throw new Error('stockage refusé');                                                 // comme en navigation privée stricte
+  };
+  const essais = [   // heure, thème gardé, thème attendu
+    { heure: 12, garde: null, attendu: 'jour' },                                        // midi, rien de gardé
+    { heure: 0, garde: null, attendu: 'nuit' },                                         // minuit, rien de gardé
+    { heure: 12, garde: 'nuit', attendu: 'nuit' },                                      // midi, nuit gardée
+    { heure: 12, garde: refus, attendu: 'jour' },                                       // midi, stockage refusé : l'heure décide
+  ] as const;
+  for (const { heure, garde, attendu } of essais) {   // chaque essai
     const page = faussePage();                                                          // page vierge
     const Horloge = class { getHours() { return heure; } };                             // horloge arrêtée à l'heure de l'essai
-    runInNewContext(amorce(), { document: page.document, Date: Horloge });              // le script s'exécute seul, comme dans la page
-    assert.equal(page.racine.dataset.theme, theme);                                     // thème de l'heure
-    assert.equal(page.barre.content, palette[theme].bg);                                // barre du navigateur à la couleur du fond
+    const localStorage = { getItem: typeof garde === 'function' ? garde : () => garde };   // stockage du navigateur
+    runInNewContext(amorce(), { document: page.document, Date: Horloge, localStorage });   // le script s'exécute seul, comme dans la page
+    assert.equal(page.racine.dataset.theme, attendu);                                   // thème voulu
+    assert.equal(page.barre.content, palette[attendu].bg);                              // barre du navigateur à la couleur du fond
   }
+});
+
+test('un thème choisi vaut tout de suite, est gardé par le navigateur, et les menus sont prévenus', () => {   // 6.1
+  const garde = new Map<string, string>();                                              // faux stockage du navigateur
+  const page = faussePage();                                                            // page vierge
+  const stockage = {   // les trois accès que le thème utilise
+    getItem: (cle: string) => garde.get(cle) ?? null,                                   // lecture
+    setItem: (cle: string, valeur: string) => garde.set(cle, valeur),                   // écriture
+    removeItem: (cle: string) => garde.delete(cle),                                     // effacement
+  };
+  const fenetre = { setTimeout: () => 0, clearTimeout: () => undefined };               // fausses minuteries : rien ne reste en attente après le test
+  for (const [nom, valeur] of Object.entries({ document: page.document, window: fenetre, localStorage: stockage })) {   // faux navigateur
+    Object.defineProperty(globalThis, nom, { value: valeur, configurable: true });      // posé là où le code le cherche
+  }
+  let annonces = 0;                                                                     // nombre de fois où les menus ont été prévenus
+  const desabonner = sAbonnerAuChoix(() => {   // un menu abonné
+    annonces += 1;                                                                      // compte chaque annonce
+  });
+  choisirTheme('jour');                                                                 // l'utilisateur choisit « Jour »
+  assert.deepEqual([choixEnCours(), garde.get('gobai-theme'), page.racine.dataset.theme, annonces], ['jour', 'jour', 'jour', 1]);   // choisi, gardé, posé, annoncé
+  choisirTheme('auto');                                                                 // puis revient à « Auto »
+  assert.deepEqual([choixEnCours(), garde.has('gobai-theme'), annonces], ['auto', false, 2]);   // plus rien de gardé : l'heure décide de nouveau
+  desabonner();                                                                         // le menu quitte l'écran
+  choisirTheme('nuit');                                                                 // nouveau choix
+  assert.equal(annonces, 2);                                                            // il n'est plus prévenu
 });
 
 test('le manifeste reprend le fond de la palette', () => {   // une seule valeur de fond (charte p. 10)
