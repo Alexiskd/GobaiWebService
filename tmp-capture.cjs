@@ -4,7 +4,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const fuseau = (h) => { const a = ((h - new Date().getUTCHours() + 36) % 24) - 12; return a === 0 ? 'Etc/GMT' : `Etc/GMT${a > 0 ? '-' : '+'}${Math.abs(a)}`; };
 async function visiter(site, { heure, tel, chemin = '/', molette = 0, image, attente = 4000 }) {
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), 'essai-chrome-'));
-  const nav = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
+  const nav = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-blink-features=WebGPU', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
   try {
     const port = await new Promise((ok, ko) => { let j = ''; nav.stderr.on('data', (m) => { j += m; const t = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(j); if (t) ok(t[1]); }); nav.once('exit', () => ko(new Error('Chrome arrêté'))); });
     const onglet = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -59,9 +59,6 @@ function serveurDiagnostic() {
     r.writeHead(404).end(); }).listen(4500, '127.0.0.1', () => ok(srv)); });
 }
 (async () => {
-  const diagnostic = await serveurDiagnostic();
-  for (const essai of ['', 'sonde=1', 'dev=1', 'aa=1', 'log=1', 'ts=1', 'aa=1&log=1&ts=1', 'dev=1&aa=1&log=1&ts=1']) await visiter('http://127.0.0.1:4500', { heure: 0, chemin: '/essai.html?' + essai, image: 'essai-' + (essai || 'base').replace(/[^a-z0-9]+/g, '-'), attente: 5000 });
-  diagnostic.close();
   const serveur = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, PORT: '4321' }, stdio: 'inherit' });
   const site = 'http://127.0.0.1:4321';
   try {
@@ -69,7 +66,8 @@ function serveurDiagnostic() {
     await visiter(site, { heure: 0, image: 'nuit-terre' });
     await visiter(site, { heure: 12, image: 'jour-terre' });
     await visiter(site, { heure: 0, molette: 14, image: 'nuit-lune' });
-    await visiter(site, { heure: 0, molette: 30, image: 'nuit-loin' });
+    await visiter(site, { heure: 0, molette: 60, image: 'nuit-loin' });
+    await visiter(site, { heure: 12, molette: 14, image: 'jour-lune' });
     await visiter(site, { heure: 0, tel: true, image: 'tel-terre' });
     await visiter(site, { heure: 0, chemin: '/?rendu=webgl', image: 'nuit-webgl' });
   } finally { serveur.kill(); }
