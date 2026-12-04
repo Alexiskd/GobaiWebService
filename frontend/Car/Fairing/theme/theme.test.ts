@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';                                       //
 import { test } from 'node:test';                                             // lanceur de tests de Node
 import { runInNewContext } from 'node:vm';                                    // exécution d'un script hors de ce fichier
 import { palette } from './palette.js';                                       // palette Orbite
-import { amorce, attenteDuChangement, choisirTheme, choixEnCours, sAbonnerAuChoix, themeVoulu } from './theme.ts';   // thème voulu et choix de l'utilisateur
+import { amorce, attenteDuChangement, themeVoulu } from './theme.ts';         // thème voulu
 import { jetonsCss } from './variables.js';                                   // traduction en jetons CSS
 
 /** Rouge, vert et bleu d'une couleur #RRGGBB, entre 0 et 255. */
@@ -107,31 +107,6 @@ test('le script écrit dans la page pose le thème voulu et la couleur de la bar
     assert.equal(page.racine.dataset.theme, attendu);                                   // thème voulu
     assert.equal(page.barre.content, palette[attendu].bg);                              // barre du navigateur à la couleur du fond
   }
-});
-
-test('un thème choisi vaut tout de suite, est gardé par le navigateur, et les menus sont prévenus', () => {   // 6.1
-  const garde = new Map<string, string>();                                              // faux stockage du navigateur
-  const page = faussePage();                                                            // page vierge
-  const stockage = {   // les trois accès que le thème utilise
-    getItem: (cle: string) => garde.get(cle) ?? null,                                   // lecture
-    setItem: (cle: string, valeur: string) => garde.set(cle, valeur),                   // écriture
-    removeItem: (cle: string) => garde.delete(cle),                                     // effacement
-  };
-  const fenetre = { setTimeout: () => 0, clearTimeout: () => undefined };               // fausses minuteries : rien ne reste en attente après le test
-  for (const [nom, valeur] of Object.entries({ document: page.document, window: fenetre, localStorage: stockage })) {   // faux navigateur
-    Object.defineProperty(globalThis, nom, { value: valeur, configurable: true });      // posé là où le code le cherche
-  }
-  let annonces = 0;                                                                     // nombre de fois où les menus ont été prévenus
-  const desabonner = sAbonnerAuChoix(() => {   // un menu abonné
-    annonces += 1;                                                                      // compte chaque annonce
-  });
-  choisirTheme('jour');                                                                 // l'utilisateur choisit « Jour »
-  assert.deepEqual([choixEnCours(), garde.get('gobai-theme'), page.racine.dataset.theme, annonces], ['jour', 'jour', 'jour', 1]);   // choisi, gardé, posé, annoncé
-  choisirTheme('auto');                                                                 // puis revient à « Auto »
-  assert.deepEqual([choixEnCours(), garde.has('gobai-theme'), annonces], ['auto', false, 2]);   // plus rien de gardé : l'heure décide de nouveau
-  desabonner();                                                                         // le menu quitte l'écran
-  choisirTheme('nuit');                                                                 // nouveau choix
-  assert.equal(annonces, 2);                                                            // il n'est plus prévenu
 });
 
 test('le manifeste reprend le fond de la palette', () => {   // une seule valeur de fond (charte p. 10)

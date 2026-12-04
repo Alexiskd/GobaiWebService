@@ -5,13 +5,10 @@ export const fr = {
   outils: 'Outils',                         // nom de la barre d'outils, pour les lecteurs d'écran
   menu: 'Menu',                             // nom du bouton ⋯
   fermer: 'Fermer',                         // nom du bouton qui ferme une fenêtre
-  boutons: {   // libellés des boutons et des tuiles qui ouvrent une fenêtre (charte p. 9)
+  boutons: {   // libellés de la barre d'outils (charte p. 9)
     astres: 'Astres',                       // ouvre la fenêtre des astres
     itineraire: 'Trajet',                   // ouvre l'Itinéraire
     informations: 'Infos',                  // ouvre les Informations
-    donnees: 'Données',                     // ouvre les Données
-    node: 'Node',                           // ouvre Node
-    galerie: 'Galerie',                     // ouvre la Galerie
   },
   fenetres: {   // titres des fenêtres (cahier des charges, 6.4)
     astres: 'Astres',                       // arbre des astres

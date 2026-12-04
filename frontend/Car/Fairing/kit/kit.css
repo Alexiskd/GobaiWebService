@@ -23,12 +23,6 @@
 
 @utility g-icon-button {  /* bouton icône : 40 × 40 px, rayon de 10 px */
   @apply inline-grid size-10 place-items-center rounded-[10px];   /* icône centrée */
-  @apply pointer-coarse:size-11;                                  /* sous le doigt : cible de 44 px */
-}
-
-@utility g-tile {  /* tuile de la feuille Menu du téléphone : 62 px de haut, rayon de 12 px, relevés sur le dessin de la charte */
-  @apply t-button flex h-[62px] items-center justify-center gap-[6px] rounded-[12px] bg-raised px-2;     /* libellé de bouton, centré sur le fond surélevé */
-  @apply aria-pressed:bg-primary aria-pressed:text-on-primary aria-pressed:hover:bg-primary;            /* fenêtre ouverte : tuile pleine, au bleu de la marque */
 }
 
 @utility g-panel {  /* panneau : fenêtres et menus, rayon de 12 px */

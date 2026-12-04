@@ -104,7 +104,6 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
       ? { width: visite.ecran.largeur, height: visite.ecran.hauteur, deviceScaleFactor: 3, mobile: true }   // taille et densité d'un téléphone
       : { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false };             // écran d'ordinateur, le même sur toutes les machines
     await envoyer('Emulation.setDeviceMetricsOverride', ecran);                        // la page se dessine à cette taille
-    if (visite.ecran) await envoyer('Emulation.setTouchEmulationEnabled', { enabled: true });   // écran tactile : la page se sait touchée au doigt
     const evaluer = async (expression: string): Promise<unknown> =>   // évalue une expression dans la page
       (await envoyer('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;   // sa valeur, copiée hors de la page
     const lus: unknown[] = [];                                                         // lectures du parcours
