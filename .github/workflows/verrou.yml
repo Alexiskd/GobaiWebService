@@ -1,4 +1,4 @@
-# Flux temporaire : verrou recalculé, build, tests, puis captures de la scène avec les vraies sources.
+# Flux temporaire : build, puis captures de la scène avec les vraies sources.
 name: Verrou
 on:
   push:
@@ -14,8 +14,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-      - run: npm install --package-lock-only --no-audit --no-fund && echo "=====VERROU=====" && base64 -w0 package-lock.json && echo && echo "=====FIN-VERROU====="
       - run: npm run build
-      - run: npm test
       - run: node tmp-capture.cjs
         if: always()

@@ -45,7 +45,7 @@ async function session(site, { heure = 0, tel = false }) {
   try {
     for (let i = 0; i < 50; i += 1) { try { if ((await fetch(site + '/api/v1/health')).ok) break; } catch {} await pause(200); }
     await pause(5000);
-    const texte = await (await fetch(site + '/api/v1/astres')).text(); const astres = JSON.parse(texte);
+    const texte = await (await fetch(site + '/api/v1/astres')).text(); const { astres } = JSON.parse(texte);
     const terre = astres.find((a) => a.id === 'terre');
     console.log('LISTING', texte.length, 'octets ; sources', JSON.stringify(terre.couches[0].sources.map((s) => [s.id, (s.emprise ?? []).flat().reduce((t, a) => t + a.length, 0), JSON.stringify(s.emprise ?? []).length])));
     await session(site, { heure: 0 });

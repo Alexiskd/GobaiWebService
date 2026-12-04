@@ -110,6 +110,16 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 4 déc. 2026 | 4, 5 | EF-204 arrive avec le globe ; EF-203 passe au lot 5, avec les couches des autres astres : appliqué dès le lot 4, il retirerait de la scène tout astre autre que la Terre ; EF-207 (Souhaité) en dernière PR du lot 4 | Décision du lot 3 précisée |
 | 4 déc. 2026 | 4 | Budget des tuiles (render-quality) : erreur tolérée de 2 px en profil haut, 3 en moyen, 4 en bas, grandie à chaque palier thermique. Le globe suit la résolution et le lissage de la scène | 9.7, 7.4 |
 | 4 déc. 2026 | 4 | V6 : le découpage des tuiles est celui de CesiumJS ; aucun découpage hexagonal n'est recréé | V6 ; reconstruction de zéro |
+| 5 déc. 2026 | 4 | Couche unique : la Terre a une seule couche, « imagerie », fusion de six sources par ordre de priorité : IGN (France), swisstopo (Suisse), PNOA (Espagne), PDOK (Pays-Bas), geoportail.lu (Luxembourg), puis Sentinel-2 sur le monde. La table de priorité, avec l'emprise, les niveaux et le réglage des couleurs de chaque source, est servie avec le listing | EF-301, EF-302 |
+| 5 déc. 2026 | 4 | Sources par pays : celles qui publient des orthophotos ouvertes, sans clé, lisibles depuis le site (CORS) et sans erreur à l'intérieur de leur pays. Écartées après essai : Autriche (basemap.at), États-Unis (USGS) et Japon (GSI), qui répondent 404 hors de leurs photos ; la Belgique, l'Allemagne et l'Italie n'ont pas de service national ouvert sans clé. La Guyane reste en Sentinel-2 : l'IGN n'en couvre pas l'intérieur | Annexe C, lot 4 (liste des sources par pays) ; ENF-21 |
+| 5 déc. 2026 | 4 | Les orthophotos nationales apparaissent au niveau 13 : en dessous, Sentinel-2 (10 m par pixel) a tout son détail, et la Terre vue de loin garde une seule source | EF-301 (« adaptée au zoom ») |
+| 5 déc. 2026 | 4 | Emprises : contours des pays de World Atlas (Natural Earth au 1:10 000 000, paquet `world-atlas`, importé dans le projet), simplifiés au kilomètre | Chapitre 8 (World Atlas, Natural Earth) |
+| 5 déc. 2026 | 4 | Chaque tuile d'une source de pays est classée : à plus de 2 km à l'intérieur du contour, elle est demandée telle quelle ; au bord, elle est découpée le long du contour élargi d'une marge, et le blanc des zones sans photo devient transparent ; au-delà, elle ne coûte aucune requête. Les raccords suivent les contours, jamais le découpage des tuiles. Au bord, l'IGN et le Luxembourg passent par leur WMS, qui ne répond jamais d'erreur | EF-308 ; ENF-21 (le WMTS de l'IGN répond 404 hors de la France) |
+| 5 déc. 2026 | 4 | Débit : au plus 30 images du bord par seconde vers un WMS ; celui de la Géoplateforme est limité à 40 requêtes par seconde et par adresse IP, son WMTS n'a pas de limite | Conditions d'utilisation de cartes.gouv.fr (3.2) ; ENF-21 |
+| 5 déc. 2026 | 4 | Colorimétrie commune : les tons de Sentinel-2, terres désaturées (saturation 0,7 : la mer reste bleu profond, la glace blanche). Chaque source de pays reçoit un gamma, qui aligne ses tons, et une saturation, qui aligne ses couleurs, mesurés sur des tuiles du niveau 13 prises aux mêmes endroits que Sentinel-2 ; le noir et le blanc ne bougent pas | EF-304, EF-308 |
+| 5 déc. 2026 | 3, 4 | L'écran de chargement attend les premières tuiles du globe, cinq secondes au plus après la première image : leur chargement ne se voit pas | EF-308, EF-1503 |
+| 5 déc. 2026 | 4 | EF-309 : CesiumJS ne charge que les tuiles du champ de la caméra (sans leurs voisines), et garde leurs parentes, qui comblent l'écran le temps qu'elles arrivent | EF-309, EF-308 |
+| 5 déc. 2026 | 4 | La fenêtre Données cite chaque source de la couche, dans l'ordre de priorité, avec le texte de sa licence | EF-303 |
 
 ## Valeurs provisoires
 
@@ -127,6 +137,11 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | Altitude la plus basse de la caméra | 100 m au-dessus de l'ellipsoïde, jusqu'au relief | Le relief (lot 4, PR 4) |
 | Erreur tolérée des tuiles | 2, 3 et 4 px selon le profil | Sur l'iPhone 15 |
 | Pivot de l'image au changement de repère | 600 ms | À la vue |
+| Premier niveau des orthophotos nationales | 13 | À la vue, sur ordinateur et iPhone |
+| Marges du bord des sources de pays | 2 km à l'intérieur ; 3 km à l'extérieur pour l'IGN, 2 km pour la Suisse, l'Espagne et le Luxembourg, 1,5 km pour les Pays-Bas | Aux frontières et sur les côtes, à la vue |
+| Colorimétrie | Saturation 0,7 pour Sentinel-2 ; gamma et saturation de chaque source de pays (IGN 0,69 et 1,27 ; swisstopo 0,64 et 0,88 ; PNOA 0,76 et 0,71 ; PDOK 0,55 et 1,27 ; Luxembourg 0,45 et 1,11) | À la vue |
+| Débit des images du bord | 30 par seconde et par service | À l'usage |
+| Attente des tuiles à l'ouverture | 5 s au plus après la première image | Sur réseau mobile |
 
 ## Questions ouvertes
 
@@ -150,7 +165,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 
 - **Lot 2** : tranché, voir les décisions ; restent les valeurs claire et sombre du bleu en thème jour, absentes de la charte : elles seront fixées avec le premier bouton plein.
 - **Lot 3** : V5 et le secours des sources sont tranchés (voir les décisions) ; restent : vidéo Artemis II à fournir (l'écran de chargement l'attend) ; « 54 px avec l'astre visé » (charte p. 3) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
-- **Lot 4** : V6 et la licence de Sentinel-2 sont tranchés (voir les décisions) ; restent V4 (lumières de la nuit, PR 5) et la liste des sources par pays (PR 2).
+- **Lot 4** : V6, la licence de Sentinel-2 et la liste des sources par pays sont tranchés (voir les décisions) ; reste V4 (lumières de la nuit, PR 5).
 - **Lot 5** : V10 et lieu d'hébergement des packs ; BP en schéma neuf ou données gardées ; Phobos et Deimos affichés par défaut.
 - **Lot 7** : V3, V7 ; aspect de la navball, absente de la charte.
 - **Lot 8** : moteur d'itinéraire et recherche d'adresses (aucune source au chapitre 8) ; identifiants des partenaires de réservation.
