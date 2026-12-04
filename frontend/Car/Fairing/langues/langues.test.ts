@@ -13,17 +13,11 @@ test('la langue suit le navigateur ; l’anglais sert pour toute autre langue', 
   assert.equal(choisirLangue([]), 'en');                         // navigateur sans préférence : anglais
 });
 
-/** Chemins de tous les textes d'une langue, groupes compris : « theme.titre », « boutons.astres »… Un texte vide est refusé au passage. */
-function chemins(textes: object, prefixe = ''): string[] {
-  return Object.entries(textes).flatMap(([cle, valeur]) => {   // chaque clé du groupe
-    if (typeof valeur === 'object') return chemins(valeur as object, `${prefixe}${cle}.`);   // un groupe : ses textes à leur tour
-    assert.ok(String(valeur).trim().length > 0, `${prefixe}${cle} est vide`);                // un texte : jamais vide
-    return [`${prefixe}${cle}`];                                                             // son chemin
-  });
-}
-
 test('chaque langue porte les mêmes textes, tous remplis', () => {   // aucune traduction oubliée
-  assert.deepEqual(chemins(en), chemins(fr));                    // mêmes textes, dans le même ordre
+  assert.deepEqual(Object.keys(en), Object.keys(fr));            // mêmes clés, dans le même ordre
+  for (const texte of [...Object.values(fr), ...Object.values(en)]) {   // chaque texte de chaque langue
+    assert.ok(texte.trim().length > 0);                          // jamais vide
+  }
 });
 
 test('la date du bandeau s’écrit comme dans la charte', () => {   // charte p. 4

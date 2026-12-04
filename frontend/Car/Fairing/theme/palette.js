@@ -17,7 +17,6 @@ export const palette = {
     'on-primary': '#08152C',             // Sur primaire : texte posé sur le bleu
     edge: 'rgba(177, 199, 255, 0.17)',   // Bord de panneau
     rule: 'rgba(177, 199, 255, 0.14)',   // Filet de séparation
-    hover: 'rgba(139, 174, 255, 0.10)',  // Survol : voile bleu à 10 %
     shadow: 'rgba(0, 0, 0, 0.5)',        // Ombre portée : noir à 50 %, relevé sur le dessin du bandeau (charte p. 4)
   },
   /** Thème jour : blanc gris, jamais blanc pur. Seules les couleurs qui changent avec le thème sont écrites ici. */
@@ -28,11 +27,8 @@ export const palette = {
     ink: '#10162A',                      // Encre
     soft: '#4A5672',                     // Doux
     faint: '#8B96A9',                    // Estompé
-    primary: '#3D63C9',                  // Primaire : le bleu de la marque en version jour (charte p. 6)
-    'on-primary': '#F9FBFF',             // Sur primaire : le panneau du jour, lisible à 5,3 : 1 sur ce bleu
     edge: 'rgba(74, 86, 114, 0.17)',     // Bord de panneau : le doux du jour à 17 %, relevé sur le dessin du bandeau (charte p. 4)
     rule: 'rgba(74, 86, 114, 0.14)',     // Filet de séparation : le doux du jour à 14 %
-    hover: 'rgba(61, 99, 201, 0.10)',    // Survol : le bleu du jour à 10 %
     shadow: 'rgba(16, 22, 42, 0.16)',    // Ombre portée : l'encre du jour à 16 %, relevée sur le même dessin
   },
   /** Les deux seules couleurs hors palette (charte p. 4) : elles ne changent pas avec le thème. */
