@@ -9,7 +9,8 @@ export type Geste =
   | { ouvrir: string }      // charge une adresse du site, par exemple « /galerie »
   | { cliquer: string }     // clique au centre de l'élément désigné par ce sélecteur CSS
   | { taper: 'Escape' }     // appuie sur une touche du clavier
-  | { lire: string };       // évalue une expression dans la page ; sa valeur rejoint le rapport
+  | { lire: string }        // évalue une expression dans la page ; sa valeur rejoint le rapport
+  | { capturer: true };     // photographie l'écran ; l'image PNG, en base64, rejoint le rapport
 
 /** Une visite : ses conditions, réglées avant d'ouvrir le site, puis ses gestes. */
 export interface Visite {
@@ -41,7 +42,15 @@ interface MessageChrome {
   result?: {   // réponse à une commande
     result?: { value?: unknown };                 // valeur rendue par une expression évaluée
     userAgent?: string;                           // identité du navigateur
+    data?: string;                                // image de l'écran, en base64
   };
+}
+
+/** Fuseau horaire où il est, en ce moment, l'heure demandée : la page y lit son heure locale. */
+export function fuseauOuIlEst(heure: number): string {
+  const avance = ((heure - new Date().getUTCHours() + 36) % 24) - 12;   // écart avec l'heure universelle, de −12 à +11
+  if (avance === 0) return 'Etc/GMT';                                   // heure universelle
+  return `Etc/GMT${avance > 0 ? '-' : '+'}${Math.abs(avance)}`;         // le signe de ces fuseaux est inversé : « Etc/GMT-5 » a cinq heures d'avance
 }
 
 /** Cherche Google Chrome sur la machine ; rend '' s'il est absent. */
@@ -124,6 +133,8 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
         await envoyer('Input.dispatchKeyEvent', { type: 'keyDown', ...touche });       // touche enfoncée
         await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', ...touche });         // puis relâchée
         await patienter(PAUSES.geste);                                                 // laisse l'interface répondre
+      } else if ('capturer' in geste) {   // photographier l'écran
+        lus.push((await envoyer('Page.captureScreenshot', { format: 'png' })).result?.data);   // image gardée pour le rapport
       } else {   // lire la page
         lus.push(await evaluer(geste.lire));                                           // valeur gardée pour le rapport
       }

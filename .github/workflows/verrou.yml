@@ -1,4 +1,4 @@
-# Flux temporaire : installe three.js, écrit le verrou, lit ses sources, et sonde WebGL et WebGPU dans Chrome sans écran.
+# Flux temporaire : recalcule le verrou des versions, puis build, tests et captures de la scène.
 name: Verrou
 on:
   push:
@@ -6,30 +6,20 @@ on:
 permissions:
   contents: read
 jobs:
-  explorer:
+  verrou:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-      - run: npm install three @types/three --workspace frontend --save-exact=false --no-audit --no-fund
+      - run: npm install --package-lock-only --no-audit --no-fund
       - run: |
           echo "=====DEBUT-VERROU====="
           gzip -9c package-lock.json | base64 -w 76
           echo "=====FIN-VERROU====="
-          echo "=====PAQUET====="; cat frontend/package.json
-          T=node_modules/three
-          echo "=====VERSION $(node -p "require('./$T/package.json').version") TYPES $(node -p "require('./node_modules/@types/three/package.json').version")====="
-          node -p "JSON.stringify(Object.keys(require('./$T/package.json').exports))"
-          R=$T/src/renderers/common/Renderer.js
-          echo "=====RENDERER-PARAMS====="; grep -n -A40 "constructor( backend, parameters = {} )" $R | head -70
-          echo "=====RENDERER-TIMESTAMP====="; grep -n "resolveTimestampsAsync\|trackTimestamp\|hasFeature\|async init\|setAnimationLoop\|get coordinateSystem\|logarithmicDepthBuffer\|reversedDepthBuffer\|setPixelRatio\|setClearAlpha\|initialized" $R | head -40
-          echo "=====WEBGPURENDERER====="; cat $T/src/renderers/webgpu/WebGPURenderer.js | head -120
-          echo "=====CONSOLE====="; grep -rn "console\.\(warn\|log\|info\)\|warnOnce\|warn(" $T/src/renderers/common/Renderer.js $T/src/renderers/webgpu/WebGPUBackend.js $T/src/renderers/webgpu/WebGPURenderer.js $T/src/renderers/webgl-fallback/WebGLBackend.js | head -60
-          echo "=====INFO====="; grep -n "timestamp\|frame\|calls" $T/src/renderers/common/Info.js | head -30
-          echo "=====TIMESTAMPQUERY====="; grep -rn "TimestampQuery" $T/src/constants.js $T/src/renderers/common/Renderer.js | head -10
-          echo "=====CONTROLES====="; ls $T/examples/jsm/controls/ | head -20
-          echo "=====FIN-SOURCES====="
-      - run: node tmp-sonde.cjs
+      - run: npm run build
+      - run: npm test
+      - run: node tmp-capture.cjs
+        if: always()
