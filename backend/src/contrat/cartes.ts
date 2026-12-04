@@ -22,7 +22,7 @@ export interface Source {
   id: string;                     // identifiant stable : « ign-orthophotos »
   nom: string;                    // nom de la source, le même dans toutes les langues
   tuiles: string;                 // adresse d'une tuile, avec {z}, {x} et {y}
-  bord: string | null;            // adresse d'une image du bord de l'emprise, avec {westProjected}, {southProjected}, {eastProjected} et {northProjected} en mètres Web Mercator ; null : les tuiles servent aussi au bord
+  bord: string | null;            // adresse d'une image du bord de l'emprise, avec son cadre {ouest}, {sud}, {est}, {nord} en mètres Web Mercator et son côté {cote} en pixels ; null : les tuiles servent aussi au bord
   debit: number | null;           // images du bord demandées par seconde, au plus, sous la limite du service ; null : sans limite
   blanc: boolean;                 // le blanc pur marque l'absence de donnée dans les images du bord : il devient transparent
   niveaux: [number, number];      // premier et dernier niveaux de zoom où la source est dessinée

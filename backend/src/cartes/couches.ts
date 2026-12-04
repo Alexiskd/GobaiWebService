@@ -38,7 +38,7 @@ function sources(topologie: Topologie): Source[] {
       id: 'ign-orthophotos',                                    // identifiant stable
       nom: 'IGN – Orthophotographies',                          // nom de la source
       tuiles: 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg', // WMTS de la Géoplateforme, sans limite de débit
-      bord: 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:3857&BBOX={westProjected},{southProjected},{eastProjected},{northProjected}&WIDTH=256&HEIGHT=256&FORMAT=image/png', // WMS : jamais d'erreur hors de la France, là où le WMTS répond 404
+      bord: 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:3857&BBOX={ouest},{sud},{est},{nord}&WIDTH={cote}&HEIGHT={cote}&FORMAT=image/png', // WMS : jamais d'erreur hors de la France, là où le WMTS répond 404
       debit: DEBIT,                                             // sous la limite du WMS de la Géoplateforme
       blanc: true,                                              // hors de ses photos, l'IGN rend du blanc
       niveaux: [NATIONAL, 19],                                  // 20 cm par pixel au niveau 19, dernier niveau servi
@@ -80,8 +80,8 @@ function sources(topologie: Topologie): Source[] {
       id: 'pdok-luchtfoto',                                     // identifiant stable
       nom: 'PDOK – Luchtfoto Beeldmateriaal',                   // nom de la source
       tuiles: 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg',   // WMTS de PDOK
-      bord: null,                                               // le WMS de PDOK ne rend que du JPEG : les tuiles suffisent
-      debit: null,                                              // aucune image du bord à limiter
+      bord: 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Actueel_orthoHR&STYLES=&CRS=EPSG:3857&BBOX={ouest},{sud},{est},{nord}&WIDTH={cote}&HEIGHT={cote}&FORMAT=image/jpeg', // WMS en JPEG : un cadre plus large que la tuile, pour adoucir le bord des photos
+      debit: DEBIT,                                             // même retenue que pour l'IGN
       blanc: true,                                              // hors de ses photos, PDOK rend du blanc
       niveaux: [NATIONAL, 21],                                  // 8 cm par pixel
       emprise: pays.get('528') ?? [],                           // Pays-Bas d'Europe
@@ -94,7 +94,7 @@ function sources(topologie: Topologie): Source[] {
       id: 'geoportail-lu-ortho',                                // identifiant stable
       nom: 'geoportail.lu – Orthophoto',                        // nom de la source
       tuiles: 'https://wmts1.geoportail.lu/opendata/wmts/ortho_latest/GLOBAL_WEBMERCATOR_4_V3/{z}/{x}/{y}.jpeg',   // WMTS du Géoportail luxembourgeois
-      bord: 'https://wmts1.geoportail.lu/opendata/service?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortho_latest&STYLES=&CRS=EPSG:3857&BBOX={westProjected},{southProjected},{eastProjected},{northProjected}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true', // WMS en PNG : un blanc exact hors des photos
+      bord: 'https://wmts1.geoportail.lu/opendata/service?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortho_latest&STYLES=&CRS=EPSG:3857&BBOX={ouest},{sud},{est},{nord}&WIDTH={cote}&HEIGHT={cote}&FORMAT=image/png&TRANSPARENT=true', // WMS en PNG : un blanc exact hors des photos
       debit: DEBIT,                                             // même retenue que pour l'IGN
       blanc: true,                                              // hors de ses photos, le service rend du blanc
       niveaux: [NATIONAL, 21],                                  // servi jusqu'au niveau 21

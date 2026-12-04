@@ -1,21 +1,10 @@
 import type { Source } from '@contrat/cartes';                            // source servie : adresses, niveaux, emprise, couleurs
-import { ImageryLayer, Rectangle, type Request, UrlTemplateImageryProvider, type WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import { ImageryLayer, Rectangle, type Request, Resource, UrlTemplateImageryProvider, type WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import { adoucir, adresseDuBord, GARDE, TAILLE } from './bord.ts';      // image du bord et absences de donnée
 import { classer, etendue, pixelsParKm, preparer, tracer, type Emprise } from './emprise.ts';   // place des tuiles et contour
 
 /** Image d'une tuile, telle que CesiumJS la reçoit d'une source : image, toile ou ImageBitmap. */
 type ImageDeTuile = NonNullable<Awaited<ReturnType<UrlTemplateImageryProvider['requestImage']>>>;
-
-/** Côté d'une tuile, en pixels. */
-const TAILLE = 256;
-
-/** Valeur au-dessus de laquelle un pixel est le blanc d'une absence de donnée, sur ses trois couleurs (0 à 255). */
-const BLANC = 250;
-
-/** Valeur au-dessus de laquelle un pixel clair, voisin d'une absence de donnée, en est la frange : le service l'a mêlé au blanc en rééchantillonnant. */
-const CLAIR = 200;
-
-/** Largeur de la frange retirée autour des absences de donnée, en pixels. */
-const FRANGE = 2;
 
 /** Largeur du fondu au bord de l'emprise, en km : la source s'efface sur cette distance avant la fin de sa marge extérieure. */
 const FONDU = 0.5;
@@ -44,32 +33,29 @@ function limiteur(debit: number | null): () => boolean {
   };
 }
 
-/** Rend transparent le blanc qui marque l'absence de donnée, avec sa frange de pixels clairs. */
-function retirerLeBlanc(data: Uint8ClampedArray): void {
-  const vide = new Uint8Array(TAILLE * TAILLE);                         // 1 pour un pixel sans donnée
-  for (let p = 0; p < vide.length; p++) if (data[4 * p] >= BLANC && data[4 * p + 1] >= BLANC && data[4 * p + 2] >= BLANC) vide[p] = 1;   // blanc pur
-  for (let passe = 0; passe < FRANGE; passe++) {   // la frange, un pixel de plus à chaque passe
-    const avant = vide.slice();                                           // état de la passe précédente
-    for (let p = 0; p < vide.length; p++) {   // chaque pixel
-      if (avant[p] || Math.min(data[4 * p], data[4 * p + 1], data[4 * p + 2]) < CLAIR) continue;   // déjà vide, ou trop sombre pour être une frange
-      const x = p % TAILLE;                                               // colonne du pixel
-      if ((x > 0 && avant[p - 1]) || (x < TAILLE - 1 && avant[p + 1]) || avant[p - TAILLE] || avant[p + TAILLE]) vide[p] = 1;   // touche le vide : frange
-    }
-  }
-  for (let p = 0; p < vide.length; p++) if (vide[p]) data[4 * p + 3] = 0;   // vide : transparent
-}
-
 /**
  * Découpe une image du bord : ne garde que l'intérieur du contour élargi de la marge extérieure, la source s'effaçant en fondu
- * à la fin de sa marge, et rend transparent le blanc qui marque l'absence de donnée. La limite suit le contour, jamais
- * le découpage des tuiles (EF-308).
+ * à la fin de sa marge. Quand le blanc marque l'absence de donnée, il devient transparent et les photos s'effacent en fondu
+ * à son approche, vu sur l'image élargie de sa bande de garde. Les limites suivent les contours et les photos, jamais le découpage
+ * des tuiles (EF-308).
  */
-async function decouper(image: ImageDeTuile, emprise: Emprise, x: number, y: number, niveau: number, marge: number, blanc: boolean): Promise<ImageDeTuile> {
+async function decouper(image: ImageDeTuile, emprise: Emprise, x: number, y: number, niveau: number, marge: number, garde: number | null): Promise<ImageDeTuile> {
   const toile = document.createElement('canvas');                         // tuile découpée
   toile.width = TAILLE;                                                   // côté d'une tuile
   toile.height = TAILLE;                                                  // de même en hauteur
-  const contexte = toile.getContext('2d', { willReadFrequently: true });   // dessin en mémoire : la lecture des pixels reste rapide, sans avertissement
-  if (!contexte) return image;                                            // pas de dessin 2D : l'image passe entière
+  const contexte = toile.getContext('2d');                                // dessin de la tuile
+  const cote = TAILLE + 2 * (garde ?? 0);                                 // côté de l'image reçue, bande de garde comprise
+  const travail = document.createElement('canvas');                       // image reçue, adoucie
+  travail.width = cote;                                                   // côté de l'image reçue
+  travail.height = cote;                                                  // de même en hauteur
+  const pinceau = travail.getContext('2d', { willReadFrequently: true });   // dessin en mémoire : la lecture des pixels reste rapide, sans avertissement
+  if (!contexte || !pinceau) return image;                                // pas de dessin 2D : l'image passe entière
+  pinceau.drawImage(image, 0, 0, cote, cote);                             // image reçue
+  if (garde !== null) {   // le blanc marque l'absence de donnée
+    const pixels = pinceau.getImageData(0, 0, cote, cote);                // pixels de l'image
+    adoucir(pixels.data, cote, garde);                                    // vide transparent, photos en fondu à son approche
+    pinceau.putImageData(pixels, 0, 0);                                   // image adoucie
+  }
   const retournee = typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap;   // CesiumJS décode ses ImageBitmap tête en bas, prêtes pour la carte graphique
   if (retournee) contexte.setTransform(1, 0, 0, -1, 0, TAILLE);           // le contour se retourne avec elles
   contexte.beginPath();                                                   // contour de l'emprise
@@ -88,12 +74,7 @@ async function decouper(image: ImageDeTuile, emprise: Emprise, x: number, y: num
   contexte.globalAlpha = 1;                                               // l'image se pose entière
   contexte.setTransform(1, 0, 0, 1, 0, 0);                                // et sans retournement
   contexte.globalCompositeOperation = 'source-in';                       // l'image ne reste que dans le masque
-  contexte.drawImage(image, 0, 0, TAILLE, TAILLE);                        // image découpée
-  if (blanc) {   // le blanc pur marque l'absence de donnée
-    const pixels = contexte.getImageData(0, 0, TAILLE, TAILLE);           // pixels de la tuile
-    retirerLeBlanc(pixels.data);                                          // absence de donnée et sa frange : transparentes
-    contexte.putImageData(pixels, 0, 0);                                  // tuile nettoyée
-  }
+  contexte.drawImage(travail, garde ?? 0, garde ?? 0, TAILLE, TAILLE, 0, 0, TAILLE, TAILLE);   // la tuile, sans sa bande de garde
   return retournee ? createImageBitmap(toile) : toile;                    // même sens que l'image reçue
 }
 
@@ -104,27 +85,25 @@ async function decouper(image: ImageDeTuile, emprise: Emprise, x: number, y: num
 class Imagerie extends UrlTemplateImageryProvider {
   readonly #source: Source;                                               // source servie
   readonly #emprise: Emprise;                                             // contour préparé
-  readonly #bord: UrlTemplateImageryProvider | null;                      // images du bord, quand la source en a une adresse
   readonly #partir: () => boolean;                                        // débit des images du bord
 
   constructor(source: Source, emprise: Emprise, decoupage: WebMercatorTilingScheme) {   // source, contour préparé et grille des tuiles
     const { ouest, sud, est, nord } = etendue(emprise, source.marges[1]);   // rien à dessiner au-delà
-    const options = { tilingScheme: decoupage, maximumLevel: source.niveaux[1], hasAlphaChannel: true, rectangle: Rectangle.fromDegrees(ouest, sud, est, nord) };   // mêmes tuiles pour les deux adresses
-    super({ url: source.tuiles, ...options });                            // tuiles de la source
+    super({ url: source.tuiles, tilingScheme: decoupage, maximumLevel: source.niveaux[1], hasAlphaChannel: true, rectangle: Rectangle.fromDegrees(ouest, sud, est, nord) });   // tuiles de la source
     this.#source = source;                                                // source gardée
     this.#emprise = emprise;                                              // contour gardé
-    this.#bord = source.bord ? new UrlTemplateImageryProvider({ url: source.bord, ...options }) : null;   // adresse du bord
     this.#partir = limiteur(source.debit);                                // débit permis par le service du bord
   }
 
   requestImage(x: number, y: number, niveau: number, requete?: Request): Promise<ImageDeTuile> | undefined {   // une tuile demandée par CesiumJS
-    const { niveaux, marges, blanc } = this.#source;                      // réglages de la source
+    const { niveaux, marges, blanc, bord } = this.#source;                // réglages de la source
     const place = niveau < niveaux[0] ? 'dehors' : classer(this.#emprise, x, y, niveau, marges);   // avant son premier niveau, la source n'est pas dessinée
     if (place === 'dehors') return Promise.resolve(VIDE);                 // rien à dessiner, rien à demander
     if (place === 'dedans') return super.requestImage(x, y, niveau, requete);   // tuile pleine, telle quelle
     if (!this.#partir()) return undefined;                                // débit atteint : CesiumJS redemandera
-    const image = this.#bord ? this.#bord.requestImage(x, y, niveau, requete) : super.requestImage(x, y, niveau, requete);   // image du bord
-    return image?.then((recue) => decouper(recue, this.#emprise, x, y, niveau, marges[1], blanc));   // découpée au contour élargi
+    const garde = bord ? GARDE : 0;                                       // l'image du bord déborde de la tuile ; une tuile, non
+    const image: Promise<ImageDeTuile> | undefined = bord ? new Resource({ url: adresseDuBord(bord, x, y, niveau, garde), request: requete }).fetchImage({ preferImageBitmap: true, flipY: true }) : super.requestImage(x, y, niveau, requete);   // image du bord, décodée comme CesiumJS le fait
+    return image?.then((recue) => decouper(recue, this.#emprise, x, y, niveau, marges[1], blanc ? garde : null));   // découpée au contour élargi, adoucie au bord des photos
   }
 }
 

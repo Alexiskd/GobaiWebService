@@ -34,7 +34,7 @@ test('chaque adresse est en HTTPS, sans clé, avec ses coordonnées ; un service
     assert.match(source.tuiles, /^https:\/\//, source.id);            // jamais de contenu mixte
     for (const marque of ['{z}', '{x}', '{y}']) assert.ok(source.tuiles.includes(marque), `${source.id} ${marque}`);   // niveau, colonne, rangée
     for (const adresse of [source.tuiles, source.bord ?? '']) assert.doesNotMatch(adresse, /key|token/i, source.id);   // aucune clé
-    if (source.bord) for (const bord of ['{westProjected}', '{southProjected}', '{eastProjected}', '{northProjected}']) assert.ok(source.bord.includes(bord), `${source.id} ${bord}`);   // cadre de l'image
+    if (source.bord) for (const bord of ['{ouest}', '{sud}', '{est}', '{nord}', '{cote}']) assert.ok(source.bord.includes(bord), `${source.id} ${bord}`);   // cadre et côté de l'image
     assert.equal(source.bord === null, source.debit === null, source.id);   // une limite de débit pour chaque service du bord
     assert.ok(source.niveaux[0] <= source.niveaux[1] && source.niveaux[1] <= 21, source.id);   // niveaux dans l'ordre
     assert.ok(source.marges.every((marge) => marge >= 0), source.id);   // marges en km
