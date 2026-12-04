@@ -2,7 +2,6 @@ import { useEffect, useState, useSyncExternalStore } from 'react';   // état, c
 import { IconeFermer } from '../kit/Icone.tsx';                       // croix du bouton Fermer
 import { textes } from '../langues/langues.ts';                       // textes de l'interface dans la langue de la visite
 import { fenetreOuverte, ouvrir, sAbonner } from './fenetres.ts';     // fenêtre ouverte et de quoi la fermer
-import { Informations } from './Informations.tsx';                    // contenu de la fenêtre Informations
 
 /** Fenêtre ouverte : sur le côté droit de l'écran sur ordinateur (charte p. 9), en bas sur téléphone. Elle reste vide sous son titre tant que son lot n'est pas construit. */
 export function Fenetre() {
@@ -34,8 +33,6 @@ export function Fenetre() {
           <IconeFermer />
         </button>
       </header>
-      {/* contenu de la fenêtre, gardé lui aussi pendant le fondu de fermeture */}
-      {montree === 'informations' && <Informations />}
     </aside>
   );
 }
