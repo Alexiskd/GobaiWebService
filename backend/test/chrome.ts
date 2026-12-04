@@ -26,8 +26,11 @@ export interface Observation {
   lus: unknown[];       // valeur de chaque lecture, dans l'ordre du parcours
 }
 
-/** Temps laissé à la page après chaque geste, en millisecondes : chargement d'une adresse, puis fondu de 150 ms d'un clic ou d'une touche. */
-const PAUSES = { ouvrir: 3000, geste: 400 };
+/**
+ * Temps laissé à la page après chaque geste, en millisecondes : chargement d'une adresse, puis fondu de 150 ms d'un clic ou d'une touche.
+ * Sans carte graphique, la scène est dessinée par le processeur et ralentit la page : les pauses en tiennent compte.
+ */
+const PAUSES = { ouvrir: 4000, geste: 1000 };
 
 /** Message du protocole de pilotage de Chrome (DevTools), réduit à ce que le test lit. */
 interface MessageChrome {
