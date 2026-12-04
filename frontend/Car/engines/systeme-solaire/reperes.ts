@@ -5,7 +5,7 @@ import { langue } from '../../Fairing/langues/langues.ts';              // langu
 import { cache, desencombrer, type Obstacle, type Place } from './visibilite.ts';   // règles de visibilité
 
 /** Rayon à l'écran, en pixels, au-delà duquel l'astre se voit lui-même : son repère s'efface. */
-export const VISIBLE = 4;
+const VISIBLE = 4;
 
 /** Écart minimal entre deux repères, en pixels : en dessous, seul le plus lourd reste. */
 const ESPACE = 14;
@@ -49,14 +49,12 @@ export function creerReperes(conteneur: HTMLElement, astres: readonly Astre[]): 
   const gm = new Map(astres.map(({ id, gm: poids }) => [id, poids ?? 0]));   // poids de chaque astre
   const rayons = new Map(astres.map(({ id, rayons: [a, b, c] }) => [id, Math.max(a, b, c)]));   // plus grand demi-axe
   const ecran = new Vector3();                                           // position projetée, réutilisée
-  const monde = new Vector3();                                           // position d'un astre dans le repère de la caméra, réutilisée
   return {   // repères créés
     mettreAJour(camera, corps, montres, hauteur) {   // à chaque image dessinée
       const oeil: Point = [camera.position.x, camera.position.y, camera.position.z];   // position de la caméra
       const obstacles: (Obstacle & { id: string })[] = [...montres].map((id) => {   // astres affichés, seuls à pouvoir en cacher d'autres
-        const mesh = corps.get(id);                                      // sphère de l'astre
-        if (mesh) mesh.getWorldPosition(monde);                          // sa place dans le repère de la caméra, qui peut tourner avec la Terre
-        return { id, centre: mesh ? [monde.x, monde.y, monde.z] : oeil, rayon: rayons.get(id) ?? 0 };   // sphère de l'astre
+        const position = corps.get(id)?.position;                        // place de l'astre dans la scène
+        return { id, centre: position ? [position.x, position.y, position.z] : oeil, rayon: rayons.get(id) ?? 0 };   // sphère de l'astre
       });
       const echelle = hauteur / 2 / Math.tan((camera.fov * Math.PI) / 360);   // pixels par unité de tangente
       const places: Place[] = [];                                        // repères à placer

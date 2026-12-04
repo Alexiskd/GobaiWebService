@@ -33,8 +33,6 @@ Le lot 2 se découpe ainsi : thèmes, typographie, langues et bandeau ; puis kit
 
 Le lot 3 se découpe ainsi : serveur des astres ; render-quality et scène ; repères, distance et périvolume ; écran de chargement. render-quality entre avec la scène : seul, il n'aurait rien à régler.
 
-Le lot 4 se découpe ainsi : globe CesiumJS ; couche unique ; carte marine et rues ; relief ; ombre.
-
 Hors de cette reconstruction : la migration vers la stack GO- et les applications Android et iOS (lots M et N de la feuille de route).
 
 ## Décisions
@@ -99,17 +97,6 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 4 déc. 2026 | 3 | Repères (EF-105) : un point de 8 px et le nom de l'astre, seulement pour un astre trop petit pour se voir (moins de 4 px de rayon à l'écran). Point en or pour le Soleil, en violet pour les satellites (jeton `violet` ajouté à la palette), en bleu pour les planètes et les planètes naines. Un repère se cache derrière un autre astre, hors de l'écran, ou s'il chevauche celui d'un astre plus lourd | Charte p. 9 (« satellites en violet, Soleil en or ») ; points manquants. Mars garde le bleu : une couleur par astre serait une donnée d'astre dans l'affichage (7.4) |
 | 4 déc. 2026 | 3 | Écran de chargement : la ligne du bandeau centrée (tuile du logo, nom, « En direct » de nuit), puis une barre de 192 × 4 px en bleu de la marque. Elle avance aux vraies étapes du démarrage : interface 25 %, moteur 3D 50 %, astres 75 %, carte graphique 90 %, première image 100 %. L'écran s'efface en 150 ms dès la première image, ou tout de suite si la scène ne peut pas démarrer | EF-107, EF-1501 à EF-1503 ; la charte ne dessine pas l'écran de chargement |
 | 4 déc. 2026 | 3 | Vidéo du survol de la Lune d'Artemis II : pas encore fournie, l'écran montre la barre seule. Fournie, elle prendra place au-dessus de la barre et avancera avec elle | EF-1501 ; annexe C, lot 3 |
-| 4 déc. 2026 | 4 | Globe : CesiumJS 1.148 (paquet `cesium`), son seul widget, sans aucun service Cesium ion : ni imagerie, ni relief, ni étoiles de Cesium. Ses fichiers de fond (Workers, Assets, ThirdParty) sont copiés dans le site sous `/cesium/` | EF-303 ; 7.1 |
-| 4 déc. 2026 | 4 | Une seule source de vérité pour la caméra : la scène three.js. CesiumJS reçoit à chaque image la pose de la caméra et la direction du Soleil, et dessine sous la toile de three.js ; la sphère three.js de la Terre ne garde que sa profondeur, pour cacher ce qui passe derrière le globe | Chapitre 15 (deux moteurs superposés) |
-| 4 déc. 2026 | 4 | Imagerie du monde : Sentinel-2 cloudless 2016 d'EOX (couche `s2cloudless_3857`, niveaux 0 à 14, 10 m par pixel), seule année sous licence CC BY 4.0 ; les années 2018 et suivantes sont sous CC BY-NC-SA. Le service de tuiles d'EOX se présente comme libre pour un usage non commercial ; les packs hébergés dans le projet (EF-313) retireront cette dépendance | EF-302 ; annexe C, lot 4 (licence vérifiée) |
-| 4 déc. 2026 | 4 | La table des couches est servie avec le listing des astres (champ `couches` de chaque astre), la première étant le fond par défaut : aucune requête de plus au démarrage | EF-301, EF-204, ENF-05 |
-| 4 déc. 2026 | 4 | Rotation de la Terre : modèle de l'UAI 2015 (pôle et méridien de Greenwich), calculé par le serveur et servi avec le listing ; l'interface fait tourner le méridien à la vitesse servie. Écart à l'angle de rotation de la Terre : moins de 0,1° | 7.4 ; EF-103 (la Terre est écrite en dur) |
-| 4 déc. 2026 | 4 | Caméra : dans le périvolume de la Terre, elle tourne avec la Terre et garde son nord en haut ; plus loin, elle reste fixe par rapport aux étoiles, le nord de l'écliptique en haut. Au passage de l'un à l'autre, l'image pivote en 600 ms. Le bouton Rotation et la rotation automatique viennent au lot 7 | EF-703, EF-704, EF-706 (Rotation décochée) ; point manquant |
-| 4 déc. 2026 | 4 | Zoom continu jusqu'à 100 m au-dessus de l'ellipsoïde : chaque cran de molette change l'altitude d'une même part, et au glisser le sol suit le doigt, à toute altitude. Le plancher suivra le relief (lot 4, PR 4) | P3, EF-708 |
-| 4 déc. 2026 | 4 | Lien d'attribution : « Attribution des données », en bas à droite, tant qu'un globe dessine ses couches. Il ouvre la fenêtre Données, qui cite chaque source avec le texte de sa licence. Les crédits de CesiumJS ne s'affichent pas : aucun logo de service tiers sur la scène | EF-303, 6.7 |
-| 4 déc. 2026 | 4, 5 | EF-204 arrive avec le globe ; EF-203 passe au lot 5, avec les couches des autres astres : appliqué dès le lot 4, il retirerait de la scène tout astre autre que la Terre ; EF-207 (Souhaité) en dernière PR du lot 4 | Décision du lot 3 précisée |
-| 4 déc. 2026 | 4 | Budget des tuiles (render-quality) : erreur tolérée de 2 px en profil haut, 3 en moyen, 4 en bas, grandie à chaque palier thermique. Le globe suit la résolution et le lissage de la scène | 9.7, 7.4 |
-| 4 déc. 2026 | 4 | V6 : le découpage des tuiles est celui de CesiumJS ; aucun découpage hexagonal n'est recréé | V6 ; reconstruction de zéro |
 
 ## Valeurs provisoires
 
@@ -124,9 +111,6 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | Positions par trajet | 128 sur une révolution | À la vue des orbites dans la scène (lot 3) |
 | Seuils de gamme et de palier thermique | Voir les décisions du lot 3 | Sur l'iPhone 15 et des téléphones d'entrée de gamme |
 | Angle de la caméra à l'ouverture | 36° du Soleil, 19° au-dessus de l'écliptique | À la vue |
-| Altitude la plus basse de la caméra | 100 m au-dessus de l'ellipsoïde, jusqu'au relief | Le relief (lot 4, PR 4) |
-| Erreur tolérée des tuiles | 2, 3 et 4 px selon le profil | Sur l'iPhone 15 |
-| Pivot de l'image au changement de repère | 600 ms | À la vue |
 
 ## Questions ouvertes
 
@@ -150,7 +134,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 
 - **Lot 2** : tranché, voir les décisions ; restent les valeurs claire et sombre du bleu en thème jour, absentes de la charte : elles seront fixées avec le premier bouton plein.
 - **Lot 3** : V5 et le secours des sources sont tranchés (voir les décisions) ; restent : vidéo Artemis II à fournir (l'écran de chargement l'attend) ; « 54 px avec l'astre visé » (charte p. 3) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
-- **Lot 4** : V6 et la licence de Sentinel-2 sont tranchés (voir les décisions) ; restent V4 (lumières de la nuit, PR 5) et la liste des sources par pays (PR 2).
+- **Lot 4** : V4, V6 ; licence de Sentinel-2 EOX à vérifier ; liste des sources par pays.
 - **Lot 5** : V10 et lieu d'hébergement des packs ; BP en schéma neuf ou données gardées ; Phobos et Deimos affichés par défaut.
 - **Lot 7** : V3, V7 ; aspect de la navball, absente de la charte.
 - **Lot 8** : moteur d'itinéraire et recherche d'adresses (aucune source au chapitre 8) ; identifiants des partenaires de réservation.

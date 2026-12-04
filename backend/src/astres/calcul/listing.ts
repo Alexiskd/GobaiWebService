@@ -1,11 +1,9 @@
-import { couchesDe } from '../../cartes/couches';             // couches de carte de chaque astre
 import type { Astre } from '../../contrat/astres';            // forme servie
 import { catalogue } from '../catalogue/catalogue';          // astres connus, dans l'ordre du listing
 import { ecritsEnDur } from '../catalogue/ecrits-en-dur';    // Soleil, Terre, Vénus et Lune
 import type { OrbiteLue } from '../sources/horizons';        // listing des orbites
 import type { Physique } from '../sources/usgs';             // listing des paramètres physiques
 import { trajet } from './kepler';                           // positions sur une révolution
-import { rotation } from './rotation';                       // orientation sur lui-même
 
 /** Nombre de positions par trajet : une révolution en 128 points. */
 export const POINTS = 128;
@@ -38,8 +36,6 @@ export function assembler(orbites: ReadonlyMap<number, OrbiteLue>, physiques: Re
       gm,                                                         // masse, quand elle est connue
       perivolume: orbite && gm !== null && gmParent !== null ? Math.round(orbite.a * (gm / gmParent) ** 0.4) : null, // sphère d'influence de Laplace
       trajet: orbite ? trajet(orbite, maintenant, POINTS) : null, // positions sur une révolution
-      rotation: enDur?.rotation ? rotation(enDur.rotation, maintenant) : null,   // pôle et méridien à l'instant, pour la Terre seulement au lot 4
-      couches: couchesDe(id),                                     // couches de carte, la première étant le fond par défaut
     });
   }
   return astres;                                                  // listing complet

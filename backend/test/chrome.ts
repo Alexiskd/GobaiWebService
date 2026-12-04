@@ -2,14 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';   // lance Google Chrome
 import { mkdtempSync, rmSync } from 'node:fs';           // profil jetable du navigateur
 import { tmpdir } from 'node:os';                        // dossier temporaire du système
 import { join } from 'node:path';                        // assemblage de chemins
-import { pngUni } from './png';                          // tuile d'essai
 import { patienter } from './serveur';                   // pause entre deux étapes
-
-/** Couleur de la tuile servie à la place de toute source extérieure : un vert franc, que rien d'autre ne dessine. */
-export const TUILE: [number, number, number] = [40, 200, 90];
-
-/** Cette tuile, en PNG encodé en base64, prête à être servie. */
-const TUILE_PNG = pngUni(TUILE).toString('base64');
 
 /** Un geste du test dans le site, comme le ferait un visiteur. */
 export type Geste =
@@ -17,8 +10,6 @@ export type Geste =
   | { cliquer: string }     // clique au centre de l'élément désigné par ce sélecteur CSS
   | { taper: 'Escape' }     // appuie sur une touche du clavier
   | { lire: string }        // évalue une expression dans la page ; sa valeur rejoint le rapport
-  | { attendre: number }    // laisse la page travailler ce nombre de millisecondes, le temps que des tuiles arrivent
-  | { molette: number; fois: number }   // tourne la molette au centre de l'écran, autant de fois, de ce nombre de pixels (négatif : zoom avant)
   | { capturer: true };     // photographie l'écran ; l'image PNG, en base64, rejoint le rapport
 
 /** Une visite : ses conditions, réglées avant d'ouvrir le site, puis ses gestes. */
@@ -41,12 +32,6 @@ export interface Observation {
  */
 const PAUSES = { ouvrir: 4000, geste: 1000 };
 
-/**
- * Promesse évaluée dans la page : deux images dessinées, puis la fin des transitions en cours (le point « En direct », qui pulse sans fin, n'est pas attendu),
- * puis deux images encore. Sans carte graphique, les deux moteurs de la scène ralentissent la page : un fondu de 150 ms peut alors durer bien plus.
- */
-const FIN_DES_FONDUS = 'new Promise((fin) => { const deuxImages = (suite) => requestAnimationFrame(() => requestAnimationFrame(suite)); deuxImages(() => Promise.all(document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => undefined))).then(() => deuxImages(fin))); })';
-
 /** Message du protocole de pilotage de Chrome (DevTools), réduit à ce que le test lit. */
 interface MessageChrome {
   id?: number;                                    // numéro de la commande à laquelle Chrome répond
@@ -56,8 +41,6 @@ interface MessageChrome {
     args?: { value?: unknown }[];                                                // ce que la page a écrit dans la console
     exceptionDetails?: { text?: string; exception?: { description?: string } };  // erreur JavaScript non rattrapée
     entry?: { level?: string; text?: string; url?: string };                     // entrée du journal du navigateur
-    requestId?: string;                                                          // requête retenue par le test
-    request?: { url: string };                                                   // adresse de cette requête
   };
   result?: {   // réponse à une commande
     result?: { value?: unknown };                 // valeur rendue par une expression évaluée
@@ -116,13 +99,6 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
       const entree = recu.method === 'Log.entryAdded' ? recu.params?.entry : undefined; // entrée du journal du navigateur
       const duSite = !entree?.url || entree.url.startsWith(site);                      // les fichiers d'un autre site ne dépendent pas de ce build
       if (entree && entree.level !== 'verbose' && duSite) messages.push(`${entree.level} : ${entree.text} ${entree.url ?? ''}`); // requête échouée, avertissement
-      if (recu.method === 'Fetch.requestPaused' && recu.params?.requestId && recu.params.request) {   // requête retenue avant son départ
-        const reponse = recu.params.request.url.startsWith(site)                         // le site lui-même, ou une source extérieure
-          ? { method: 'Fetch.continueRequest', params: { requestId: recu.params.requestId } }   // le site répond normalement
-          : { method: 'Fetch.fulfillRequest', params: { requestId: recu.params.requestId, responseCode: 200, body: TUILE_PNG, responseHeaders: [{ name: 'Content-Type', value: 'image/png' }, { name: 'Access-Control-Allow-Origin', value: '*' }] } }; // une source de tuiles reçoit la tuile d'essai : le test ne dépend jamais du réseau
-        numero += 1;                                                                   // nouveau numéro de commande
-        canal.send(JSON.stringify({ id: numero, ...reponse }));                        // réponse sans attente : la page reprend aussitôt
-      }
     });
     const envoyer = (methode: string, parametres: object = {}): Promise<MessageChrome> =>   // envoie une commande et attend sa réponse
       new Promise((resoudre) => {   // résolue à l'arrivée de la réponse
@@ -133,7 +109,6 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
     await envoyer('Runtime.enable');                                                   // écoute la console et les erreurs
     await envoyer('Log.enable');                                                       // écoute le journal du navigateur
     await envoyer('Page.enable');                                                      // pilote le chargement des pages
-    await envoyer('Fetch.enable', { patterns: [{ urlPattern: '*' }] });                // retient chaque requête : celles qui sortent du site reçoivent la tuile d'essai
     await envoyer('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.gpu;' }); // sans carte graphique, WebGPU n'a aucun adaptateur : la page se comporte comme dans un navigateur sans WebGPU
     if (visite.fuseau) await envoyer('Emulation.setTimezoneOverride', { timezoneId: visite.fuseau }); // heure locale choisie par le test
     if (visite.langues) {   // langues choisies par le test
@@ -149,7 +124,7 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
       (await envoyer('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;   // sa valeur, copiée hors de la page
     const poser = async (pause: number): Promise<void> => {   // laisse la page répondre au geste
       await patienter(pause);                                                          // temps du chargement ou du fondu
-      await envoyer('Runtime.evaluate', { expression: FIN_DES_FONDUS, awaitPromise: true }); // puis la fin des fondus en cours : la page a fini de répondre, même ralentie par la scène
+      await envoyer('Runtime.evaluate', { expression: 'new Promise((fin) => requestAnimationFrame(() => requestAnimationFrame(fin)))', awaitPromise: true }); // puis deux images dessinées : la page a fini de répondre, même ralentie par la scène
     };
     const lus: unknown[] = [];                                                         // lectures du parcours
     for (const geste of visite.parcours) {   // chaque geste, dans l'ordre
@@ -168,12 +143,6 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
         await envoyer('Input.dispatchKeyEvent', { type: 'keyDown', ...touche });       // touche enfoncée
         await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', ...touche });         // puis relâchée
         await poser(PAUSES.geste);                                                     // laisse l'interface répondre
-      } else if ('attendre' in geste) {   // laisser la page travailler
-        await poser(geste.attendre);                                                   // pause, puis deux images dessinées
-      } else if ('molette' in geste) {   // tourner la molette
-        const centre = { x: (visite.ecran?.largeur ?? 1280) / 2, y: (visite.ecran?.hauteur ?? 720) / 2 };   // centre de l'écran : l'astre cadré
-        for (let cran = 0; cran < geste.fois; cran += 1) await envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', ...centre, deltaX: 0, deltaY: geste.molette });   // un cran après l'autre
-        await poser(PAUSES.geste);                                                     // laisse la caméra répondre
       } else if ('capturer' in geste) {   // photographier l'écran
         lus.push((await envoyer('Page.captureScreenshot', { format: 'png' })).result?.data);   // image gardée pour le rapport
       } else {   // lire la page

@@ -1,10 +1,7 @@
-import type { Astre, ListingDesAstres, Rotation, Trajet } from '@contrat/astres';   // forme du listing, écrite côté serveur
+import type { Astre, ListingDesAstres, Trajet } from '@contrat/astres';   // forme du listing, écrite côté serveur
 
 /** Un point de l'espace, en km. */
 export type Point = [number, number, number];
-
-/** Millisecondes dans un jour. */
-const JOUR = 86_400_000;
 
 /** Lit le listing des astres, une seule fois au démarrage (chapitre 2 : sobriété réseau). */
 export async function lireLesAstres(): Promise<Astre[]> {
@@ -57,20 +54,4 @@ export function trace(trajet: Trajet, finesse: number): Float32Array {
   }
   sommets.set(sommets.subarray(0, 3), n * finesse * 3);                    // dernier point sur le premier : la boucle se ferme
   return sommets;                                                          // ligne continue, une révolution
-}
-
-/** Produit vectoriel a × b. */
-function croix(a: Point, b: Point): Point {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];   // perpendiculaire aux deux
-}
-
-/**
- * Axes d'un astre à l'instant donné, dans le repère écliptique J2000 : le méridien d'origine à l'équateur, le méridien
- * 90° plus à l'est, puis le pôle nord. Le méridien servi tourne autour du pôle à la vitesse servie.
- */
-export function axes({ debut, pole, meridien, vitesse }: Rotation, instant: number): [Point, Point, Point] {
-  const angle = ((vitesse * (instant - debut)) / JOUR) * (Math.PI / 180);   // rotation depuis l'instant servi, en radians
-  const est = croix(pole, meridien);                                       // 90° à l'est du méridien servi
-  const origine = [0, 1, 2].map((k) => meridien[k] * Math.cos(angle) + est[k] * Math.sin(angle)) as Point;   // méridien d'origine à l'instant
-  return [origine, croix(pole, origine), pole];                             // repère direct de l'astre
 }

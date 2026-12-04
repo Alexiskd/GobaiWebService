@@ -1,4 +1,4 @@
-import { crc32, deflateSync, inflateSync } from 'node:zlib';   // compression et décompression des données d'image, somme de contrôle
+import { inflateSync } from 'node:zlib';                    // décompression des données d'image
 
 /** Prédicteur de Paeth du format PNG : la valeur voisine la plus proche de a + b − c. */
 function paeth(a: number, b: number, c: number): number {
@@ -34,26 +34,4 @@ export function pixel(png: Buffer, x: number, y: number): [number, number, numbe
   }
   const debut = x * canaux;                                  // place du pixel dans sa ligne
   return [precedente[debut], precedente[debut + 1], precedente[debut + 2]];   // rouge, vert, bleu
-}
-
-/** Bloc d'un fichier PNG : longueur, type, données, puis somme de contrôle du type et des données. */
-function bloc(type: string, donnees: Buffer): Buffer {
-  const corps = Buffer.concat([Buffer.from(type, 'latin1'), donnees]);   // type et données, couverts par la somme
-  const longueur = Buffer.alloc(4);                          // longueur des données seules
-  longueur.writeUInt32BE(donnees.length);                    // écrite en tête du bloc
-  const somme = Buffer.alloc(4);                             // somme de contrôle CRC-32
-  somme.writeUInt32BE(crc32(corps));                         // écrite en fin de bloc
-  return Buffer.concat([longueur, corps, somme]);            // bloc complet
-}
-
-/** Image PNG carrée d'une seule couleur (rouge, vert, bleu) : la tuile servie à la place de toute source extérieure pendant les tests. */
-export function pngUni([rouge, vert, bleu]: [number, number, number], cote = 256): Buffer {
-  const ligne = Buffer.alloc(1 + cote * 3);                  // filtre nul, puis les pixels d'une ligne
-  for (let x = 0; x < cote; x += 1) ligne.set([rouge, vert, bleu], 1 + x * 3);   // chaque pixel de la ligne
-  const entete = Buffer.alloc(13);                           // en-tête IHDR
-  entete.writeUInt32BE(cote, 0);                             // largeur
-  entete.writeUInt32BE(cote, 4);                             // hauteur
-  entete.set([8, 2], 8);                                     // 8 bits par canal, couleurs RVB ; compression, filtre et entrelacement nuls
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);   // signature de tout fichier PNG
-  return Buffer.concat([signature, bloc('IHDR', entete), bloc('IDAT', deflateSync(Buffer.concat(Array.from({ length: cote }, () => ligne)))), bloc('IEND', Buffer.alloc(0))]); // fichier complet
 }

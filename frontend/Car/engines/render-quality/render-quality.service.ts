@@ -37,11 +37,6 @@ export class RenderQuality {
     return Math.max(0.5, Math.min(densite, budgetsDuProfil[this.profil].resolution) * PAR_PALIER[this.palier.valeur]); // jamais sous un demi-pixel
   }
 
-  /** Erreur tolérée sur les tuiles des globes, en pixels : celle du profil, qui grandit quand l'appareil chauffe. */
-  get tuiles(): number {
-    return budgetsDuProfil[this.profil].tuiles / PAR_PALIER[this.palier.valeur];   // moins de tuiles à chaque palier
-  }
-
   /** Temps visé entre deux images (ms) : 60 par seconde sur ordinateur ; 30 en mouvement et 20 au repos sur téléphone. */
   intervalle(enMouvement: boolean): number {
     if (!this.telephone) return 1000 / 60;                               // ENF-01
