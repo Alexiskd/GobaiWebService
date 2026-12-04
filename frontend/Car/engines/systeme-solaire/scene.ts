@@ -17,7 +17,7 @@ const FINESSE = 16;
 /** Ouverture verticale de la caméra, en degrés. */
 const OUVERTURE = 45;
 
-/** Part de la hauteur de l'écran occupée par l'astre cadré à l'ouverture. */
+/** Part du côté le plus court de l'écran occupée par l'astre cadré à l'ouverture. */
 const PART = 0.5;
 
 /** Temps pendant lequel la caméra reste en mouvement après un geste, le temps de son amorti (ms). */
@@ -65,10 +65,6 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   }
   const parents = new Map(astres.map(({ id, parent }) => [id, parent]));   // parent de chaque astre
   const rayon = astres.find(({ id }) => id === CADRE)?.rayons[0] ?? 1;    // rayon de l'astre cadré
-  const depart = positions(astres, Date.now());                           // positions de l'ouverture
-  const soleil = new Vector3(...(depart.get('soleil') ?? ORIGINE)).sub(new Vector3(...(depart.get(CADRE) ?? ORIGINE))).normalize(); // direction du Soleil
-  const distance = rayon / Math.sin(Math.atan(PART * Math.tan(((OUVERTURE / 2) * Math.PI) / 180)));   // l'astre occupe la moitié de la hauteur
-  camera.position.copy(soleil.applyAxisAngle(new Vector3(0, 0, 1), Math.PI / 5).setZ(0.35).normalize().multiplyScalar(distance)); // côté jour, de biais et un peu au-dessus : le relief de la lumière se voit
   const controles = new OrbitControls(camera, renderer.domElement);       // tourner au glisser, zoomer à la molette ou à deux doigts
   controles.enablePan = false;                                            // l'astre cadré reste au centre
   controles.enableDamping = true;                                         // gestes amortis, sans à-coup
@@ -94,6 +90,11 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     camera.updateProjectionMatrix();                                      // projection recalculée
   };
   ajuster();                                                              // première taille
+  const depart = positions(astres, Date.now());                           // positions de l'ouverture
+  const soleil = new Vector3(...(depart.get('soleil') ?? ORIGINE)).sub(new Vector3(...(depart.get(CADRE) ?? ORIGINE))).normalize(); // direction du Soleil
+  const demiOuverture = Math.atan(Math.tan(((OUVERTURE / 2) * Math.PI) / 180) * Math.min(1, camera.aspect));   // demi-angle du côté le plus court de l'écran
+  const distance = rayon / Math.sin(Math.atan(PART * Math.tan(demiOuverture)));   // l'astre occupe la moitié du côté le plus court
+  camera.position.copy(soleil.applyAxisAngle(new Vector3(0, 0, 1), Math.PI / 5).setZ(0.35).normalize().multiplyScalar(distance)); // côté jour, de biais et un peu au-dessus : le relief de la lumière se voit
   const observateur = new ResizeObserver(ajuster);                        // écran tourné, fenêtre redimensionnée
   observateur.observe(conteneur);                                         // suit le conteneur
   const desabonner = renderQuality.sAbonner(ajuster);                     // palier thermique changé : nouvelle résolution

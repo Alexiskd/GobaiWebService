@@ -64,7 +64,7 @@ export function trouverChrome(): string {
 /** Visite le site dans Chrome sans écran : règle les conditions, joue le parcours, puis rapporte la console et ce que le test a lu. */
 export async function observerPage(chrome: string, site: string, visite: Visite): Promise<Observation> {
   const profil = mkdtempSync(join(tmpdir(), 'gobai-chrome-'));                         // profil neuf à chaque essai
-  const rendu = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-blink-features=WebGPU']; // sans carte graphique : WebGL 2 dessiné par le processeur (SwiftShader) ; WebGPU, instable sans carte, est retiré comme sur un navigateur qui ne l'a pas
+  const rendu = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']; // sans carte graphique : WebGL 2 dessiné par le processeur (SwiftShader)
   const options = ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', ...rendu, '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank']; // sans écran, pilotable
   const navigateur = spawn(chrome, options, { stdio: ['ignore', 'ignore', 'pipe'], detached: true }); // Chrome annonce son port de pilotage sur la sortie d'erreur ; il reçoit son propre groupe de processus
   try {   // tout ce qui suit se termine par l'arrêt de Chrome
@@ -105,6 +105,7 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
       });
     await envoyer('Runtime.enable');                                                   // écoute la console et les erreurs
     await envoyer('Log.enable');                                                       // écoute le journal du navigateur
+    await envoyer('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.gpu;' }); // sans carte graphique, WebGPU n'a aucun adaptateur : la page se comporte comme dans un navigateur sans WebGPU
     if (visite.fuseau) await envoyer('Emulation.setTimezoneOverride', { timezoneId: visite.fuseau }); // heure locale choisie par le test
     if (visite.langues) {   // langues choisies par le test
       const agent = (await envoyer('Browser.getVersion')).result?.userAgent ?? '';     // identité du navigateur, gardée telle quelle

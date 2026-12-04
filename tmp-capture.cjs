@@ -4,7 +4,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const fuseau = (h) => { const a = ((h - new Date().getUTCHours() + 36) % 24) - 12; return a === 0 ? 'Etc/GMT' : `Etc/GMT${a > 0 ? '-' : '+'}${Math.abs(a)}`; };
 async function visiter(site, { heure, tel, chemin = '/', molette = 0, image, attente = 4000 }) {
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), 'essai-chrome-'));
-  const nav = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-blink-features=WebGPU', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
+  const nav = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
   try {
     const port = await new Promise((ok, ko) => { let j = ''; nav.stderr.on('data', (m) => { j += m; const t = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(j); if (t) ok(t[1]); }); nav.once('exit', () => ko(new Error('Chrome arrêté'))); });
     const onglet = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -15,7 +15,7 @@ async function visiter(site, { heure, tel, chemin = '/', molette = 0, image, att
       if (m.method === 'Runtime.exceptionThrown') messages.push('erreur ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
       if (m.method === 'Log.entryAdded') messages.push('journal ' + m.params.entry.level + ' ' + m.params.entry.text); });
     const envoyer = (methode, params = {}) => new Promise((ok) => { n += 1; attentes.set(n, ok); canal.send(JSON.stringify({ id: n, method: methode, params })); });
-    await envoyer('Runtime.enable'); await envoyer('Page.enable'); await envoyer('Log.enable'); await envoyer('Emulation.setTimezoneOverride', { timezoneId: fuseau(heure) });
+    await envoyer('Runtime.enable'); await envoyer('Page.enable'); await envoyer('Log.enable'); await envoyer('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.gpu;' }); await envoyer('Emulation.setTimezoneOverride', { timezoneId: fuseau(heure) });
     await envoyer('Emulation.setDeviceMetricsOverride', tel ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     if (tel) await envoyer('Emulation.setTouchEmulationEnabled', { enabled: true });
     const t0 = Date.now();
@@ -27,8 +27,6 @@ async function visiter(site, { heure, tel, chemin = '/', molette = 0, image, att
     for (let k = 0; k < molette; k += 1) { await envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 360, deltaX: 0, deltaY: 400 }); await pause(60); }
     if (molette) await pause(2500);
     const etat = (await envoyer('Runtime.evaluate', { expression: "JSON.stringify({ theme: document.documentElement.dataset.theme, toile: (() => { const c = document.querySelector('canvas'); return c ? [c.width, c.height, c.style.width, c.style.height] : null; })(), webgpu: 'gpu' in navigator })", returnByValue: true })).result?.result?.value;
-    const adaptateur = (await envoyer('Runtime.evaluate', { expression: "navigator.gpu ? navigator.gpu.requestAdapter().then((a) => a ? JSON.stringify({ vendeur: a.info?.vendor, architecture: a.info?.architecture, horodatage: a.features.has('timestamp-query') }) : 'aucun') : 'sans API'", awaitPromise: true, returnByValue: true })).result?.result?.value;
-    messages.push('adaptateur ' + adaptateur);
     const photo = await envoyer('Page.captureScreenshot', { format: 'webp', quality: 82 });
     console.log(`=====DEBUT-IMAGE ${image} toile=${premiere}ms etat=${etat} console=${JSON.stringify(messages)}=====`); console.log(photo.result.data.replace(/(.{120})/g, '$1\n')); console.log('=====FIN-IMAGE=====');
     canal.close();
