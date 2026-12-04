@@ -21,19 +21,19 @@ export function servirLeSite(app: NestExpressApplication): void {
   const pages = app.get(PagesService);                                      // pages prêtes en mémoire
   const direct = app.get(DirectService);                                    // visiteurs présents
 
-  app.useStaticAssets(config.dossierFrontend, {
+  app.useStaticAssets(config.dossierFrontend, {   // fichiers du frontend rendus tels quels
     index: false,                                                           // « / » passe par le repli ci-dessous, pour inscrire la version
     redirect: false,                                                        // pas de redirection vers une adresse terminée par « / »
-    setHeaders: (reponse: Response, chemin: string) => {
+    setHeaders: (reponse: Response, chemin: string) => {   // durée de cache choisie fichier par fichier
       const empreinte = chemin.includes(`${sep}assets${sep}`);              // Vite range là les fichiers nommés par empreinte
       reponse.setHeader('Cache-Control', empreinte ? CACHE_EMPREINTE : CACHE_COURT); // cache long ou court selon le fichier
     },
   });
 
-  app.use((requete: Request, reponse: Response, suite: NextFunction) => {
+  app.use((requete: Request, reponse: Response, suite: NextFunction) => {   // repli : toute vue rend l'application
     const lecture = requete.method === 'GET' || requete.method === 'HEAD';  // seules les lectures rendent une page
     if (!lecture || !estUneVue(requete.path)) return suite();               // API et fichiers absents : NestJS répond
-    if (direct.complet) {
+    if (direct.complet) {   // plafond de visiteurs atteint
       reponse.status(503).setHeader('Retry-After', '15');                   // plafond atteint : revenir dans quinze secondes
       reponse.setHeader('Cache-Control', 'no-store');                       // la page d'attente n'est jamais gardée
       return reponse.type('html').send(pages.attente);                      // page d'attente, qui se recharge seule

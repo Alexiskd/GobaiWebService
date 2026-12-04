@@ -6,7 +6,7 @@ import { calculerVersion, inscrireVersion } from './pages';     // version du si
 
 /** Pages du frontend, lues une seule fois au démarrage : aucune lecture de disque par visiteur. */
 @Injectable()
-export class PagesService {
+export class PagesService {   // les pages sont lues une seule fois
   /** Version du site en ligne. */
   readonly version: string;
 
@@ -16,7 +16,7 @@ export class PagesService {
   /** Page d'attente, servie quand le plafond de visiteurs est atteint. */
   readonly attente: string;
 
-  constructor(config: ConfigService) {
+  constructor(config: ConfigService) {   // lecture au démarrage du serveur
     const page = readFileSync(join(config.dossierFrontend, 'index.html'), 'utf8');        // page compilée par Vite
     this.version = calculerVersion(config.commit, page);                                  // commit de Render, sinon empreinte
     this.accueil = inscrireVersion(page, this.version);                                   // la page connaît sa version

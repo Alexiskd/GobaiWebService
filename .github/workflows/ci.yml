@@ -1,27 +1,27 @@
 # CI : rejoue la commande de build de Render, puis les tests, à chaque PR et à chaque fusion.
 name: CI
 
-on:
+on:  # quand la CI se lance
   pull_request:                       # chaque PR est vérifiée avant la question de fusion
-  push:
+  push:  # à chaque commit poussé
     branches: [main]                  # main est vérifiée de nouveau après la fusion
 
-permissions:
+permissions:  # droits donnés à la CI
   contents: read                      # la CI lit le dépôt, elle n'y écrit rien
 
-concurrency:
+concurrency:  # exécutions simultanées
   group: ci-${{ github.ref }}         # une seule exécution par branche
   cancel-in-progress: true            # un nouveau commit annule l'exécution précédente
 
-jobs:
-  verifier:
-    name: Build, tests, console vide
+jobs:  # travaux de la CI
+  verifier:  # un seul travail : tout vérifier, dans l'ordre
+    name: Build, tests, console vide  # nom affiché dans GitHub
     runs-on: ubuntu-latest            # image qui fournit Google Chrome pour le test de la console
     timeout-minutes: 15               # garde-fou : jamais d'exécution bloquée
-    steps:
+    steps:  # étapes du travail
       - uses: actions/checkout@v5     # récupère le dépôt
       - uses: actions/setup-node@v5   # installe Node
-        with:
+        with:  # réglage de l'étape
           node-version-file: .node-version   # la même version que sur Render
       - run: npm run build            # la commande de build unique : installe les versions du verrou, puis frontend et backend
       - run: npm test                 # tests unitaires, puis tests du site démarré, console de Chrome comprise

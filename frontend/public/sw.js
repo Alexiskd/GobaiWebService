@@ -5,9 +5,9 @@ self.addEventListener('install', () => {
   self.skipWaiting();                                              // prend la place de l'ancien service sans attendre
 });
 
-self.addEventListener('activate', (evenement) => {
-  evenement.waitUntil(
-    caches
+self.addEventListener('activate', (evenement) => {   // quand ce service prend la main
+  evenement.waitUntil(   // le navigateur attend la fin du ménage
+    caches   // caches du site sur cet appareil
       .keys()                                                      // liste des caches laissés par l'ancienne version
       .then((noms) => Promise.all(noms.map((nom) => caches.delete(nom))))   // efface chacun d'eux
       .then(() => self.registration.unregister()),                 // puis ce service se désinstalle lui-même

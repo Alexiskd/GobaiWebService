@@ -7,7 +7,7 @@ import { lireEntier } from './lecture';          // lecture prudente des nombres
  * Aucune clé n'est écrite dans le dépôt : elles vivent dans Render (ENF-41).
  */
 @Injectable()
-export class ConfigService {
+export class ConfigService {   // service partagé par tout le serveur
   /** Port d'écoute : Render le fournit dans PORT. */
   readonly port = lireEntier(process.env.PORT, 3001);
 

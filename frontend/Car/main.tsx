@@ -5,7 +5,7 @@ import { suivreLeDirect } from './Computing/direct';     // lien permanent avec 
 import { Fairing } from './Fairing/Fairing';             // interface de l'application
 
 const racine = document.getElementById('racine');        // conteneur prévu dans index.html
-if (racine) {
+if (racine) {   // la page contient bien le conteneur
   createRoot(racine).render(                             // dessine l'interface dans le conteneur
     <StrictMode>
       <Fairing />

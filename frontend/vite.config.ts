@@ -12,26 +12,26 @@ function chemin(fichier: string): string {
 
 /** Branche la palette Orbite sur le build : jetons CSS et couleur de thème des pages. */
 function orbite(): Plugin {
-  return {
+  return {   // greffon Vite
     name: 'gobai-orbite',                                       // nom affiché par Vite en cas d'erreur
-    buildStart() {
+    buildStart() {   // au début de chaque build
       writeFileSync(chemin('./Car/Fairing/theme/orbite.css'), jetonsCss(palette));   // écrit les jetons avant la lecture de app.css
     },
-    transformIndexHtml() {
+    transformIndexHtml() {   // pour chaque page HTML
       return [{ tag: 'meta', attrs: { name: 'theme-color', content: palette.nuit.bg }, injectTo: 'head' }]; // barre du navigateur à la couleur du fond
     },
   };
 }
 
-export default defineConfig({
+export default defineConfig({   // configuration lue par Vite
   plugins: [orbite(), tailwindcss()],                           // la palette d'abord, Tailwind ensuite
   esbuild: { jsx: 'automatic' },                                // JSX de React compilé par Vite, sans greffon
-  build: {
-    rollupOptions: {
+  build: {   // réglages du build
+    rollupOptions: {   // entrées du build
       input: { index: chemin('./index.html'), attente: chemin('./attente.html') },   // deux pages : l'application et la page d'attente
     },
   },
-  server: {
+  server: {   // serveur de développement
     proxy: { '/api': 'http://localhost:3001' },                 // en développement, /api va au serveur NestJS
   },
 });

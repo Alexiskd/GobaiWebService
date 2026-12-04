@@ -10,4 +10,4 @@ import { PagesService } from './statique/pages.service';         // pages du fro
   controllers: [SanteController, DirectController],              // routes servies sous /api/v1
   providers: [ConfigService, PagesService, DirectService],       // services partagés par ces routes
 })
-export class SocleModule {}
+export class SocleModule {}   // classe vide : tout est dit par le décorateur

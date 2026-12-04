@@ -15,7 +15,7 @@ export interface Observation {
 interface MessageChrome {
   id?: number;                                    // numéro de la commande à laquelle Chrome répond
   method?: string;                                // nom de l'évènement annoncé par Chrome
-  params?: {
+  params?: {   // détail de l'évènement
     type?: string;                                                               // niveau d'un appel à console.*
     args?: { value?: unknown }[];                                                // ce que la page a écrit dans la console
     exceptionDetails?: { text?: string; exception?: { description?: string } };  // erreur JavaScript non rattrapée
@@ -26,7 +26,7 @@ interface MessageChrome {
 
 /** Cherche Google Chrome sur la machine ; rend '' s'il est absent. */
 export function trouverChrome(): string {
-  for (const nom of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) {
+  for (const nom of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) {   // noms possibles du navigateur selon la machine
     if (spawnSync(nom, ['--version'], { stdio: 'ignore' }).status === 0) return nom;   // premier navigateur qui répond
   }
   return '';                                                                           // aucun navigateur : le test sera sauté
@@ -37,10 +37,10 @@ export async function observerPage(chrome: string, adresse: string, attente = 30
   const profil = mkdtempSync(join(tmpdir(), 'gobai-chrome-'));                         // profil neuf à chaque essai
   const options = ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank']; // sans écran, pilotable
   const navigateur = spawn(chrome, options, { stdio: ['ignore', 'ignore', 'pipe'], detached: true }); // Chrome annonce son port de pilotage sur la sortie d'erreur ; il reçoit son propre groupe de processus
-  try {
-    const port = await new Promise<string>((resoudre, rejeter) => {
+  try {   // tout ce qui suit se termine par l'arrêt de Chrome
+    const port = await new Promise<string>((resoudre, rejeter) => {   // attend que Chrome annonce son port
       let journal = '';                                                                // sortie d'erreur lue jusqu'ici
-      navigateur.stderr.on('data', (morceau: Buffer) => {
+      navigateur.stderr.on('data', (morceau: Buffer) => {   // à chaque texte écrit par Chrome
         journal += morceau.toString();                                                 // accumule la sortie
         const trouve = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(journal); // ligne qui donne le port
         if (trouve) resoudre(trouve[1]);                                               // port de pilotage connu
@@ -50,7 +50,7 @@ export async function observerPage(chrome: string, adresse: string, attente = 30
     const ouverture = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' }); // ouvre un onglet vide
     const onglet = (await ouverture.json()) as { webSocketDebuggerUrl: string };       // adresse de pilotage de l'onglet
     const canal = new WebSocket(onglet.webSocketDebuggerUrl);                          // canal de pilotage
-    await new Promise<void>((resoudre, rejeter) => {
+    await new Promise<void>((resoudre, rejeter) => {   // attend l'ouverture du canal
       canal.addEventListener('open', () => resoudre());                                // canal prêt
       canal.addEventListener('error', () => rejeter(new Error('canal de pilotage refusé'))); // canal refusé
     });
@@ -58,7 +58,7 @@ export async function observerPage(chrome: string, adresse: string, attente = 30
     const messages: string[] = [];                                                     // console de la page
     const attentes = new Map<number, (reponse: MessageChrome) => void>();              // commandes en attente de réponse
     let numero = 0;                                                                    // numéro de la dernière commande
-    canal.addEventListener('message', (evenement) => {
+    canal.addEventListener('message', (evenement) => {   // à chaque message envoyé par Chrome
       const recu = JSON.parse(String(evenement.data)) as MessageChrome;                // message de Chrome
       if (recu.id !== undefined) attentes.get(recu.id)?.(recu);                        // réponse à une commande
       if (recu.method === 'Runtime.consoleAPICalled') messages.push(`console.${recu.params?.type} : ${recu.params?.args?.[0]?.value}`); // appel à console.*
@@ -68,8 +68,8 @@ export async function observerPage(chrome: string, adresse: string, attente = 30
       const duSite = !entree?.url || entree.url.startsWith(origine);                   // les fichiers d'un autre site ne dépendent pas de ce build
       if (entree && entree.level !== 'verbose' && duSite) messages.push(`${entree.level} : ${entree.text} ${entree.url ?? ''}`); // requête échouée, avertissement
     });
-    const envoyer = (methode: string, parametres: object = {}): Promise<MessageChrome> =>
-      new Promise((resoudre) => {
+    const envoyer = (methode: string, parametres: object = {}): Promise<MessageChrome> =>   // envoie une commande et attend sa réponse
+      new Promise((resoudre) => {   // résolue à l'arrivée de la réponse
         numero += 1;                                                                   // nouveau numéro de commande
         attentes.set(numero, resoudre);                                                // la réponse portera ce numéro
         canal.send(JSON.stringify({ id: numero, method: methode, params: parametres })); // envoi de la commande
@@ -78,27 +78,27 @@ export async function observerPage(chrome: string, adresse: string, attente = 30
     await envoyer('Log.enable');                                                       // écoute le journal du navigateur
     await envoyer('Page.navigate', { url: adresse });                                  // ouvre la page à observer
     await patienter(attente);                                                          // laisse la page se dessiner
-    const lire = async (expression: string): Promise<unknown> =>
+    const lire = async (expression: string): Promise<unknown> =>   // évalue une expression dans la page
       (await envoyer('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value; // valeur lue dans la page
     const fond = String(await lire('getComputedStyle(document.body).backgroundColor')); // couleur de fond réelle
     const rendu = (await lire('document.querySelector("main") !== null')) === true;     // l'interface est-elle dans la page ?
     canal.close();                                                                     // fin du pilotage
     return { messages, fond, rendu };                                                  // rapport du test
-  } finally {
+  } finally {   // nettoyage, que l'observation ait réussi ou non
     const fin = new Promise<void>((resoudre) => navigateur.once('exit', () => resoudre())); // fin réelle du navigateur
-    if (navigateur.exitCode === null) {
+    if (navigateur.exitCode === null) {   // Chrome tourne encore
       navigateur.kill();                                                               // demande à Chrome de s'arrêter, même après un échec
       await fin;                                                                       // attend la fin du processus principal
     }
-    try {
+    try {   // arrêt du groupe de processus
       if (navigateur.pid) process.kill(-navigateur.pid, 'SIGKILL');                    // arrête aussi les processus fils encore en vie
-    } catch {
+    } catch {   // groupe déjà arrêté
       // le groupe a déjà disparu : rien à arrêter
     }
     await patienter(200);                                                              // laisse le système fermer leurs fichiers
-    try {
+    try {   // effacement du profil
       rmSync(profil, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); // efface le profil jetable
-    } catch {
+    } catch {   // effacement impossible
       // un profil temporaire resté sur le disque ne change pas le résultat du test
     }
   }
