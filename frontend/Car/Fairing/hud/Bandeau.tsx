@@ -27,7 +27,7 @@ function Direct() {
 export function Bandeau() {
   return (
     // panneau au rayon de 18 px, filet de 1 px, ombre portée : toute la largeur sur téléphone, en haut à gauche sur ordinateur
-    <header className="absolute inset-x-3 top-[max(12px,env(safe-area-inset-top))] flex items-center gap-[11px] rounded-[18px] border border-edge bg-panel py-[7px] pr-[15px] pl-[7px] shadow-hud sm:inset-x-auto sm:top-4 sm:left-4">
+    <header className="absolute inset-x-3 top-[max(12px,env(safe-area-inset-top))] flex items-center gap-[11px] rounded-[18px] border border-edge bg-panel py-[7px] pr-[15px] pl-[7px] shadow-hud md:inset-x-auto md:top-4 md:left-4">
       {/* tuile du logo : 36 px, sur le fond surélevé ; la marge vaut un huitième de l'emblème (charte p. 3) */}
       <span className="size-9 shrink-0 rounded-[10px] border border-rule bg-raised p-[2.6px]">
         {/* emblème dessiné à la main : décoratif, donc sans texte de remplacement */}
@@ -44,7 +44,7 @@ export function Bandeau() {
             {/* nom : encre, graisse 700 */}
             <span className="font-bold">Go白ناन्टех</span>{' '}
             {/* suite : gris doux, graisse 400, masquée sur téléphone */}
-            <span className="font-normal text-soft max-sm:hidden">α΄一하나א</span>{' '}
+            <span className="font-normal text-soft max-md:hidden">α΄一하나א</span>{' '}
             {/* sujet du site : lu par les moteurs de recherche et les lecteurs d'écran, sans être affiché (ENF-61) */}
             <span className="sr-only">{textes.sujet}</span>
           </h1>

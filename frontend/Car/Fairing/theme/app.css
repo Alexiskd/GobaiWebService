@@ -2,6 +2,7 @@
 @import "@fontsource-variable/google-sans/wght.css";      /* Google Sans, servie par le site lui-même */
 @import "./orbite.css";                                   /* jetons de la palette Orbite, écrits au build depuis palette.js */
 @import "./typographie.css";                              /* échelle typographique de la charte */
+@import "../kit/kit.css";                                 /* kit du Fairing : barre d'outils, boutons, panneaux, menus */
 
 @custom-variant jour (&:where([data-theme='jour'] *));    /* préfixe « jour: » : la règle ne vaut qu'en thème jour */
 
@@ -21,6 +22,10 @@ html,  /* la page */
 body,  /* son corps */
 #racine {  /* et le conteneur de l'interface */
   height: 100%;                             /* la scène occupera tout l'écran */
+}
+
+#racine {  /* l'interface forme un plan à part */
+  isolation: isolate;                       /* les menus, dessinés hors d'elle, passent toujours au-dessus */
 }
 
 body {  /* texte de base et couleurs de la page */

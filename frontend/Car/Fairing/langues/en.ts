@@ -4,4 +4,26 @@ import type { fr } from './fr.ts';   // le français sert de modèle : mêmes cl
 export const en: typeof fr = {
   direct: 'Live',                    // badge du bandeau
   sujet: 'Live 3D solar system',     // sujet du site
+  outils: 'Tools',                   // nom de la barre d'outils
+  menu: 'Menu',                      // nom du bouton ⋯
+  fermer: 'Close',                   // nom du bouton qui ferme une fenêtre
+  boutons: {   // libellés de la barre d'outils
+    astres: 'Bodies',                // ouvre la fenêtre des astres
+    itineraire: 'Route',             // ouvre l'Itinéraire
+    informations: 'Info',            // ouvre les Informations
+  },
+  fenetres: {   // titres des fenêtres
+    astres: 'Bodies',                // arbre des astres
+    itineraire: 'Route',             // départ, arrivée, trajets
+    informations: 'Information',     // fiche de l'astre suivi
+    donnees: 'Data',                 // couches et fonds de carte
+    node: 'Node',                    // sources, dépôts, paramètres
+    galerie: 'Gallery',              // médias par famille d'astres
+  },
+  theme: {   // choix du thème, dans le menu
+    titre: 'Theme',                  // titre du groupe
+    auto: 'Auto',                    // suit l'heure locale
+    jour: 'Day',                     // thème jour gardé
+    nuit: 'Night',                   // thème nuit gardé
+  },
 };
