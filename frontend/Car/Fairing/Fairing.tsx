@@ -1,4 +1,5 @@
 import { Scene } from '../engines/systeme-solaire/Scene.tsx';   // scène 3D, sous le HUD
+import { EcranDeChargement } from './chargement/EcranDeChargement.tsx';   // écran de chargement, par-dessus tout
 import { Fenetre } from './fenetres/Fenetre.tsx';       // fenêtre ouverte, sur le côté droit
 import { Bandeau } from './hud/Bandeau.tsx';            // bandeau de titre
 import { BarreOutils } from './hud/BarreOutils.tsx';    // barre d'outils de l'ordinateur
@@ -19,6 +20,8 @@ export function Fairing() {
       <FeuilleMenu />
       {/* la fenêtre ouverte, s'il y en a une : en haut à droite sur ordinateur, en bas sur téléphone */}
       <Fenetre />
+      {/* par-dessus tout, jusqu'à la première image de la scène */}
+      <EcranDeChargement />
     </main>
   );
 }

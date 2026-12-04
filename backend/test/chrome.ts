@@ -122,23 +122,27 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
     if (visite.ecran) await envoyer('Emulation.setTouchEmulationEnabled', { enabled: true });   // écran tactile : la page se sait touchée au doigt
     const evaluer = async (expression: string): Promise<unknown> =>   // évalue une expression dans la page
       (await envoyer('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;   // sa valeur, copiée hors de la page
+    const poser = async (pause: number): Promise<void> => {   // laisse la page répondre au geste
+      await patienter(pause);                                                          // temps du chargement ou du fondu
+      await envoyer('Runtime.evaluate', { expression: 'new Promise((fin) => requestAnimationFrame(() => requestAnimationFrame(fin)))', awaitPromise: true }); // puis deux images dessinées : la page a fini de répondre, même ralentie par la scène
+    };
     const lus: unknown[] = [];                                                         // lectures du parcours
     for (const geste of visite.parcours) {   // chaque geste, dans l'ordre
       if ('ouvrir' in geste) {   // charger une adresse
         await envoyer('Page.navigate', { url: `${site}${geste.ouvrir}` });             // ouvre la page
-        await patienter(PAUSES.ouvrir);                                                // la laisse se dessiner, police comprise
+        await poser(PAUSES.ouvrir);                                                    // la laisse se dessiner, police comprise
       } else if ('cliquer' in geste) {   // cliquer sur un élément
         const centre = (await evaluer(`(() => { const cadre = document.querySelector(${JSON.stringify(geste.cliquer)}).getBoundingClientRect(); return { x: cadre.left + cadre.width / 2, y: cadre.top + cadre.height / 2 }; })()`)) as { x: number; y: number } | undefined; // centre de l'élément à l'écran
         if (!centre) throw new Error(`élément introuvable : ${geste.cliquer}`);        // le parcours s'arrête sur un message clair
         await envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', ...centre });  // la souris vient sur l'élément
         await envoyer('Input.dispatchMouseEvent', { type: 'mousePressed', ...centre, button: 'left', clickCount: 1 });    // bouton gauche enfoncé
         await envoyer('Input.dispatchMouseEvent', { type: 'mouseReleased', ...centre, button: 'left', clickCount: 1 });   // puis relâché
-        await patienter(PAUSES.geste);                                                 // laisse l'interface répondre
+        await poser(PAUSES.geste);                                                     // laisse l'interface répondre
       } else if ('taper' in geste) {   // appuyer sur une touche
         const touche = { key: geste.taper, code: geste.taper, windowsVirtualKeyCode: 27 };   // Échap, seule touche des parcours
         await envoyer('Input.dispatchKeyEvent', { type: 'keyDown', ...touche });       // touche enfoncée
         await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', ...touche });         // puis relâchée
-        await patienter(PAUSES.geste);                                                 // laisse l'interface répondre
+        await poser(PAUSES.geste);                                                     // laisse l'interface répondre
       } else if ('capturer' in geste) {   // photographier l'écran
         lus.push((await envoyer('Page.captureScreenshot', { format: 'png' })).result?.data);   // image gardée pour le rapport
       } else {   // lire la page
