@@ -1,39 +1,19 @@
 /**
- * Palette « Orbite » : la seule source des couleurs de l'application (charte graphique, p. 4 à 6).
+ * Palette « Orbite » : la seule source des couleurs de l'application (charte graphique, p. 5).
  * Chaque clé est le nom du jeton CSS : `bg` devient `--color-bg`, et la classe Tailwind `bg-bg`.
  */
 export const palette = {
   /** Thème nuit, le thème par défaut : un fond presque noir qui prolonge l'espace. */
   nuit: {
-    bg: '#05070D',                       // Fond : la page et la scène
-    panel: '#0A0F1C',                    // Panneau : fenêtres, bandeau, menus
-    raised: '#111A2E',                   // Surélevé : tuiles, champs, lignes actives
-    ink: '#F4F7FF',                      // Encre : titres et texte
-    soft: '#9DAAC4',                     // Doux : texte secondaire
-    faint: '#68758E',                    // Estompé : repères décoratifs
-    primary: '#8BAEFF',                  // Primaire : action, sélection
-    'primary-light': '#B5CAFF',          // Clair : survol du bouton plein
-    'primary-dark': '#5E82D5',           // Sombre : appui, variante
-    'on-primary': '#08152C',             // Sur primaire : texte posé sur le bleu
-    edge: 'rgba(177, 199, 255, 0.17)',   // Bord de panneau
-    rule: 'rgba(177, 199, 255, 0.14)',   // Filet de séparation
-    shadow: 'rgba(0, 0, 0, 0.5)',        // Ombre portée : noir à 50 %, relevé sur le dessin du bandeau (charte p. 4)
-  },
-  /** Thème jour : blanc gris, jamais blanc pur. Seules les couleurs qui changent avec le thème sont écrites ici. */
-  jour: {
-    bg: '#EEF2F9',                       // Fond
-    panel: '#F9FBFF',                    // Panneau
-    raised: '#E4EAF5',                   // Surélevé
-    ink: '#10162A',                      // Encre
-    soft: '#4A5672',                     // Doux
-    faint: '#8B96A9',                    // Estompé
-    edge: 'rgba(74, 86, 114, 0.17)',     // Bord de panneau : le doux du jour à 17 %, relevé sur le dessin du bandeau (charte p. 4)
-    rule: 'rgba(74, 86, 114, 0.14)',     // Filet de séparation : le doux du jour à 14 %
-    shadow: 'rgba(16, 22, 42, 0.16)',    // Ombre portée : l'encre du jour à 16 %, relevée sur le même dessin
-  },
-  /** Les deux seules couleurs hors palette (charte p. 4) : elles ne changent pas avec le thème. */
-  marque: {
-    infinity: '#0000FF',                 // Signe ∞ devant le nom : bleu pur
-    live: '#FF3B30',                     // Badge « En direct » : rouge
+    bg: '#05070D',               // Fond : la page et la scène
+    panel: '#0A0F1C',            // Panneau : fenêtres, bandeau, menus
+    raised: '#111A2E',           // Surélevé : tuiles, champs, lignes actives
+    ink: '#F4F7FF',              // Encre : titres et texte
+    soft: '#9DAAC4',             // Doux : texte secondaire
+    faint: '#68758E',            // Estompé : repères décoratifs
+    primary: '#8BAEFF',          // Primaire : action, sélection
+    'primary-light': '#B5CAFF',  // Clair : survol du bouton plein
+    'primary-dark': '#5E82D5',   // Sombre : appui, variante
+    'on-primary': '#08152C',     // Sur primaire : texte posé sur le bleu
   },
 };

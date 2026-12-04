@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url';                       // chemin de fic
 import tailwindcss from '@tailwindcss/vite';                    // Tailwind CSS v4 pour Vite
 import { defineConfig, type Plugin } from 'vite';               // configuration typée de Vite
 import { palette } from './Car/Fairing/theme/palette.js';       // palette Orbite, seule source des couleurs
-import { amorce } from './Car/Fairing/theme/theme.ts';          // script qui pose le thème de l'heure
 import { jetonsCss } from './Car/Fairing/theme/variables.js';   // traduction de la palette en jetons CSS
 
 /** Chemin d'un fichier du frontend, à partir de ce dossier. */
@@ -11,7 +10,7 @@ function chemin(fichier: string): string {
   return fileURLToPath(new URL(fichier, import.meta.url));      // indépendant du dossier de travail
 }
 
-/** Branche la palette Orbite sur le build : jetons CSS, couleur de thème et thème de l'heure dans chaque page. */
+/** Branche la palette Orbite sur le build : jetons CSS et couleur de thème des pages. */
 function orbite(): Plugin {
   return {   // greffon Vite
     name: 'gobai-orbite',                                       // nom affiché par Vite en cas d'erreur
@@ -19,10 +18,7 @@ function orbite(): Plugin {
       writeFileSync(chemin('./Car/Fairing/theme/orbite.css'), jetonsCss(palette));   // écrit les jetons avant la lecture de app.css
     },
     transformIndexHtml() {   // pour chaque page HTML
-      return [   // balises ajoutées à l'en-tête, dans cet ordre
-        { tag: 'meta', attrs: { name: 'theme-color', content: palette.nuit.bg }, injectTo: 'head' },   // barre du navigateur à la couleur du fond, nuit par défaut
-        { tag: 'script', children: amorce(), injectTo: 'head' },                                       // thème de l'heure posé avant le premier affichage
-      ];
+      return [{ tag: 'meta', attrs: { name: 'theme-color', content: palette.nuit.bg }, injectTo: 'head' }]; // barre du navigateur à la couleur du fond
     },
   };
 }

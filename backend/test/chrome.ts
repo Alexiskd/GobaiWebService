@@ -4,18 +4,11 @@ import { tmpdir } from 'node:os';                        // dossier temporaire d
 import { join } from 'node:path';                        // assemblage de chemins
 import { patienter } from './serveur';                   // pause entre deux étapes
 
-/** Conditions d'une visite : ce que le test règle avant d'ouvrir la page. */
-export interface Visite {
-  lecture: string;                                // expression évaluée dans la page à la fin de la visite
-  fuseau?: string;                                // fuseau horaire de la page : il fixe son heure locale
-  langues?: string;                               // langues du navigateur, par ordre de préférence
-  ecran?: { largeur: number; hauteur: number };   // écran de téléphone ; sans lui, la fenêtre d'ordinateur de Chrome
-}
-
 /** Ce que Chrome a vu en ouvrant une page. */
 export interface Observation {
   messages: string[];   // tout ce qui est arrivé dans la console
-  lu: unknown;          // valeur de l'expression lue dans la page
+  fond: string;         // couleur de fond calculée de la page
+  rendu: boolean;       // vrai si l'interface a été dessinée
 }
 
 /** Message du protocole de pilotage de Chrome (DevTools), réduit à ce que le test lit. */
@@ -28,10 +21,7 @@ interface MessageChrome {
     exceptionDetails?: { text?: string; exception?: { description?: string } };  // erreur JavaScript non rattrapée
     entry?: { level?: string; text?: string; url?: string };                     // entrée du journal du navigateur
   };
-  result?: {   // réponse à une commande
-    result?: { value?: unknown };                 // valeur rendue par une expression évaluée
-    userAgent?: string;                           // identité du navigateur
-  };
+  result?: { result?: { value?: unknown } };      // valeur rendue par une expression évaluée
 }
 
 /** Cherche Google Chrome sur la machine ; rend '' s'il est absent. */
@@ -42,8 +32,8 @@ export function trouverChrome(): string {
   return '';                                                                           // aucun navigateur : le test sera sauté
 }
 
-/** Ouvre l'adresse dans Chrome sans écran, aux conditions de la visite, puis rapporte la console et ce que le test lit dans la page. */
-export async function observerPage(chrome: string, adresse: string, visite: Visite, attente = 3000): Promise<Observation> {
+/** Ouvre l'adresse dans Chrome sans écran, puis rapporte la console, le fond et le rendu. */
+export async function observerPage(chrome: string, adresse: string, attente = 3000): Promise<Observation> {
   const profil = mkdtempSync(join(tmpdir(), 'gobai-chrome-'));                         // profil neuf à chaque essai
   const options = ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank']; // sans écran, pilotable
   const navigateur = spawn(chrome, options, { stdio: ['ignore', 'ignore', 'pipe'], detached: true }); // Chrome annonce son port de pilotage sur la sortie d'erreur ; il reçoit son propre groupe de processus
@@ -86,19 +76,14 @@ export async function observerPage(chrome: string, adresse: string, visite: Visi
       });
     await envoyer('Runtime.enable');                                                   // écoute la console et les erreurs
     await envoyer('Log.enable');                                                       // écoute le journal du navigateur
-    if (visite.fuseau) await envoyer('Emulation.setTimezoneOverride', { timezoneId: visite.fuseau }); // heure locale choisie par le test
-    if (visite.langues) {   // langues choisies par le test
-      const agent = (await envoyer('Browser.getVersion')).result?.userAgent ?? '';     // identité du navigateur, gardée telle quelle
-      await envoyer('Emulation.setUserAgentOverride', { userAgent: agent, acceptLanguage: visite.langues }); // langues annoncées à la page
-    }
-    if (visite.ecran) {   // écran de téléphone
-      await envoyer('Emulation.setDeviceMetricsOverride', { width: visite.ecran.largeur, height: visite.ecran.hauteur, deviceScaleFactor: 3, mobile: true }); // taille et densité d'un téléphone
-    }
     await envoyer('Page.navigate', { url: adresse });                                  // ouvre la page à observer
     await patienter(attente);                                                          // laisse la page se dessiner
-    const lu = (await envoyer('Runtime.evaluate', { expression: visite.lecture, returnByValue: true })).result?.result?.value; // valeur lue dans la page
+    const lire = async (expression: string): Promise<unknown> =>   // évalue une expression dans la page
+      (await envoyer('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value; // valeur lue dans la page
+    const fond = String(await lire('getComputedStyle(document.body).backgroundColor')); // couleur de fond réelle
+    const rendu = (await lire('document.querySelector("main") !== null')) === true;     // l'interface est-elle dans la page ?
     canal.close();                                                                     // fin du pilotage
-    return { messages, lu };                                                           // rapport du test
+    return { messages, fond, rendu };                                                  // rapport du test
   } finally {   // nettoyage, que l'observation ait réussi ou non
     const fin = new Promise<void>((resoudre) => navigateur.once('exit', () => resoudre())); // fin réelle du navigateur
     if (navigateur.exitCode === null) {   // Chrome tourne encore

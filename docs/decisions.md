@@ -11,8 +11,8 @@ puis reportée dans le cahier des charges (12.4).
 - La colonne « État » du cahier des charges décrit l'ancienne version : elle est ignorée. Les priorités sont gardées.
 - Le chapitre 13 (hors périmètre) liste ce qui ne doit jamais être recréé.
 - Le cahier des charges fait foi pour le fonctionnel, la charte pour le visuel ; dans la charte, la palette Orbite tranche.
-- Si les deux documents se contredisent, ou si un point n'est couvert par aucun, rien n'est inventé au-delà du nécessaire.
-- Depuis le 4 décembre 2026 à 15 h, le porteur ne veut plus de question. Pour une contradiction, un point manquant ou une question de l'annexe C, la lecture qui invente le moins est retenue, notée dans ce journal avec son origine, et se change d'un mot du porteur.
+- Si les deux documents se contredisent, ou si un point n'est couvert par aucun, la question est posée. Rien n'est inventé.
+- Les questions de l'annexe C sont posées avant le lot qu'elles concernent.
 - Un lot, une branche, une pull request. Aucune fusion sans l'accord du porteur.
 
 ## Plan
@@ -28,8 +28,6 @@ Quatre ajustements à l'ordre de départ :
 - Le catalogue (5.2) et l'écran de chargement (5.15) vont au lot 3.
 - Les balises de base et les fichiers de validation sont posés dès le lot 1 ; le reste du référencement au lot 12.
 - Les exigences « Souhaité » passent en dernière PR de leur lot.
-
-Le lot 2 se découpe ainsi : thèmes, typographie, langues et bandeau ; puis kit, barre d'outils, menu ⋯ et fenêtres sur ordinateur ; puis téléphone.
 
 Hors de cette reconstruction : la migration vers la stack GO- et les applications Android et iOS (lots M et N de la feuille de route).
 
@@ -49,18 +47,6 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 4 déc. 2026 | 1 | Pas de `render.yaml` tant que le service gobai-space n'est pas visible : les commandes de build et de démarrage gardent leurs noms | Service Render introuvable depuis le connecteur |
 | 4 déc. 2026 | 1 | Tests écrits avec le lanceur de Node, sans dépendance ; Chrome est piloté directement pour vérifier la console | ENF-21, ENF-52 |
 | 4 déc. 2026 | 6, 4 | EF-501 et ENF-13 décrivent des corrections de l'ancienne version : ils sont lus comme « ne doit pas se produire » | Règle du prompt |
-| 4 déc. 2026 | 2 | Barre d'outils : Astres, Trajet, Infos, Ombre, puis ⋯. Données et Node en tête du menu ⋯ sur ordinateur, en tuiles sur téléphone | V2 ; charte p. 8 et 9 contre EF-1301 ; lecture proposée, retenue sans réponse |
-| 4 déc. 2026 | 2 | Galerie, Rotation, Cadenas, Verrouillage, E = mc², Mème et Don : dans le menu ⋯ et la feuille Menu, dans cet ordre, après Données et Node | Point manquant ; lecture proposée, retenue sans réponse |
-| 4 déc. 2026 | 2, 11 | Assistant : à la place prévue par le cahier (rail à gauche, bande du bas), dans le style de la charte ; construit au lot 11 | EF-1000 contre charte p. 9 ; lecture proposée, retenue sans réponse |
-| 4 déc. 2026 | 2 | « En direct » : en thème nuit seulement ; au changement de thème, le badge se replie en fondu | Charte p. 4 et 9 contre EF-107 ; lecture proposée, retenue sans réponse |
-| 4 déc. 2026 | 2, 12 | « Système solaire 3D » : dans le titre principal porté par le bandeau, lu par les moteurs de recherche et les lecteurs d'écran, sans être affiché | ENF-61 contre charte p. 4 ; lecture proposée, retenue sans réponse |
-| 4 déc. 2026 | 2 | Thème : il suit l'heure locale, jour de 7 h à 19 h. Le choix gardé passera par une entrée « Thème » (Auto, Jour, Nuit) du menu ⋯. Le bouton Ombre ne change pas le thème | 6.1 ; point manquant ; lecture proposée, retenue sans réponse |
-| 4 déc. 2026 | 2 | Langues : français et anglais ; l'anglais sert pour toute autre langue | ENF-31 ; point manquant ; lecture proposée, retenue sans réponse |
-| 4 déc. 2026 | 2 | Les boutons qui ouvrent une fenêtre arrivent au lot 2, fenêtre vide sous son titre jusqu'au lot qui la remplit ; les boutons d'état et Don arrivent avec leur effet | Point manquant ; lecture proposée, retenue sans réponse |
-| 4 déc. 2026 | 2 | Google Sans est servie par le site (paquet `@fontsource-variable/google-sans`, licence OFL). Elle couvre les graisses 400 à 700 : les graisses 730, 750 et 800 de la charte s'affichent en 700 | Charte p. 7 ; données ouvertes, aucun service tiers |
-| 4 déc. 2026 | 2 | L'échelle typographique est écrite en rem : les pixels du tableau de la charte sont ces rem multipliés par 16 | Charte p. 7 (« 15 px (0,94 rem) ») |
-| 4 déc. 2026 | 2 | Filets et ombre du thème jour, ombre du thème nuit, couleurs du badge : valeurs relevées sur le dessin du bandeau, le texte de la charte ne les donnant pas | Charte p. 4 |
-| 4 déc. 2026 | 2 | Sur téléphone, aucun élément n'est sélectionnable au doigt : la règle vaut pour tout écran tactile | 6.1 |
 
 ## Valeurs provisoires
 
@@ -69,36 +55,38 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | Plafond de visiteurs simultanés | 300, réglable par la variable `VISITEURS_MAX` | Le nombre voulu (chapitre 10) |
 | Page d'attente | En français seulement | Les langues de l'interface (lot 2) |
 | Manifeste | Affichage `standalone`, nom complet aussi en nom court | À l'usage sur téléphone |
-| Heures du thème jour | De 7 h à 19 h, heure locale | Les heures voulues (6.1) |
-| Seuil entre téléphone et ordinateur | 640 px de large | À l'usage |
 
 ## Questions ouvertes
 
-### Restées ouvertes après le lot 1
+### Avant ou pendant le lot 1
 
 - Sur quel compte Render sont le service gobai-space et la base BP ? Ils n'apparaissent pas dans l'espace du connecteur.
-- Le 4 décembre, 33 minutes après la fusion du lot 1, le site servait encore l'ancienne version. Cause probable : le Health Check Path de Render est resté sur `/api/health`, alors que le serveur répond sur `/api/v1/health`.
-- Les deux PDF de référence ne sont pas versionnés dans `docs/` tant que le porteur ne l'a pas dit, le dépôt étant public.
+- Les deux PDF de référence peuvent-ils être versionnés dans `docs/`, le dépôt étant public ?
+- Deux anciennes PR restent ouvertes sur l'ancien code (n° 348 et n° 353) : à fermer ?
 
-### Contradictions relevées dans les lots à venir, avec la lecture qui sera retenue
+### Contradictions relevées, avec la lecture proposée
 
 | Lot | Sujet | Les deux textes | Lecture proposée |
 | --- | --- | --- | --- |
-| 3 | Distance affichée | « Astre le plus lourd le plus proche » (EF-106) ; « centre de l'astre le plus proche » (charte p. 7) | Le cahier : question de fonction |
+| 2 | Barre d'outils | EF-1301 veut Node et Données en boutons directs ; 6.2 et la charte (p. 8-9) montrent Astres, Trajet, Infos, Ombre et ⋯ | Suivre la charte (V2) |
+| 2 | Assistant | EF-1000 le place dans un rail à gauche, toujours présent ; la charte (p. 9) veut les panneaux à droite et ne le dessine pas | À trancher |
+| 2 | « En direct » | EF-107 l'affiche toujours ; la charte (p. 4) en thème nuit seulement | Suivre la charte |
+| 2, 12 | « Système solaire 3D » dans le bandeau | Demandé par ENF-61 ; absent du bandeau de la charte | Titre lu par les moteurs et les lecteurs d'écran, sans texte de la couleur du fond |
+| 3 | Distance affichée | « Astre le plus lourd le plus proche » (EF-106) ; « centre de l'astre le plus proche » (charte p. 7) | À trancher |
 | 4 | Frontières | En or (charte p. 6 et 9) ; en gris (charte, Cartographie, et EF-306) | Gris sur le globe |
 | 4 | Nuages | Gardés par EF-310 ; nuages en temps réel retirés au chapitre 13 | Nuages fixes |
 | 5 | Satellites sans carte | Non affichés par défaut (EF-203) ; « présents » (annexe B) | Dans le catalogue et Paramètres, masqués par défaut |
-| 9 | LiDAR en surfaces pleines | Option désactivée par défaut (EF-605) ; « aucun interrupteur de calque » (4.1) | Un réglage dans Paramètres, pas un bouton de calque |
+| 9 | LiDAR en surfaces pleines | Option désactivée par défaut (EF-605) ; « aucun interrupteur de calque » (4.1) | À trancher |
 
 ### Annexe C et points manquants, par lot
 
-- **Lot 2** : tranché, voir les décisions ; reste, pour la suite du lot, les valeurs du bleu en thème jour (clair, sombre, texte posé dessus), absentes de la charte.
-- **Lot 3** : V5 ; secours si Horizons ou USGS ne répondent pas au démarrage ; vidéo Artemis II à fournir ; « 54 px avec l'astre visé » (charte p. 3) ; contenu de la fenêtre Informations (charte p. 9) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
+- **Lot 2** : V2 ; place des boutons Rotation, Cadenas, Verrouillage, E = mc², Mème, Galerie et Don ; le bouton Ombre choisit-il aussi le thème ; langues de l'interface ; sons ; « 54 px avec l'astre visé » (charte p. 3).
+- **Lot 3** : V5 ; secours si Horizons ou USGS ne répondent pas au démarrage ; vidéo Artemis II à fournir.
 - **Lot 4** : V4, V6 ; licence de Sentinel-2 EOX à vérifier ; liste des sources par pays.
 - **Lot 5** : V10 et lieu d'hébergement des packs ; BP en schéma neuf ou données gardées ; Phobos et Deimos affichés par défaut.
 - **Lot 7** : V3, V7 ; aspect de la navball, absente de la charte.
 - **Lot 8** : moteur d'itinéraire et recherche d'adresses (aucune source au chapitre 8) ; identifiants des partenaires de réservation.
 - **Lot 10** : image du Mème à fournir.
 - **Lot 11** : V8, V9 ; ce que l'assistant ne peut pas actionner ; envoi des médias de la Galerie.
-- **Lot 12** : V13, V14 ; textes légaux et CGV ; forme de la fenêtre de don ; images de partage par astre ; adresse du sitemap dans `robots.txt` ; le robot d'un moteur de recherche lit le bandeau en anglais, le sujet en français restant dans les balises de la page.
+- **Lot 12** : V13, V14 ; textes légaux et CGV ; forme de la fenêtre de don ; images de partage par astre ; adresse du sitemap dans `robots.txt`.
 - V1, V11 et V12 sont réglés par les règles de départ.
