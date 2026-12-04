@@ -1,4 +1,4 @@
-# Flux temporaire : exploration des sources d'imagerie (WMS transparents, côtes, frontières, contours).
+# Flux temporaire : débords des sources, DOM, fonds des WMS, colorimétrie, extraits de CesiumJS.
 name: Exploration
 on:
   push:
@@ -6,14 +6,23 @@ on:
 permissions:
   contents: read
 jobs:
-  explorer:
+  sources:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: pip install --quiet pillow
+      - run: pip install --quiet pillow numpy scipy
+      - run: mkdir wa && cd wa && npm pack world-atlas --silent >/dev/null && tar xzf world-atlas-*.tgz
       - run: python3 explo.py
-      - run: mkdir wa && cd wa && npm pack world-atlas --silent >/dev/null && tar xzf world-atlas-*.tgz && ls -la package && node ../atlas.cjs package/countries-10m.json && node ../atlas.cjs package/countries-50m.json
+  cesium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: bash cesium.sh
