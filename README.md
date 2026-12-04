@@ -12,7 +12,7 @@ Le journal des décisions et des questions ouvertes est dans [`docs/decisions.md
 | `backend/` | Serveur NestJS : API unique sous `/api/v1`, et service du frontend compilé |
 | `backend/src/contrat/` | Formes échangées entre le serveur et le frontend, écrites une seule fois |
 | `frontend/Car/` | Sources du frontend (React, Vite) |
-| `frontend/Car/Fairing/` | Interface ; `theme/palette.js` est la seule source des couleurs (palette Orbite) |
+| `frontend/Car/Fairing/` | Interface : `theme/` (palette Orbite, seule source des couleurs, thèmes jour et nuit, typographie), `hud/` (éléments posés devant la scène), `langues/` (textes en français et en anglais) |
 | `frontend/Car/Computing/` | Adaptateurs client de l'API |
 | `frontend/public/` | Logo, icônes, manifeste, fichiers de validation |
 | `docs/` | Décisions prises au fil des lots |
