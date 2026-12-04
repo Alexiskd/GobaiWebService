@@ -24,6 +24,8 @@ interface Lecture {
   effacee: boolean;    // la barre d'outils est-elle effacée ?
   fenetre: string;     // titre de la fenêtre ouverte, vide sinon
   menu: string[];      // lignes du menu ouvert, « ✓ » après le choix en cours
+  feuille: string[];   // tuiles de la feuille Menu du téléphone, « ✓ » après le choix en cours ; vide si elle est descendue
+  cible: number;       // plus petit côté des boutons que l'on peut toucher, en pixels
 }
 
 /** Expression évaluée dans la page : elle rend une `Lecture`. */
@@ -36,6 +38,8 @@ const LECTURE = `(() => {
   const fenetre = document.querySelector('aside');                  // fenêtre, sur le côté droit
   const affiche = (element) => getComputedStyle(element).display !== 'none';   // l'élément occupe-t-il l'écran ?
   const nom = (bouton) => bouton.textContent || bouton.getAttribute('aria-label');   // libellé d'un bouton, ou son nom s'il ne porte qu'une icône
+  const coche = (ligne) => ligne.textContent + (ligne.getAttribute('aria-checked') === 'true' ? ' ✓' : '');   // libellé, suivi d'une coche si c'est le choix en cours
+  const touchables = [...document.querySelectorAll('button')].filter((bouton) => bouton.getClientRects().length > 0 && !bouton.closest('[inert]'));   // boutons à l'écran et actifs
   return {   // ce que le test lira
     theme: document.documentElement.dataset.theme,   // thème posé sur la page
     langue: document.documentElement.lang,   // langue annoncée par la page
@@ -55,7 +59,9 @@ const LECTURE = `(() => {
     enfonces: [...barre.querySelectorAll('[aria-pressed="true"]')].map(nom),   // boutons dont la fenêtre est ouverte
     effacee: getComputedStyle(barre).opacity === '0',   // barre effacée ou non
     fenetre: affiche(fenetre) && getComputedStyle(fenetre).opacity === '1' ? fenetre.querySelector('h2').textContent : '',   // titre de la fenêtre, si elle se voit
-    menu: [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map((ligne) => ligne.textContent + (ligne.getAttribute('aria-checked') === 'true' ? ' ✓' : '')),   // lignes du menu ouvert
+    menu: [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map(coche),   // lignes du menu ouvert
+    feuille: [...document.querySelectorAll('[role="dialog"] button')].map(coche),   // tuiles de la feuille Menu
+    cible: Math.min(...touchables.map((bouton) => Math.min(bouton.getBoundingClientRect().width, bouton.getBoundingClientRect().height))),   // plus petite cible
   };
 })()`;
 
@@ -68,6 +74,9 @@ const GALERIE: Geste = { cliquer: '[role="menu"] > [role="menuitem"]:nth-child(3
 const AUTO: Geste = { cliquer: '[role="menuitemradio"]:nth-child(2)' };                      // thème : première ligne sous le titre du groupe
 const JOUR: Geste = { cliquer: '[role="menuitemradio"]:nth-child(3)' };                      // thème : deuxième ligne
 const FERMER: Geste = { cliquer: 'aside button' };                                           // bouton Fermer de la fenêtre
+const BOUTON: Geste = { cliquer: 'main > button' };                                          // téléphone : bouton ⋯, sous le bandeau
+const TUILE_GALERIE: Geste = { cliquer: '[role="dialog"] [aria-pressed]:nth-child(6)' };     // téléphone : sixième tuile de fenêtre
+const TUILE_JOUR: Geste = { cliquer: '[role="dialog"] [role="radio"]:nth-child(2)' };        // téléphone : deuxième tuile du thème
 
 const chrome = trouverChrome();                                       // navigateur présent sur la machine, '' sinon
 const sansChrome = chrome ? false : 'Google Chrome est absent de cette machine';   // la CI en a un ; ailleurs ces tests sont sautés
@@ -162,15 +171,23 @@ test('le thème choisi dans le menu est gardé d’une visite à l’autre', { s
   assert.deepEqual([rendu.theme, rendu.teinte], ['nuit', '#05070D']);   // après rechargement aussi
 });
 
-test('sur téléphone : bandeau sur toute la largeur, suite du nom masquée, barre d’outils absente, fenêtre sous le bandeau', { skip: sansChrome }, async () => {   // charte p. 4 et 9, 6.1
-  const { messages, pages } = await visiter({ fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', ecran: { largeur: 390, hauteur: 844 }, parcours: [{ ouvrir: '/galerie' }, LIRE] });   // écran d'iPhone 15, de nuit
-  const [page] = pages;                                                 // une seule lecture
+test('sur téléphone : bandeau sur toute la largeur, bouton ⋯, feuille Menu en tuiles, fenêtre en bas, cibles de 44 px', { skip: sansChrome }, async () => {   // charte p. 4 et 9, 6.3, ENF-33
+  const parcours = [{ ouvrir: '/' }, LIRE, BOUTON, LIRE, TUILE_GALERIE, LIRE, BOUTON, TUILE_JOUR, LIRE];   // monter la feuille, ouvrir la Galerie, puis choisir le thème jour
+  const { messages, pages } = await visiter({ fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', ecran: { largeur: 390, hauteur: 844 }, parcours });   // écran d'iPhone 15, de nuit
+  const [accueil, feuille, galerie, jour] = pages;                      // les quatre lectures
   assert.deepEqual(messages, []);                                       // aucun message en console (ENF-21)
-  assert.equal(page.gauche, 12);                                        // même marge à gauche
-  assert.equal(page.droite, 12);                                        // et à droite : toute la largeur
-  assert.equal(page.suite, false);                                      // suite du nom masquée
-  assert.equal(page.direct, 'En direct');                               // le badge reste affiché de nuit
-  assert.deepEqual(page.outils, []);                                    // la barre d'outils de l'ordinateur n'est pas affichée
-  assert.equal(page.fenetre, 'Galerie');                                // l'adresse ouvre sa fenêtre, ici aussi
-  assert.equal(page.deborde, false);                                    // aucun défilement horizontal
+  assert.deepEqual([accueil.gauche, accueil.droite], [12, 12]);         // bandeau sur toute la largeur, mêmes marges des deux côtés
+  assert.equal(accueil.suite, false);                                   // suite du nom masquée
+  assert.equal(accueil.direct, 'En direct');                            // le badge reste affiché de nuit
+  assert.deepEqual(accueil.outils, []);                                 // la barre d'outils de l'ordinateur n'est pas affichée
+  assert.deepEqual([accueil.fenetre, accueil.feuille.length], ['', 0]); // rien ne s'ouvre seul (6.7)
+  assert.equal(accueil.deborde, false);                                 // aucun défilement horizontal
+  assert.deepEqual(feuille.feuille, ['Astres', 'Trajet', 'Infos', 'Données', 'Node', 'Galerie', 'Auto ✓', 'Jour', 'Nuit']);   // feuille Menu : les fenêtres, puis le thème
+  assert.deepEqual([galerie.fenetre, galerie.adresse], ['Galerie', '/galerie']);   // une tuile ouvre sa fenêtre
+  assert.deepEqual(galerie.feuille, []);                                // et la feuille redescend
+  assert.equal(jour.theme, 'jour');                                     // le thème se choisit aussi au doigt
+  assert.deepEqual(jour.feuille.slice(6), ['Auto', 'Jour ✓', 'Nuit']);  // la feuille reste montée, la coche a suivi
+  for (const page of pages) {   // à chaque étape
+    assert.ok(page.cible >= 44, `cible de ${page.cible} px`);           // chaque bouton que l'on peut toucher fait au moins 44 px (charte p. 9, ENF-33)
+  }
 });

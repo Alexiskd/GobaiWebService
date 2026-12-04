@@ -55,14 +55,22 @@ export function attenteDuChangement(maintenant: Date): number {
   return prochain.getTime() - maintenant.getTime();              // délai jusqu'à cette heure
 }
 
-/** Choix en cours : le thème gardé dans le navigateur, « auto » sinon. */
-export function choixDuTheme(): Choix {
-  const garde = choixGarde();                                    // ce que le navigateur a gardé
-  return garde === 'jour' || garde === 'nuit' ? garde : 'auto';  // toute autre valeur vaut « auto »
+let choix: Choix = 'auto';                 // choix de cette visite, relu au démarrage
+let minuterie = 0;                         // minuterie du prochain changement dû à l'heure
+const abonnes = new Set<() => void>();     // composants à prévenir quand le choix change
+
+/** Choix en cours : auto, jour ou nuit. */
+export function choixEnCours(): Choix {
+  return choix;                                                              // lu par les composants à chaque rendu
 }
 
-let choix: Choix = 'auto';   // choix de cette visite, relu au démarrage
-let minuterie = 0;           // minuterie du prochain changement dû à l'heure
+/** Abonne un composant aux changements de choix ; rend de quoi le désabonner. */
+export function sAbonnerAuChoix(abonne: () => void): () => void {
+  abonnes.add(abonne);                                                        // prévenu à chaque changement
+  return () => {   // désabonnement
+    abonnes.delete(abonne);                                                   // le composant a quitté l'écran
+  };
+}
 
 /** Pose le thème voulu en cet instant et prépare le prochain changement dû à l'heure. */
 function appliquer(): void {
@@ -74,7 +82,8 @@ function appliquer(): void {
 
 /** Garde la page dans le thème voulu : à l'ouverture, à 7 h, à 19 h, et à chaque retour sur l'onglet. */
 export function suivreLeTheme(): void {
-  choix = choixDuTheme();                                                     // choix gardé lors d'une visite précédente
+  const garde = choixGarde();                                                 // ce que le navigateur a gardé d'une visite précédente
+  choix = garde === 'jour' || garde === 'nuit' ? garde : 'auto';              // toute autre valeur vaut « auto »
   document.addEventListener('visibilitychange', () => {   // au retour sur l'onglet ou au réveil de l'appareil
     if (!document.hidden) appliquer();                                        // l'heure a pu changer entre-temps
   });
@@ -91,4 +100,5 @@ export function choisirTheme(nouveau: Choix): void {
     // le choix vaut alors pour cette visite seulement
   }
   appliquer();                                                                // le thème change en fondu
+  for (const abonne of abonnes) abonne();                                     // les menus montrent le nouveau choix
 }

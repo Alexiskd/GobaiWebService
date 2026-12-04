@@ -3,7 +3,7 @@ import { IconeFermer } from '../kit/Icone.tsx';                       // croix d
 import { textes } from '../langues/langues.ts';                       // textes de l'interface dans la langue de la visite
 import { fenetreOuverte, ouvrir, sAbonner } from './fenetres.ts';     // fenêtre ouverte et de quoi la fermer
 
-/** Fenêtre ouverte, posée sur le côté droit de l'écran (charte p. 9). Elle reste vide sous son titre tant que son lot n'est pas construit. */
+/** Fenêtre ouverte : sur le côté droit de l'écran sur ordinateur (charte p. 9), en bas sur téléphone. Elle reste vide sous son titre tant que son lot n'est pas construit. */
 export function Fenetre() {
   const ouverte = useSyncExternalStore(sAbonner, fenetreOuverte);     // fenêtre ouverte, ou aucune
   const [montree, garder] = useState(ouverte);                        // dernière fenêtre ouverte : son titre reste lisible pendant le fondu de fermeture
@@ -18,8 +18,8 @@ export function Fenetre() {
     return () => window.removeEventListener('keydown', surTouche);    // arrête d'écouter à la fermeture
   }, [ouverte]);                                                      // rebranché quand la fenêtre change
   return (
-    // panneau de 320 px en haut à droite ; sur téléphone, sous le bandeau et sur toute la largeur ; il s'ouvre et se ferme en fondu de 150 ms
-    <aside aria-labelledby="titre-fenetre" data-ouverte={ouverte ? '' : undefined} inert={!ouverte} className="g-panel absolute top-4 right-4 hidden w-80 p-[14px] opacity-0 transition-[opacity,display] transition-discrete duration-150 ease-[ease] motion-reduce:transition-none data-ouverte:block data-ouverte:opacity-100 starting:data-ouverte:opacity-0 max-md:inset-x-3 max-md:top-[calc(max(12px,env(safe-area-inset-top))_+_64px)] max-md:w-auto">
+    // panneau de 320 px en haut à droite ; sur téléphone, en bas de l'écran et sur toute la largeur ; il s'ouvre et se ferme en fondu de 150 ms
+    <aside aria-labelledby="titre-fenetre" data-ouverte={ouverte ? '' : undefined} inert={!ouverte} className="g-panel absolute top-4 right-4 hidden w-80 p-[14px] opacity-0 transition-[opacity,display] transition-discrete duration-150 ease-[ease] motion-reduce:transition-none data-ouverte:block data-ouverte:opacity-100 starting:data-ouverte:opacity-0 max-md:inset-x-3 max-md:top-auto max-md:bottom-0 max-md:w-auto max-md:rounded-t-[18px] max-md:rounded-b-none max-md:border-b-0 max-md:pb-[max(18px,env(safe-area-inset-bottom))]">
       {/* en-tête : le titre à gauche, le bouton Fermer à droite */}
       <header className="flex items-center justify-between gap-3">
         {/* titre de la fenêtre, en surtitre comme sur le dessin de la charte */}
