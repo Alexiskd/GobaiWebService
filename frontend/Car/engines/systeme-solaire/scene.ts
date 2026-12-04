@@ -1,6 +1,7 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';    // caméra de base : tourner et zoomer autour de l'astre cadré
 import { BufferAttribute, BufferGeometry, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PointLight, Scene, SphereGeometry, Vector3 } from 'three/webgpu'; // briques de three.js
 import { lireLesAstres, positions, trace, type Point } from '../../Computing/astres.ts';   // listing du serveur et interpolation
+import { avancer, ETAPES, terminer } from '../../Fairing/chargement/chargement.ts';   // barre de l'écran de chargement
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets et cadence
 import { lireTeintes, suivreLeTheme } from './couleurs.ts';                 // couleurs de la palette
 import { creerReperes } from './reperes.ts';                                // point et nom des astres trop petits pour se voir
@@ -35,8 +36,13 @@ const MESURE_GPU = 1000;
  */
 export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void> {
   const astres = await lireLesAstres();                                   // listing lu une fois (7.4 : lu avant de dessiner)
+  avancer(ETAPES.astres);                                                 // la barre avance
   const rendu = await creerRendu(renderQuality.lissage);                   // lissage selon le profil
-  if (!rendu) return () => undefined;                                     // ni WebGPU ni WebGL 2 : aucune scène à arrêter
+  if (!rendu) {   // ni WebGPU ni WebGL 2
+    terminer();                                                           // l'interface s'affiche sans scène
+    return () => undefined;                                               // aucune scène à arrêter
+  }
+  avancer(ETAPES.carte);                                                  // carte graphique prête
   const { renderer, webgpu } = rendu;                                     // moteur prêt
   renderer.onDeviceLost = () => void renderer.setAnimationLoop(null);     // carte graphique perdue : la scène s'arrête sans message, l'interface reste
   const scene = new Scene();                                              // fond transparent : celui de la page
@@ -126,6 +132,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     }
     lumiere.position.set(...relative(places.get('soleil')));              // la lumière part du Soleil, même s'il n'est pas affiché
     renderer.render(scene, camera);                                       // image dessinée
+    terminer();                                                           // première image : l'écran de chargement s'efface ; sans effet ensuite
     reperes.mettreAJour(camera, corps, montres, hauteurEcran);           // repères des astres trop petits pour se voir (EF-105)
     const place = referent ? places.get(referent.id) : undefined;         // centre de l'astre de référence
     if (referent && place) publierLaVue({ noms: referent.noms, distance: Math.round(Math.hypot(oeil[0] - place[0], oeil[1] - place[1], oeil[2] - place[2])) }); // distance au kilomètre (EF-106)

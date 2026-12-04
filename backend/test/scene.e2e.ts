@@ -32,13 +32,15 @@ interface Lecture {
   nom: string;          // astre de référence écrit dans la fenêtre
   distance: string;     // ligne de la distance
   reperes: string[];    // astres dont le repère est affiché
+  chargement: string;   // affichage de l'écran de chargement : « none » une fois effacé
 }
 
-test('la fenêtre Informations donne la distance au centre de la Terre ; le Soleil et Vénus, hors de son périvolume, ne sont pas repérés', { skip: sansChrome }, async () => {   // EF-105, EF-106, EF-206
-  const lire = "JSON.stringify({ nom: document.querySelector('aside .t-h4')?.textContent ?? '', distance: document.querySelector('aside .t-body2')?.textContent ?? '', reperes: [...document.querySelectorAll('[data-astre]')].filter((repere) => !repere.hidden).map((repere) => repere.dataset.astre) })"; // lecture de la page
+test('l’écran de chargement s’efface ; la fenêtre Informations donne la distance au centre de la Terre ; le Soleil et Vénus, hors de son périvolume, ne sont pas repérés', { skip: sansChrome }, async () => {   // EF-1503, EF-105, EF-106, EF-206
+  const lire = "JSON.stringify({ nom: document.querySelector('aside .t-h4')?.textContent ?? '', distance: document.querySelector('aside .t-body2')?.textContent ?? '', reperes: [...document.querySelectorAll('[data-astre]')].filter((repere) => !repere.hidden).map((repere) => repere.dataset.astre), chargement: getComputedStyle(document.querySelector('[role=progressbar]').parentElement.parentElement).display })"; // lecture de la page
   const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/informations' }, { lire }] });   // fenêtre ouverte dès l'arrivée
   assert.deepEqual(vu.messages, []);                                              // console vide
   const page = JSON.parse(String(vu.lus[0])) as Lecture;                          // lecture de la page
+  assert.equal(page.chargement, 'none');                                          // l'écran de chargement s'est effacé à la première image (EF-1503)
   assert.equal(page.nom, 'Terre');                                                // la caméra est dans l'influence de la Terre
   const kilometres = Number(/^Distance · ([\d\s\u202f\u00a0]+) km$/.exec(page.distance)?.[1].replace(/\D/g, ''));   // « Distance · 31 449 km »
   assert.ok(kilometres > 25_000 && kilometres < 40_000, page.distance);           // la Terre cadrée à environ cinq rayons de son centre

@@ -95,6 +95,8 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 4 déc. 2026 | 3 | La distance s'affiche dans la fenêtre Informations, sous le nom de l'astre : « Terre », puis « Distance · 31 449 km », comme sur le dessin de la charte. Caractéristiques, Fonds de carte et Relief réel y viendront avec leurs lots | Charte p. 8 et 9 ; annexe C, lot 3 |
 | 4 déc. 2026 | 3 | Périvolume (EF-206) : quand la caméra est dans le périvolume de l'astre de référence, seuls cet astre et ceux de son périvolume sont dessinés, avec leurs orbites ; le Soleil continue d'éclairer | EF-206 |
 | 4 déc. 2026 | 3 | Repères (EF-105) : un point de 8 px et le nom de l'astre, seulement pour un astre trop petit pour se voir (moins de 4 px de rayon à l'écran). Point en or pour le Soleil, en violet pour les satellites (jeton `violet` ajouté à la palette), en bleu pour les planètes et les planètes naines. Un repère se cache derrière un autre astre, hors de l'écran, ou s'il chevauche celui d'un astre plus lourd | Charte p. 9 (« satellites en violet, Soleil en or ») ; points manquants. Mars garde le bleu : une couleur par astre serait une donnée d'astre dans l'affichage (7.4) |
+| 4 déc. 2026 | 3 | Écran de chargement : la ligne du bandeau centrée (tuile du logo, nom, « En direct » de nuit), puis une barre de 192 × 4 px en bleu de la marque. Elle avance aux vraies étapes du démarrage : interface 25 %, moteur 3D 50 %, astres 75 %, carte graphique 90 %, première image 100 %. L'écran s'efface en 150 ms dès la première image, ou tout de suite si la scène ne peut pas démarrer | EF-107, EF-1501 à EF-1503 ; la charte ne dessine pas l'écran de chargement |
+| 4 déc. 2026 | 3 | Vidéo du survol de la Lune d'Artemis II : pas encore fournie, l'écran montre la barre seule. Fournie, elle prendra place au-dessus de la barre et avancera avec elle | EF-1501 ; annexe C, lot 3 |
 
 ## Valeurs provisoires
 
@@ -131,7 +133,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 ### Annexe C et points manquants, par lot
 
 - **Lot 2** : tranché, voir les décisions ; restent les valeurs claire et sombre du bleu en thème jour, absentes de la charte : elles seront fixées avec le premier bouton plein.
-- **Lot 3** : V5 et le secours des sources sont tranchés (voir les décisions) ; restent : vidéo Artemis II à fournir ; « 54 px avec l'astre visé » (charte p. 3) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
+- **Lot 3** : V5 et le secours des sources sont tranchés (voir les décisions) ; restent : vidéo Artemis II à fournir (l'écran de chargement l'attend) ; « 54 px avec l'astre visé » (charte p. 3) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
 - **Lot 4** : V4, V6 ; licence de Sentinel-2 EOX à vérifier ; liste des sources par pays.
 - **Lot 5** : V10 et lieu d'hébergement des packs ; BP en schéma neuf ou données gardées ; Phobos et Deimos affichés par défaut.
 - **Lot 7** : V3, V7 ; aspect de la navball, absente de la charte.
