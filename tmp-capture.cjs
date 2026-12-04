@@ -3,10 +3,11 @@ const { spawn } = require('node:child_process'); const fs = require('node:fs'); 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const fuseau = (h) => { const a = ((h - new Date().getUTCHours() + 36) % 24) - 12; return a === 0 ? 'Etc/GMT' : `Etc/GMT${a > 0 ? '-' : '+'}${Math.abs(a)}`; };
 const LIEUX = [
-  ['paris-6km', 2.35, 48.86, 6, 18000, true], ['paris-3km', 2.35, 48.86, 3, 16000, true], ['geneve-4km', 6.14, 46.2, 4, 18000, true], ['bale-4km', 7.59, 47.56, 4, 16000],
-  ['hendaye-3km', -1.77, 43.35, 3, 16000], ['marseille-4km', 5.36, 43.29, 4, 16000], ['tourcoing-4km', 3.16, 50.72, 4, 16000], ['zandvoort-3km', 4.53, 52.37, 3, 16000], ['luxembourg-4km', 6.0, 49.53, 4, 16000],
+  ['paris-35km', 2.35, 48.86, 35, 16000], ['paris-3km', 2.35, 48.86, 3, 16000], ['geneve-4km', 6.14, 46.2, 4, 16000], ['bale-4km', 7.59, 47.56, 4, 16000],
+  ['hendaye-3km', -1.77, 43.35, 3, 16000], ['marseille-4km', 5.36, 43.29, 4, 16000], ['tourcoing-4km', 3.16, 50.72, 4, 16000], ['zandvoort-3km', 4.53, 52.37, 3, 16000],
+  ['luxembourg-4km', 6.0, 49.53, 4, 16000], ['ajaccio-3km', 8.7, 41.9, 3, 16000],
 ];
-const DIAG = "(() => { const w = window.__cesium; const s = w.scene; const g = s.globe; const c = s.camera.positionCartographic; const couches = []; for (let i = 0; i < w.imageryLayers.length; i++) { const l = w.imageryLayers.get(i); couches.push([l.imageryProvider.constructor.name, String(l.imageryProvider.url ?? '').slice(8, 30), l.show]); } const t = g._surface && g._surface._tilesToRender ? g._surface._tilesToRender : []; return JSON.stringify({ h: Math.round(c.height), lon: +(c.longitude * 180 / Math.PI).toFixed(3), lat: +(c.latitude * 180 / Math.PI).toFixed(3), charge: g.tilesLoaded, couches, gl: s.context._gl.getError(), rendus: t.length, niveaux: [...new Set(t.map((x) => x.level))], imageries: t.slice(0, 3).map((x) => (x.data && x.data.imagery ? x.data.imagery : []).map((i) => [i.readyImagery ? i.readyImagery.level : null, i.readyImagery ? i.readyImagery.state : null, i.loadingImagery ? i.loadingImagery.state : null])) }); })()";
+const DIAG = "(() => { const w = window.__cesium; const s = w.scene; const g = s.globe; const c = s.camera.positionCartographic; const couches = []; for (let i = 0; i < w.imageryLayers.length; i++) { const l = w.imageryLayers.get(i); couches.push([String(l.imageryProvider.url ?? '').slice(8, 24), l.show, +l.alpha.toFixed(2)]); } const t = g._surface && g._surface._tilesToRender ? g._surface._tilesToRender : []; return JSON.stringify({ h: Math.round(c.height), lon: +(c.longitude * 180 / Math.PI).toFixed(3), lat: +(c.latitude * 180 / Math.PI).toFixed(3), charge: g.tilesLoaded, couches, gl: s.context._gl.getError(), rendus: t.length, niveaux: [...new Set(t.map((x) => x.level))] }); })()";
 async function session(site, { heure = 0, tel = false }) {
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), 'essai-chrome-'));
   const nav = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
@@ -52,5 +53,6 @@ async function session(site, { heure = 0, tel = false }) {
     const terre = astres.find((a) => a.id === 'terre');
     console.log('LISTING', texte.length, 'octets ; sources', JSON.stringify(terre.couches[0].sources.map((s) => [s.id, (s.emprise ?? []).flat().reduce((t, a) => t + a.length, 0), JSON.stringify(s.emprise ?? []).length])));
     await session(site, { heure: 0 });
+    await session(site, { heure: 12, tel: true });
   } finally { serveur.kill(); }
 })();

@@ -1,11 +1,20 @@
 import type { Astre } from '@contrat/astres';                            // astre dessiné, avec ses couches
-import { Cartesian3, CesiumWidget, Color, DirectionalLight, Ellipsoid, PerspectiveFrustum, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import { Cartesian3, Cartographic, CesiumWidget, Color, DirectionalLight, Ellipsoid, type ImageryLayer, PerspectiveFrustum, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
 import type { Point } from '../../Computing/astres.ts';                 // vecteur de l'espace
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets de rendu
 import { creerCouche } from './sources.ts';                                // une couche de CesiumJS par source
 
 /** Distance au-delà de laquelle CesiumJS ne dessine plus rien, en mètres : plus loin que le périvolume de la Terre (environ 925 000 km). */
 const LOIN = 1e10;
+
+/** Altitudes du fondu des sources de pays, en mètres : invisibles au-dessus de la première, entières sous la seconde (EF-301, EF-308). */
+const FONDU: readonly [number, number] = [50_000, 20_000];
+
+/** Opacité des sources de pays à une altitude donnée : un fondu régulier, le même pour toutes les tuiles à l'écran, quel que soit leur niveau. */
+function opacite(altitude: number): number {
+  const t = Math.min(1, Math.max(0, (FONDU[0] - altitude) / (FONDU[0] - FONDU[1])));   // part du fondu parcourue
+  return t * t * (3 - 2 * t);                                           // départ et arrivée en douceur
+}
 
 /** Pose de la caméra dans le repère de l'astre (axes du méridien d'origine, de l'est et du pôle), en km. */
 export interface Pose {
@@ -77,7 +86,13 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): 
   frustum.far = LOIN;                                                   // la Terre reste dessinée jusqu'au bord de son périvolume
   const [fond] = couches;                                               // fond par défaut : la première couche servie (EF-204)
   const decoupage = new WebMercatorTilingScheme({ ellipsoid: ellipsoide });   // grille Web Mercator, posée sur l'astre, commune à toutes les sources
-  for (const source of [...(fond?.sources ?? [])].reverse()) widget.imageryLayers.add(creerCouche(source, decoupage));   // de la moins prioritaire, dessous, à la plus prioritaire, dessus : une seule couche à l'écran
+  const pays: ImageryLayer[] = [];                                      // couches des sources de pays, en fondu selon l'altitude
+  for (const source of [...(fond?.sources ?? [])].reverse()) {   // de la moins prioritaire, dessous, à la plus prioritaire, dessus : une seule couche à l'écran
+    const couche = creerCouche(source, decoupage);                      // couche réglée
+    widget.imageryLayers.add(couche);                                   // posée sur les précédentes
+    if (source.emprise) pays.push(couche);                              // source d'un pays
+  }
+  const sol = new Cartographic();                                       // point du sol sous la caméra, réutilisé
   const globe: Globe = {   // globe prêt
     dessiner({ position, regard, haut, ouverture, proportions }, soleil) {   // une image
       if (arrete) return false;                                         // globe arrêté : la scène reprend sa sphère
@@ -87,6 +102,11 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): 
       Cartesian3.cross(camera.direction, camera.up, camera.right);      // droite de l'image
       frustum.fov = proportions > 1 ? 2 * Math.atan(Math.tan(ouverture / 2) * proportions) : ouverture;   // CesiumJS règle l'ouverture du plus grand côté
       Cartesian3.fromElements(-soleil[0], -soleil[1], -soleil[2], lumiere.direction);   // la lumière part du Soleil vers l'astre
+      const alpha = opacite(ellipsoide.cartesianToCartographic(camera.position, sol)?.height ?? 0);   // opacité des sources de pays à cette altitude
+      for (const couche of pays) {   // chaque source de pays
+        couche.alpha = alpha;                                           // fondu
+        couche.show = alpha > 0;                                        // invisible : aucune tuile demandée
+      }
       widget.render();                                                  // image dessinée ; une erreur passe par renderError
       return !arrete;                                                   // faux si cette image a échoué
     },

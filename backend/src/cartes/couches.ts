@@ -10,8 +10,8 @@ const EUROPE = [-25, 34, 45, 72] as const;
 /** Toutes les zones d'un pays. */
 const TOUT = (): boolean => true;
 
-/** Premier niveau des orthophotos nationales : au-dessus, Sentinel-2 (10 m par pixel) commence à manquer de détail. */
-const NATIONAL = 13;
+/** Premier niveau servi par les orthophotos nationales : l'interface les fait apparaître en fondu sous une altitude donnée, quel que soit le niveau des tuiles à l'écran. */
+const NATIONAL = 9;
 
 /** Bande du bord des orthophotos nationales, en km : 2 km à l'intérieur du contour, pour ne jamais demander une tuile vide. */
 const INTERIEUR = 2;
@@ -22,7 +22,7 @@ const DEBIT = 30;
 /**
  * Sources de l'imagerie de la Terre, de la plus prioritaire à la moins prioritaire (EF-301, EF-302) : orthophotos ouvertes de la France,
  * puis des pays voisins qui en publient sans clé, puis Sentinel-2 sur le monde entier. Chaque source est réglée sur la colorimétrie
- * commune (EF-304) : les tons de Sentinel-2, désaturés. Les réglages ont été mesurés sur des tuiles du niveau 13 prises aux mêmes
+ * commune (EF-304) : les tons de Sentinel-2, terres désaturées. Les réglages ont été mesurés sur des tuiles du niveau 13 prises aux mêmes
  * endroits que Sentinel-2 : le gamma aligne les tons, la saturation aligne les couleurs ; le noir et le blanc ne bougent pas.
  */
 function sources(topologie: Topologie): Source[] {
@@ -44,7 +44,7 @@ function sources(topologie: Topologie): Source[] {
       niveaux: [NATIONAL, 19],                                  // 20 cm par pixel au niveau 19, dernier niveau servi
       emprise: pays.get('250') ?? [],                           // métropole, Corse, Antilles, Réunion et Mayotte
       marges: [INTERIEUR, 3],                                   // les photos débordent du contour de 0,5 à 4,5 km, en mer comme chez les voisins
-      couleurs: { gamma: 0.69, luminosite: 1, contraste: 1, saturation: 1.27 },   // mesuré sur 12 tuiles de métropole
+      couleurs: { gamma: 0.69, luminosite: 1, contraste: 1, saturation: 1.46 },   // mesuré sur 12 tuiles de métropole
       credit: 'IGN – BD ORTHO®, Licence Ouverte Etalab 2.0',     // attribution de la Licence Ouverte
       lien: 'https://geoservices.ign.fr',                       // page de la source
     },
@@ -58,7 +58,7 @@ function sources(topologie: Topologie): Source[] {
       niveaux: [NATIONAL, 20],                                  // 10 cm par pixel
       emprise: pays.get('756') ?? [],                           // Suisse
       marges: [INTERIEUR, 2],                                   // la photo suisse s'arrête à 2 km chez les voisins
-      couleurs: { gamma: 0.64, luminosite: 1, contraste: 1, saturation: 0.88 },   // mesuré sur 8 tuiles
+      couleurs: { gamma: 0.64, luminosite: 1, contraste: 1, saturation: 1.01 },   // mesuré sur 8 tuiles
       credit: '© swisstopo',                                    // mention exigée par les conditions des données ouvertes de swisstopo
       lien: 'https://www.swisstopo.admin.ch',                   // page de la source
     },
@@ -72,7 +72,7 @@ function sources(topologie: Topologie): Source[] {
       niveaux: [NATIONAL, 20],                                  // 25 cm par pixel, servis jusqu'au niveau 20
       emprise: pays.get('724') ?? [],                           // Espagne
       marges: [INTERIEUR, 2],                                   // les photos débordent de 2,5 km
-      couleurs: { gamma: 0.76, luminosite: 1, contraste: 1, saturation: 0.71 },   // mesuré sur 8 tuiles
+      couleurs: { gamma: 0.76, luminosite: 1, contraste: 1, saturation: 0.81 },   // mesuré sur 8 tuiles
       credit: 'PNOA máxima actualidad CC-BY 4.0 scne.es',       // formule d'attribution demandée par l'IGN espagnol
       lien: 'https://pnoa.ign.es',                              // page de la source
     },
@@ -86,7 +86,7 @@ function sources(topologie: Topologie): Source[] {
       niveaux: [NATIONAL, 21],                                  // 8 cm par pixel
       emprise: pays.get('528') ?? [],                           // Pays-Bas d'Europe
       marges: [INTERIEUR, 1.5],                                 // les photos débordent de 1,5 à 4 km
-      couleurs: { gamma: 0.55, luminosite: 1, contraste: 1, saturation: 1.27 },   // mesuré sur 8 tuiles
+      couleurs: { gamma: 0.55, luminosite: 1, contraste: 1, saturation: 1.46 },   // mesuré sur 8 tuiles
       credit: 'Luchtfoto © Beeldmateriaal Nederland (PDOK), CC BY 4.0',   // attribution de la licence
       lien: 'https://www.beeldmateriaal.nl',                    // page de la source
     },
@@ -100,7 +100,7 @@ function sources(topologie: Topologie): Source[] {
       niveaux: [NATIONAL, 21],                                  // servi jusqu'au niveau 21
       emprise: pays.get('442') ?? [],                           // Luxembourg
       marges: [INTERIEUR, 2],                                   // les photos s'arrêtent à la frontière, à 500 m près
-      couleurs: { gamma: 0.45, luminosite: 1, contraste: 1, saturation: 1.11 },   // mesuré sur 5 tuiles
+      couleurs: { gamma: 0.45, luminosite: 1, contraste: 1, saturation: 1.27 },   // mesuré sur 5 tuiles
       credit: 'Orthophoto © Administration du cadastre et de la topographie (geoportail.lu), CC0',   // la licence n'exige rien : la source est citée
       lien: 'https://www.geoportail.lu',                        // page de la source
     },
@@ -114,7 +114,7 @@ function sources(topologie: Topologie): Source[] {
       niveaux: [0, 14],                                         // 10 m par pixel au niveau 14 : au-delà, CesiumJS agrandit ce niveau
       emprise: null,                                            // le monde entier
       marges: [0, 0],                                           // sans contour, sans bande
-      couleurs: { gamma: 1, luminosite: 1, contraste: 1, saturation: 0.7 },   // la référence, aux terres désaturées ; la mer reste bleu profond et la glace blanche
+      couleurs: { gamma: 1, luminosite: 1, contraste: 1, saturation: 0.8 },   // la référence, aux terres désaturées ; la mer reste bleu profond et la glace blanche
       credit: 'Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)', // texte exigé par EOX
       lien: 'https://s2maps.eu',                                // page de la source
     },

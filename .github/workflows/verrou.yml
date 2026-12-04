@@ -1,4 +1,4 @@
-# Flux temporaire : build, puis captures de la scène avec les vraies sources.
+# Flux temporaire : build, tests, puis captures de la scène avec les vraies sources.
 name: Verrou
 on:
   push:
@@ -15,5 +15,6 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm run build
+      - run: npm test
       - run: node tmp-capture.cjs
         if: always()
