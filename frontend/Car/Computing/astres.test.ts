@@ -36,7 +36,8 @@ test('chaque satellite est placé autour de son parent', () => {   // compositio
 
 test('le tracé d’une orbite est une boucle fine qui passe par les positions servies', () => {   // EF-104
   const sommets = trace(CERCLE, 4);                                       // quatre points par intervalle
-  assert.equal(sommets.length, 8 * 4 * 3);                                // 32 points de trois coordonnées
+  assert.equal(sommets.length, (8 * 4 + 1) * 3);                          // 32 points, plus le retour au départ
   assert.deepEqual([...sommets.slice(0, 3)], [1000, 0, 0]);               // départ sur la première position servie
+  assert.deepEqual([...sommets.slice(-3)], [1000, 0, 0]);                 // arrivée au même point : la boucle est fermée
   assert.deepEqual([...sommets.slice(12, 15)], [707, 707, 0]);            // quatre points plus loin : la deuxième
 });

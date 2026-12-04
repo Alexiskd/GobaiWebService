@@ -64,7 +64,8 @@ export function trouverChrome(): string {
 /** Visite le site dans Chrome sans écran : règle les conditions, joue le parcours, puis rapporte la console et ce que le test a lu. */
 export async function observerPage(chrome: string, site: string, visite: Visite): Promise<Observation> {
   const profil = mkdtempSync(join(tmpdir(), 'gobai-chrome-'));                         // profil neuf à chaque essai
-  const options = ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank']; // sans écran, pilotable
+  const rendu = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan']; // sans carte graphique : WebGL 2 et WebGPU dessinés par le processeur (SwiftShader)
+  const options = ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', ...rendu, '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank']; // sans écran, pilotable
   const navigateur = spawn(chrome, options, { stdio: ['ignore', 'ignore', 'pipe'], detached: true }); // Chrome annonce son port de pilotage sur la sortie d'erreur ; il reçoit son propre groupe de processus
   try {   // tout ce qui suit se termine par l'arrêt de Chrome
     const port = await new Promise<string>((resoudre, rejeter) => {   // attend que Chrome annonce son port

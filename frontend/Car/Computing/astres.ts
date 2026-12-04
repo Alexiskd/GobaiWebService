@@ -44,13 +44,14 @@ export function positions(astres: readonly Astre[], instant: number): Map<string
   return places;                                                           // une position par astre
 }
 
-/** Tracé d'une orbite autour du parent : la révolution entière, « finesse » points entre deux positions servies (EF-104). */
+/** Tracé d'une orbite autour du parent : la révolution entière, « finesse » points entre deux positions servies, refermée sur son départ (EF-104). */
 export function trace(trajet: Trajet, finesse: number): Float32Array {
   const n = trajet.points.length / 3;                                      // positions servies par révolution
-  const sommets = new Float32Array(n * finesse * 3);                       // x, y, z de chaque point du tracé
+  const sommets = new Float32Array((n * finesse + 1) * 3);                 // x, y, z de chaque point du tracé, plus le retour au départ
   for (let k = 0; k < n; k += 1) {   // chaque intervalle entre deux positions servies
     const voisins = [point(trajet, k - 1), point(trajet, k), point(trajet, k + 1), point(trajet, k + 2)] as const;   // quatre positions qui guident la courbe
     for (let s = 0; s < finesse; s += 1) sommets.set(catmullRom(...voisins, s / finesse), (k * finesse + s) * 3);   // points intermédiaires
   }
-  return sommets;                                                          // boucle fermée par le tracé
+  sommets.set(sommets.subarray(0, 3), n * finesse * 3);                    // dernier point sur le premier : la boucle se ferme
+  return sommets;                                                          // ligne continue, une révolution
 }

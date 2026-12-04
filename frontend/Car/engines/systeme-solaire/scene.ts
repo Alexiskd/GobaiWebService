@@ -1,5 +1,5 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';    // caméra de base : tourner et zoomer autour de l'astre cadré
-import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineLoop, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PointLight, Scene, SphereGeometry, Vector3 } from 'three/webgpu'; // briques de three.js
+import { BufferAttribute, BufferGeometry, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PointLight, Scene, SphereGeometry, Vector3 } from 'three/webgpu'; // briques de three.js
 import { lireLesAstres, positions, trace, type Point } from '../../Computing/astres.ts';   // listing du serveur et interpolation
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets et cadence
 import { lireTeintes, suivreLeTheme } from './couleurs.ts';                 // couleurs de la palette
@@ -50,7 +50,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   lireTeintes(teintes);                                                   // couleurs du thème en cours
   const theme = suivreLeTheme();                                          // changements de thème à venir
   const corps = new Map<string, Mesh>();                                  // sphère de chaque astre
-  const orbites = new Map<string, LineLoop>();                            // orbite de chaque astre, posée sur son parent
+  const orbites = new Map<string, Line>();                                // orbite de chaque astre, posée sur son parent
   for (const { id, rayons, trajet } of astres) {   // ordre du catalogue
     const mesh = new Mesh(sphere, id === 'soleil' ? matieres.soleil : matieres.astre);   // sphère de l'astre
     mesh.scale.set(...rayons);                                            // ses trois demi-axes, en km
@@ -58,7 +58,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     corps.set(id, mesh);                                                  // retrouvée à chaque image
     if (!trajet) continue;                                                // le Soleil n'a pas d'orbite
     const geometrie = new BufferGeometry().setAttribute('position', new BufferAttribute(trace(trajet, FINESSE), 3));   // tracé autour du parent
-    const ligne = new LineLoop(geometrie, matieres.orbite);               // boucle fermée
+    const ligne = new Line(geometrie, matieres.orbite);                   // ligne refermée sur son départ
     scene.add(ligne);                                                     // dans la scène
     orbites.set(id, ligne);                                               // posée à chaque image sur son parent
   }
