@@ -11,3 +11,5 @@ frontend/Car/Fairing/theme/orbite.css
 .env.*
 # journaux
 *.log
+# cache disque des listings d’astres, rempli au démarrage du serveur
+backend/cache/
