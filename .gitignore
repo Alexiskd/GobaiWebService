@@ -1,0 +1,15 @@
+# dépendances installées par npm
+node_modules/
+# sorties de build du frontend et du backend
+dist/
+# sortie de compilation des tests du backend
+dist-tests/
+# jetons CSS écrits au build depuis palette.js
+frontend/Car/Fairing/theme/orbite.css
+# variables locales : les clés restent hors du dépôt (ENF-41)
+.env
+.env.*
+# journaux
+*.log
+# cache disque des listings d’astres, rempli au démarrage du serveur
+backend/cache/

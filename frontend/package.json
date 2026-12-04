@@ -1,0 +1,28 @@
+{
+  "name": "@gobai/frontend",
+  "private": true,
+  "type": "module",
+  "description": "Frontend de Go白ناन्टех : React et Vite, sources rangées dans Car/.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && vite build",
+    "test": "node --test \"Car/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@fontsource-variable/google-sans": "^5.2.1",
+    "cesium": "^1.148.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.187.0",
+    "tailwindcss": "^4.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.0.0"
+  }
+}

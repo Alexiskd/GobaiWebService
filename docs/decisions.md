@@ -1,0 +1,160 @@
+# Journal des décisions
+
+Ce journal garde ce qui a été tranché pendant la reconstruction de GobaiWebService, et ce qui reste ouvert.
+Il complète les deux documents de référence : le cahier des charges (v1.0, 4 décembre 2026) pour le fonctionnel,
+la charte graphique (v1, décembre 2026) pour le visuel. Quand une décision change une exigence, elle est notée ici
+puis reportée dans le cahier des charges (12.4).
+
+## Règles de départ (4 décembre 2026)
+
+- Le dépôt repart du README seul. L'ancien code n'est pas repris depuis l'historique.
+- La colonne « État » du cahier des charges décrit l'ancienne version : elle est ignorée. Les priorités sont gardées.
+- Le chapitre 13 (hors périmètre) liste ce qui ne doit jamais être recréé.
+- Le cahier des charges fait foi pour le fonctionnel, la charte pour le visuel ; dans la charte, la palette Orbite tranche.
+- Si les deux documents se contredisent, ou si un point n'est couvert par aucun, rien n'est inventé au-delà du nécessaire.
+- Depuis le 4 décembre 2026 à 15 h, le porteur ne veut plus de question. Pour une contradiction, un point manquant ou une question de l'annexe C, la lecture qui invente le moins est retenue, notée dans ce journal avec son origine, et se change d'un mot du porteur.
+- Un lot, une branche, une pull request. Aucune fusion sans l'accord du porteur.
+
+## Plan
+
+13 lots dans l'ordre du porteur, découpés en 41 PR pour rester relisibles (cahier des charges, 15.1) :
+socle (1), Fairing (3), système solaire (4), Terre (5), autres astres solides (5), géantes, anneaux et Soleil (4),
+navigation et caméra (3), itinéraire et position (4), LiDAR (2), gravité (2), assistant, Galerie, Caractéristiques
+et Node (4), dons, pages légales et référencement (3), recette (1).
+
+Quatre ajustements à l'ordre de départ :
+
+- render-quality et une caméra de base entrent au lot 3 ; le lot 7 garde les règles de caméra.
+- Le catalogue (5.2) et l'écran de chargement (5.15) vont au lot 3.
+- Les balises de base et les fichiers de validation sont posés dès le lot 1 ; le reste du référencement au lot 12.
+- Les exigences « Souhaité » passent en dernière PR de leur lot.
+
+Le lot 2 se découpe ainsi : thèmes, typographie, langues et bandeau ; puis kit, barre d'outils, menu ⋯ et fenêtres sur ordinateur ; puis téléphone.
+
+Le lot 3 se découpe ainsi : serveur des astres ; render-quality et scène ; repères, distance et périvolume ; écran de chargement. render-quality entre avec la scène : seul, il n'aurait rien à régler.
+
+Le lot 4 se découpe ainsi : globe CesiumJS ; couche unique ; carte marine et rues ; relief ; ombre.
+
+Hors de cette reconstruction : la migration vers la stack GO- et les applications Android et iOS (lots M et N de la feuille de route).
+
+## Décisions
+
+| Date | Lot | Décision | Origine |
+| --- | --- | --- | --- |
+| 4 déc. 2026 | Tous | Le site est reconstruit en ligne : dès la fusion du lot 1, la page vide remplace l'ancienne version | « oui » du porteur à la proposition du plan |
+| 4 déc. 2026 | Tous | Découpage en 41 PR ; pour un fichier nouveau, la PR donne son rôle et son nombre de lignes | « oui » du porteur |
+| 4 déc. 2026 | Tous | Une CI GitHub rejoue le build et les tests, console de Chrome comprise, avant chaque question de fusion | « oui » du porteur |
+| 4 déc. 2026 | 1 | Fichiers repris du commit `305a9b5` (PR n° 357) : `logo.png`, `logo.webp`, `icon-192.png`, `icon-512.png`, `icon-512-maskable.png`, `favicon-32.png`, `apple-touch-icon.png`, `google4bd76cc8f8a2d101.html`, `yandex_f7b553d45b571755.html` | Prompt de reconstruction, étendu par le « oui » du porteur |
+| 4 déc. 2026 | 1 | TypeScript partout ; `palette.js` garde le nom cité par la charte | Charte p. 2 et 10 |
+| 4 déc. 2026 | 1 | Manifeste en `#05070D` : la palette Orbite l'emporte sur les anciennes valeurs ; l'icône garde son fond `#0C0F20` | Charte p. 10, règle du prompt |
+| 4 déc. 2026 | 1 | Les couleurs sont écrites une seule fois, dans `palette.js` ; les jetons CSS en sont tirés au build | Charte p. 10 |
+| 4 déc. 2026 | 1 | Version du site : le commit déployé par Render ; les pages ouvertes se rechargent quand elle change, une seule fois par version | ENF-23 |
+| 4 déc. 2026 | 1 | Le lien du manifeste reste relatif, les autres liens de `index.html` sont absolus : en adresse absolue, le navigateur refuse le manifeste hors de www.gobaispace.com et l'écrit dans la console | ENF-21 (Indispensable) passe avant ENF-62 (Important) ; à confirmer par le porteur |
+| 4 déc. 2026 | 1 | Pas de `render.yaml` tant que le service gobai-space n'est pas visible : les commandes de build et de démarrage gardent leurs noms | Service Render introuvable depuis le connecteur |
+| 4 déc. 2026 | 1 | Tests écrits avec le lanceur de Node, sans dépendance ; Chrome est piloté directement pour vérifier la console | ENF-21, ENF-52 |
+| 4 déc. 2026 | 6, 4 | EF-501 et ENF-13 décrivent des corrections de l'ancienne version : ils sont lus comme « ne doit pas se produire » | Règle du prompt |
+| 4 déc. 2026 | 2 | Barre d'outils : Astres, Trajet, Infos, Ombre, puis ⋯. Données et Node en tête du menu ⋯ sur ordinateur, en tuiles sur téléphone | V2 ; charte p. 8 et 9 contre EF-1301 ; lecture proposée, retenue sans réponse |
+| 4 déc. 2026 | 2 | Galerie, Rotation, Cadenas, Verrouillage, E = mc², Mème et Don : dans le menu ⋯ et la feuille Menu, dans cet ordre, après Données et Node | Point manquant ; lecture proposée, retenue sans réponse |
+| 4 déc. 2026 | 2, 11 | Assistant : à la place prévue par le cahier (rail à gauche, bande du bas), dans le style de la charte ; construit au lot 11 | EF-1000 contre charte p. 9 ; lecture proposée, retenue sans réponse |
+| 4 déc. 2026 | 2 | « En direct » : en thème nuit seulement ; au changement de thème, le badge se replie en fondu | Charte p. 4 et 9 contre EF-107 ; lecture proposée, retenue sans réponse |
+| 4 déc. 2026 | 2, 12 | « Système solaire 3D » : dans le titre principal porté par le bandeau, lu par les moteurs de recherche et les lecteurs d'écran, sans être affiché | ENF-61 contre charte p. 4 ; lecture proposée, retenue sans réponse |
+| 4 déc. 2026 | 2 | Thème : il suit l'heure locale, jour de 7 h à 19 h. Le choix gardé passera par une entrée « Thème » (Auto, Jour, Nuit) du menu ⋯. Le bouton Ombre ne change pas le thème | 6.1 ; point manquant ; lecture proposée, retenue sans réponse |
+| 4 déc. 2026 | 2 | Langues : français et anglais ; l'anglais sert pour toute autre langue | ENF-31 ; point manquant ; lecture proposée, retenue sans réponse |
+| 4 déc. 2026 | 2 | Les boutons qui ouvrent une fenêtre arrivent au lot 2, fenêtre vide sous son titre jusqu'au lot qui la remplit ; les boutons d'état et Don arrivent avec leur effet | Point manquant ; lecture proposée, retenue sans réponse |
+| 4 déc. 2026 | 2 | Google Sans est servie par le site (paquet `@fontsource-variable/google-sans`, licence OFL). Elle couvre les graisses 400 à 700 : les graisses 730, 750 et 800 de la charte s'affichent en 700 | Charte p. 7 ; données ouvertes, aucun service tiers |
+| 4 déc. 2026 | 2 | L'échelle typographique est écrite en rem : les pixels du tableau de la charte sont ces rem multipliés par 16 | Charte p. 7 (« 15 px (0,94 rem) ») |
+| 4 déc. 2026 | 2 | Filets et ombre du thème jour, ombre du thème nuit, couleurs du badge : valeurs relevées sur le dessin du bandeau, le texte de la charte ne les donnant pas | Charte p. 4 |
+| 4 déc. 2026 | 2 | Sur téléphone, aucun élément n'est sélectionnable au doigt : la règle vaut pour tout écran tactile | 6.1 |
+| 4 déc. 2026 | 2 | Fenêtres : 320 px de large, en haut à droite, une seule à la fois. Elles se ferment par leur bouton de barre, par la touche Échap ou par un bouton Fermer, que la charte ne dessine pas mais qui reprend son bouton icône | Charte p. 8 et 9 ; point manquant |
+| 4 déc. 2026 | 2, 12 | Adresses des fenêtres : `/astres`, `/itineraire`, `/informations`, `/donnees`, `/node`, `/galerie` | 4.1 ; ENF-63 pour Galerie et Node |
+| 4 déc. 2026 | 2 | Barre d'outils : 46 px de haut, rayon de 14 px, boutons de 34 px au rayon de 9 px, relevés sur le dessin | Charte p. 8 |
+| 4 déc. 2026 | 2 | Bleu du thème jour : primaire `#3D63C9` (le bleu des accents), texte posé dessus `#F9FBFF` (le panneau du jour, lisible à 5,3 : 1), survol au bleu du jour à 10 % | Charte p. 6 ; valeurs absentes du texte |
+| 4 déc. 2026 | 2 | Le thème choisi est gardé dans le navigateur de l'utilisateur, sous la clé `gobai-theme` | 6.1 |
+| 4 déc. 2026 | 2 | La barre d'outils et le menu ⋯ sont les composants accessibles de Base UI (`@base-ui/react`) | Socle technique du prompt |
+| 4 déc. 2026 | 2 | Sous 768 px de large, la barre d'outils de l'ordinateur est masquée : le bouton ⋯ et la feuille Menu du téléphone la remplacent | Charte p. 9 |
+| 4 déc. 2026 | 2 | Téléphone : le bouton ⋯ est sous le bandeau, à droite. La feuille Menu suit le dessin : tuiles de 62 px rangées par trois, poignée de 56 × 6 px. Elle se referme d'un glissement vers le bas, d'un toucher ailleurs ou par le choix d'une fenêtre | Charte p. 9 ; 6.3 |
+| 4 déc. 2026 | 2 | Sur téléphone, le thème se choisit dans la feuille Menu, par trois tuiles | 6.3 : toutes les fonctions de l'ordinateur sont accessibles au doigt |
+| 4 déc. 2026 | 2 | Sur téléphone, une fenêtre se pose en bas de l'écran, sur toute la largeur : la charte n'en dessine pas, et le haut est pris par le bandeau et le bouton ⋯ | Point manquant |
+| 4 déc. 2026 | 2 | Sous le doigt, un bouton icône passe de 40 à 44 px | Charte p. 9 (cibles tactiles) ; ENF-33 |
+| 4 déc. 2026 | 3 | Listing USGS : la table des rayons UAI 2015 de l'USGS Astrogeology (`naifcodes_radii_m_wAsteroids_IAU2015.csv`, dépôt GDAL_scripts de T. Hare, USGS), seule liste ouverte de l'USGS lisible par un programme. Elle donne les tailles et le sens de rotation, pas les périodes de rotation | EF-103 et chapitre 8 : « listing USGS », sans adresse |
+| 4 déc. 2026 | 3 | Planètes naines (V5) : les cinq reconnues par l'UAI sont demandées ; une planète naine est servie quand les deux listings la décrivent. Aujourd'hui Cérès et Pluton : le listing USGS n'a pas de taille pour Éris, Hauméa et Makémaké | Annexe B : « selon le listing du serveur » ; V5 sans réponse |
+| 4 déc. 2026 | 3 | Éléments écrits en dur : le Soleil au centre du repère ; la Terre (barycentre Terre–Lune) et Vénus par les éléments approchés du JPL (table 1, valable de 1800 à 2050) ; la Lune par ses éléments moyens (J. Meeus, chapitre 47). Leurs tailles (UAI 2015) et leurs masses sont écrites avec, pour qu'ils restent affichés sans aucune source | EF-103 |
+| 4 déc. 2026 | 3 | Autres orbites : éléments osculateurs de Horizons à l'instant du démarrage, autour du centre du parent, dans l'écliptique J2000 | EF-102, EF-103 |
+| 4 déc. 2026 | 3 | Masses : le GM képlérien du listing Horizons, moins celui de l'astre central ; pour un petit corps, le GM de sa fiche Horizons. Le listing USGS ne donne aucune masse | EF-106 et le périvolume demandent des masses ; point manquant |
+| 4 déc. 2026 | 3 | Périvolume : sphère d'influence de Laplace, a × (m/M)^(2/5), calculée par le serveur | Glossaire : « volume d'influence d'un astre » |
+| 4 déc. 2026 | 3 | Positions servies : pour chaque astre, 128 positions sur une révolution, à intervalles de temps égaux, à partir de l'instant de la demande ; l'interface interpole entre elles, sans calcul d'orbite | EF-102 |
+| 4 déc. 2026 | 3 | Secours au démarrage : le cache disque sert tant qu'une source se tait, et la source est relue toutes les quinze minutes. Sans source ni cache, seuls les quatre astres écrits en dur sont servis | Annexe C, lot 3 ; 8.2 |
+| 4 déc. 2026 | 3 | EF-203, EF-204 et EF-207 arrivent avec les premières couches (lot 4), EF-205 avec Paramètres (lot 11) ; EF-206 entre avec les repères (lot 3) | EF-203 : un astre sans couche n'est pas affiché ; appliqué avant les couches, il viderait la scène |
+| 4 déc. 2026 | 3 | Rendu : three.js 0.187 et son WebGPURenderer. Le site choisit lui-même entre WebGPU et WebGL 2, pour que three.js n'écrive rien en console ; `?rendu=webgl` force WebGL 2 | ENF-12, ENF-21 ; 7.1 |
+| 4 déc. 2026 | 3 | La toile de la scène est transparente : le fond de la page passe dessous, avec son fondu de thème | Charte p. 4 : le fond est « la page et la scène » |
+| 4 déc. 2026 | 3 | Couleurs de la scène lues dans les jetons de la palette : orbites en bleu, Soleil en or (jeton `or` ajouté à la palette), astres sans carte dans le doux, jusqu'à leurs cartes (lots 4 à 6) | Charte p. 6 et 9 (« Orbites en bleu », « Soleil en or ») ; point manquant pour les astres |
+| 4 déc. 2026 | 3 | Cadence : 60 images par seconde au plus sur ordinateur, même sur un écran à 120 ou 144 Hz ; sur téléphone, 30 au plus en mouvement, 20 au repos | ENF-01, ENF-02 ; 9.7 (Repos) |
+| 4 déc. 2026 | 3 | Gamme de l'appareil : un ordinateur est en haute gamme ; un téléphone se juge à sa mémoire quand Chrome la donne (2 Go ou moins : basse ; 4 Go : moyenne ; plus : haute), sinon à ses cœurs (4 : basse ; 5 : moyenne ; 6 et plus : haute) | ENF-11 ; point manquant |
+| 4 déc. 2026 | 3 | Profils : haut, deux pixels par pixel et bords lissés ; moyen, un et demi et bords lissés ; bas, un pixel, sans lissage | 9.7 ; point manquant |
+| 4 déc. 2026 | 3 | Palier thermique : le navigateur ne donnant pas la température, trois fenêtres de deux secondes trop chargées de suite font monter d'un palier, trente secondes à l'heure le font redescendre, à l'essai. Résolution gardée : 100, 80, 65 puis 50 % | ENF-03 ; point manquant |
+| 4 déc. 2026 | 3 | Ouverture : la Terre au centre, sur la moitié du côté le plus court de l'écran, vue du côté jour, de biais et un peu au-dessus de l'écliptique. Caméra de base : tourner au glisser, zoomer à la molette ou à deux doigts, sans déplacement latéral | EF-108 ; lot 7 pour les règles de caméra |
+| 4 déc. 2026 | 3 | Astre de référence (EF-106) : l'astre « le plus lourd le plus proche » est celui dont le périvolume contient la caméra, le plus petit s'il y en a plusieurs, le Soleil sinon. La distance va de la caméra à son centre | Contradiction du lot 3 : le cahier tranche ; « distance au centre » de la charte p. 7 |
+| 4 déc. 2026 | 3 | La distance s'affiche dans la fenêtre Informations, sous le nom de l'astre : « Terre », puis « Distance · 31 449 km », comme sur le dessin de la charte. Caractéristiques, Fonds de carte et Relief réel y viendront avec leurs lots | Charte p. 8 et 9 ; annexe C, lot 3 |
+| 4 déc. 2026 | 3 | Périvolume (EF-206) : quand la caméra est dans le périvolume de l'astre de référence, seuls cet astre et ceux de son périvolume sont dessinés, avec leurs orbites ; le Soleil continue d'éclairer | EF-206 |
+| 4 déc. 2026 | 3 | Repères (EF-105) : un point de 8 px et le nom de l'astre, seulement pour un astre trop petit pour se voir (moins de 4 px de rayon à l'écran). Point en or pour le Soleil, en violet pour les satellites (jeton `violet` ajouté à la palette), en bleu pour les planètes et les planètes naines. Un repère se cache derrière un autre astre, hors de l'écran, ou s'il chevauche celui d'un astre plus lourd | Charte p. 9 (« satellites en violet, Soleil en or ») ; points manquants. Mars garde le bleu : une couleur par astre serait une donnée d'astre dans l'affichage (7.4) |
+| 4 déc. 2026 | 3 | Écran de chargement : la ligne du bandeau centrée (tuile du logo, nom, « En direct » de nuit), puis une barre de 192 × 4 px en bleu de la marque. Elle avance aux vraies étapes du démarrage : interface 25 %, moteur 3D 50 %, astres 75 %, carte graphique 90 %, première image 100 %. L'écran s'efface en 150 ms dès la première image, ou tout de suite si la scène ne peut pas démarrer | EF-107, EF-1501 à EF-1503 ; la charte ne dessine pas l'écran de chargement |
+| 4 déc. 2026 | 3 | Vidéo du survol de la Lune d'Artemis II : pas encore fournie, l'écran montre la barre seule. Fournie, elle prendra place au-dessus de la barre et avancera avec elle | EF-1501 ; annexe C, lot 3 |
+| 4 déc. 2026 | 4 | Globe : CesiumJS 1.148 (paquet `cesium`), son seul widget, sans aucun service Cesium ion : ni imagerie, ni relief, ni étoiles de Cesium. Ses fichiers de fond (Workers, Assets, ThirdParty) sont copiés dans le site sous `/cesium/` | EF-303 ; 7.1 |
+| 4 déc. 2026 | 4 | Une seule source de vérité pour la caméra : la scène three.js. CesiumJS reçoit à chaque image la pose de la caméra et la direction du Soleil, et dessine sous la toile de three.js ; la sphère three.js de la Terre ne garde que sa profondeur, pour cacher ce qui passe derrière le globe | Chapitre 15 (deux moteurs superposés) |
+| 4 déc. 2026 | 4 | Imagerie du monde : Sentinel-2 cloudless 2016 d'EOX (couche `s2cloudless_3857`, niveaux 0 à 14, 10 m par pixel), seule année sous licence CC BY 4.0 ; les années 2018 et suivantes sont sous CC BY-NC-SA. Le service de tuiles d'EOX se présente comme libre pour un usage non commercial ; les packs hébergés dans le projet (EF-313) retireront cette dépendance | EF-302 ; annexe C, lot 4 (licence vérifiée) |
+| 4 déc. 2026 | 4 | La table des couches est servie avec le listing des astres (champ `couches` de chaque astre), la première étant le fond par défaut : aucune requête de plus au démarrage | EF-301, EF-204, ENF-05 |
+| 4 déc. 2026 | 4 | Rotation de la Terre : modèle de l'UAI 2015 (pôle et méridien de Greenwich), calculé par le serveur et servi avec le listing ; l'interface fait tourner le méridien à la vitesse servie. Écart à l'angle de rotation de la Terre : moins de 0,1° | 7.4 ; EF-103 (la Terre est écrite en dur) |
+| 4 déc. 2026 | 4 | Caméra : dans le périvolume de la Terre, elle tourne avec la Terre et garde son nord en haut ; plus loin, elle reste fixe par rapport aux étoiles, le nord de l'écliptique en haut. Au passage de l'un à l'autre, l'image pivote en 600 ms. Le bouton Rotation et la rotation automatique viennent au lot 7 | EF-703, EF-704, EF-706 (Rotation décochée) ; point manquant |
+| 4 déc. 2026 | 4 | Zoom continu jusqu'à 100 m au-dessus de l'ellipsoïde : chaque cran de molette change l'altitude d'une même part, et au glisser le sol suit le doigt, à toute altitude. Le plancher suivra le relief (lot 4, PR 4) | P3, EF-708 |
+| 4 déc. 2026 | 4 | Lien d'attribution : « Attribution des données », en bas à droite, tant qu'un globe dessine ses couches. Il ouvre la fenêtre Données, qui cite chaque source avec le texte de sa licence. Les crédits de CesiumJS ne s'affichent pas : aucun logo de service tiers sur la scène | EF-303, 6.7 |
+| 4 déc. 2026 | 4, 5 | EF-204 arrive avec le globe ; EF-203 passe au lot 5, avec les couches des autres astres : appliqué dès le lot 4, il retirerait de la scène tout astre autre que la Terre ; EF-207 (Souhaité) en dernière PR du lot 4 | Décision du lot 3 précisée |
+| 4 déc. 2026 | 4 | Budget des tuiles (render-quality) : erreur tolérée de 2 px en profil haut, 3 en moyen, 4 en bas, grandie à chaque palier thermique. Le globe suit la résolution et le lissage de la scène | 9.7, 7.4 |
+| 4 déc. 2026 | 4 | V6 : le découpage des tuiles est celui de CesiumJS ; aucun découpage hexagonal n'est recréé | V6 ; reconstruction de zéro |
+
+## Valeurs provisoires
+
+| Sujet | Valeur posée | À confirmer |
+| --- | --- | --- |
+| Plafond de visiteurs simultanés | 300, réglable par la variable `VISITEURS_MAX` | Le nombre voulu (chapitre 10) |
+| Page d'attente | En français seulement | Les langues de l'interface (lot 2) |
+| Manifeste | Affichage `standalone`, nom complet aussi en nom court | À l'usage sur téléphone |
+| Heures du thème jour | De 7 h à 19 h, heure locale | Les heures voulues (6.1) |
+| Seuil entre téléphone et ordinateur | 768 px de large : au-dessus, le bandeau et une fenêtre tiennent côte à côte sans se chevaucher | À l'usage |
+| Relecture d'une source muette | Toutes les 15 minutes | À l'usage |
+| Positions par trajet | 128 sur une révolution | À la vue des orbites dans la scène (lot 3) |
+| Seuils de gamme et de palier thermique | Voir les décisions du lot 3 | Sur l'iPhone 15 et des téléphones d'entrée de gamme |
+| Angle de la caméra à l'ouverture | 36° du Soleil, 19° au-dessus de l'écliptique | À la vue |
+| Altitude la plus basse de la caméra | 100 m au-dessus de l'ellipsoïde, jusqu'au relief | Le relief (lot 4, PR 4) |
+| Erreur tolérée des tuiles | 2, 3 et 4 px selon le profil | Sur l'iPhone 15 |
+| Pivot de l'image au changement de repère | 600 ms | À la vue |
+
+## Questions ouvertes
+
+### Restées ouvertes après le lot 1
+
+- Sur quel compte Render sont le service gobai-space et la base BP ? Ils n'apparaissent pas dans l'espace du connecteur.
+- Le 4 décembre, 33 minutes après la fusion du lot 1, le site servait encore l'ancienne version. Cause probable : le Health Check Path de Render est resté sur `/api/health`, alors que le serveur répond sur `/api/v1/health`.
+- Les deux PDF de référence ne sont pas versionnés dans `docs/` tant que le porteur ne l'a pas dit, le dépôt étant public.
+
+### Contradictions relevées dans les lots à venir, avec la lecture qui sera retenue
+
+| Lot | Sujet | Les deux textes | Lecture proposée |
+| --- | --- | --- | --- |
+| 3 | Distance affichée | « Astre le plus lourd le plus proche » (EF-106) ; « centre de l'astre le plus proche » (charte p. 7) | Tranché : voir les décisions du lot 3 |
+| 4 | Frontières | En or (charte p. 6 et 9) ; en gris (charte, Cartographie, et EF-306) | Gris sur le globe |
+| 4 | Nuages | Gardés par EF-310 ; nuages en temps réel retirés au chapitre 13 | Nuages fixes |
+| 5 | Satellites sans carte | Non affichés par défaut (EF-203) ; « présents » (annexe B) | Dans le catalogue et Paramètres, masqués par défaut |
+| 9 | LiDAR en surfaces pleines | Option désactivée par défaut (EF-605) ; « aucun interrupteur de calque » (4.1) | Un réglage dans Paramètres, pas un bouton de calque |
+
+### Annexe C et points manquants, par lot
+
+- **Lot 2** : tranché, voir les décisions ; restent les valeurs claire et sombre du bleu en thème jour, absentes de la charte : elles seront fixées avec le premier bouton plein.
+- **Lot 3** : V5 et le secours des sources sont tranchés (voir les décisions) ; restent : vidéo Artemis II à fournir (l'écran de chargement l'attend) ; « 54 px avec l'astre visé » (charte p. 3) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
+- **Lot 4** : V6 et la licence de Sentinel-2 sont tranchés (voir les décisions) ; restent V4 (lumières de la nuit, PR 5) et la liste des sources par pays (PR 2).
+- **Lot 5** : V10 et lieu d'hébergement des packs ; BP en schéma neuf ou données gardées ; Phobos et Deimos affichés par défaut.
+- **Lot 7** : V3, V7 ; aspect de la navball, absente de la charte.
+- **Lot 8** : moteur d'itinéraire et recherche d'adresses (aucune source au chapitre 8) ; identifiants des partenaires de réservation.
+- **Lot 10** : image du Mème à fournir.
+- **Lot 11** : V8, V9 ; ce que l'assistant ne peut pas actionner ; envoi des médias de la Galerie.
+- **Lot 12** : V13, V14 ; textes légaux et CGV ; forme de la fenêtre de don ; images de partage par astre ; adresse du sitemap dans `robots.txt` ; le robot d'un moteur de recherche lit le bandeau en anglais, le sujet en français restant dans les balises de la page.
+- V1, V11 et V12 sont réglés par les règles de départ.
