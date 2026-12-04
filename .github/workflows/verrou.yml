@@ -17,14 +17,6 @@ jobs:  # travaux du flux
       - uses: actions/setup-node@v5  # installe Node
         with:  # réglage de l'étape
           node-version-file: .node-version  # version lue dans le dépôt
-      - run: npm install --package-lock-only --no-audit --no-fund  # recalcule le verrou sans rien installer
-      - run: |  # écrit le verrou dans le journal, compressé puis en base64
-          echo "=====DEBUT-VERROU====="
-          gzip -9c package-lock.json | base64 -w 76
-          echo "=====FIN-VERROU====="
-      - run: npm run build  # build complet avec le nouveau verrou
-      - run: ls node_modules/@fontsource-variable/google-sans | head -40 && head -c 700 node_modules/@fontsource-variable/google-sans/wght.css  # contenu du paquet de police
-        if: always()  # même si le build a échoué
-      - run: ls -la frontend/dist frontend/dist/assets && grep -o '<script>[^<]*</script>' frontend/dist/index.html | head -c 900  # fichiers produits et script du thème
-        if: always()  # même si le build a échoué
-      - run: npm test  # tests unitaires et tests du site démarré
+      - run: npm run build  # build complet avec le verrou
+      - run: sed -n '/<script>/,/<\/script>/p' frontend/dist/index.html | head -c 1200  # script du thème écrit dans la page
+      - run: node tmp-capture.cjs  # captures du bandeau avec la vraie police
