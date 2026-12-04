@@ -67,7 +67,11 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 4 déc. 2026 | 2 | Bleu du thème jour : primaire `#3D63C9` (le bleu des accents), texte posé dessus `#F9FBFF` (le panneau du jour, lisible à 5,3 : 1), survol au bleu du jour à 10 % | Charte p. 6 ; valeurs absentes du texte |
 | 4 déc. 2026 | 2 | Le thème choisi est gardé dans le navigateur de l'utilisateur, sous la clé `gobai-theme` | 6.1 |
 | 4 déc. 2026 | 2 | La barre d'outils et le menu ⋯ sont les composants accessibles de Base UI (`@base-ui/react`) | Socle technique du prompt |
-| 4 déc. 2026 | 2 | Sous 768 px de large, la barre d'outils de l'ordinateur est masquée : le bouton ⋯ et la feuille Menu du téléphone la remplacent dans la PR suivante | Charte p. 9 |
+| 4 déc. 2026 | 2 | Sous 768 px de large, la barre d'outils de l'ordinateur est masquée : le bouton ⋯ et la feuille Menu du téléphone la remplacent | Charte p. 9 |
+| 4 déc. 2026 | 2 | Téléphone : le bouton ⋯ est sous le bandeau, à droite. La feuille Menu suit le dessin : tuiles de 62 px rangées par trois, poignée de 56 × 6 px. Elle se referme d'un glissement vers le bas, d'un toucher ailleurs ou par le choix d'une fenêtre | Charte p. 9 ; 6.3 |
+| 4 déc. 2026 | 2 | Sur téléphone, le thème se choisit dans la feuille Menu, par trois tuiles | 6.3 : toutes les fonctions de l'ordinateur sont accessibles au doigt |
+| 4 déc. 2026 | 2 | Sur téléphone, une fenêtre se pose en bas de l'écran, sur toute la largeur : la charte n'en dessine pas, et le haut est pris par le bandeau et le bouton ⋯ | Point manquant |
+| 4 déc. 2026 | 2 | Sous le doigt, un bouton icône passe de 40 à 44 px | Charte p. 9 (cibles tactiles) ; ENF-33 |
 
 ## Valeurs provisoires
 

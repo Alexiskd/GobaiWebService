@@ -1,18 +1,14 @@
 import { Menu } from '@base-ui/react/menu';                                              // menu accessible de Base UI
 import { Toolbar } from '@base-ui/react/toolbar';                                        // bouton de barre d'outils de Base UI
-import { useState } from 'react';                                                        // état de React
+import { useSyncExternalStore } from 'react';                                            // abonnement de React
 import { fenetresDuMenu, ouvrir } from '../fenetres/fenetres.ts';                        // fenêtres ouvertes par le menu
 import { IconeCoche, IconeMenu } from '../kit/Icone.tsx';                                // icônes du kit
 import { textes } from '../langues/langues.ts';                                          // textes de l'interface dans la langue de la visite
-import { choisirTheme, choixDuTheme, choixPossibles, type Choix } from '../theme/theme.ts';   // choix du thème
+import { choisirTheme, choixEnCours, choixPossibles, sAbonnerAuChoix, type Choix } from '../theme/theme.ts';   // choix du thème
 
 /** Menu ⋯ de la barre d'outils : les fenêtres Données, Node et Galerie, puis le choix du thème. */
 export function MenuPlus() {
-  const [choix, regler] = useState(choixDuTheme);                                        // thème choisi : auto, jour ou nuit
-  const choisir = (nouveau: Choix): void => {   // l'utilisateur choisit un thème
-    choisirTheme(nouveau);                                                               // le thème change en fondu et le choix est gardé
-    regler(nouveau);                                                                     // la coche suit
-  };
+  const choix = useSyncExternalStore(sAbonnerAuChoix, choixEnCours);                     // thème choisi : auto, jour ou nuit
   return (
     // racine du menu : Base UI gère l'ouverture, le clavier et le retour du focus
     <Menu.Root>
@@ -31,14 +27,14 @@ export function MenuPlus() {
             {fenetresDuMenu.map((fenetre) => (
               // la ligne ouvre sa fenêtre, puis le menu se referme
               <Menu.Item key={fenetre} onClick={() => ouvrir(fenetre)} className="g-menu-item">
-                {/* titre de la fenêtre */}
-                {textes.fenetres[fenetre]}
+                {/* libellé de la fenêtre */}
+                {textes.boutons[fenetre]}
               </Menu.Item>
             ))}
             {/* filet de séparation */}
             <Menu.Separator className="mx-[10px] my-[5px] h-px bg-rule" />
             {/* choix du thème : un seul à la fois */}
-            <Menu.RadioGroup value={choix} onValueChange={(valeur) => choisir(valeur as Choix)}>
+            <Menu.RadioGroup value={choix} onValueChange={(valeur) => choisirTheme(valeur as Choix)}>
               {/* titre du groupe, en surtitre */}
               <Menu.GroupLabel className="t-overline px-[10px] pt-2 pb-1 text-soft uppercase">{textes.theme.titre}</Menu.GroupLabel>
               {/* Auto, Jour, Nuit */}
