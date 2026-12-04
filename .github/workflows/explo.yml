@@ -1,4 +1,4 @@
-# Flux temporaire : exploration des sources d'imagerie (niveaux, emprise, CORS, réponses hors couverture).
+# Flux temporaire : exploration des sources d'imagerie (WMS transparents, côtes, frontières, contours).
 name: Exploration
 on:
   push:
@@ -11,5 +11,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
       - run: pip install --quiet pillow
       - run: python3 explo.py
+      - run: mkdir wa && cd wa && npm pack world-atlas --silent >/dev/null && tar xzf world-atlas-*.tgz && ls -la package && node ../atlas.cjs package/countries-10m.json && node ../atlas.cjs package/countries-50m.json

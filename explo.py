@@ -1,68 +1,51 @@
-import math, io, re, urllib.request, urllib.error
+import math, io, time, urllib.request, urllib.error
 from PIL import Image
+R = 6378137.0
 def tuile(lon, lat, z):
     n = 2 ** z; x = int((lon + 180) / 360 * n); y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
     return x, y
+def bbox(x, y, z):
+    n = 2 ** z; c = 2 * math.pi * R
+    ouest = x / n * c - c / 2; est = (x + 1) / n * c - c / 2; nord = c / 2 - y / n * c; sud = c / 2 - (y + 1) / n * c
+    return ouest, sud, est, nord
 def lire(url):
-    req = urllib.request.Request(url, headers={'Origin': 'https://www.gobaispace.com', 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140 Safari/537.36', 'Referer': 'https://www.gobaispace.com/'})
+    req = urllib.request.Request(url, headers={'Origin': 'https://www.gobaispace.com', 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140 Safari/537.36'})
+    t0 = time.time()
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            corps = r.read(); return r.status, r.headers.get('Content-Type'), r.headers.get('Access-Control-Allow-Origin'), corps
+        with urllib.request.urlopen(req, timeout=30) as r:
+            corps = r.read(); return r.status, r.headers.get('Content-Type'), r.headers.get('Access-Control-Allow-Origin'), corps, time.time() - t0
     except urllib.error.HTTPError as e:
-        return e.code, e.headers.get('Content-Type'), e.headers.get('Access-Control-Allow-Origin'), e.read()[:200]
+        return e.code, e.headers.get('Content-Type'), e.headers.get('Access-Control-Allow-Origin'), e.read()[:160], time.time() - t0
     except Exception as e:
-        return 'ERR', str(e)[:80], None, b''
+        return 'ERR', str(e)[:80], None, b'', time.time() - t0
 def decrire(corps):
     try:
-        im = Image.open(io.BytesIO(corps)); mode = im.mode; im = im.convert('RGBA'); px = list(im.getdata()); n = len(px)
-        moy = [round(sum(p[k] for p in px) / n) for k in range(4)]
-        blanc = sum(1 for p in px if p[0] > 245 and p[1] > 245 and p[2] > 245) / n
-        noir = sum(1 for p in px if p[0] < 8 and p[1] < 8 and p[2] < 8) / n
+        im = Image.open(io.BytesIO(corps)); mode = im.mode; im = im.convert('RGBA'); px = list(im.get_flattened_data()) if hasattr(im, 'get_flattened_data') else list(im.getdata()); n = len(px)
+        blanc = sum(1 for p in px if p[0] > 245 and p[1] > 245 and p[2] > 245 and p[3] > 10) / n
         transp = sum(1 for p in px if p[3] < 10) / n
-        return f'{im.size} {mode} moy={moy} blanc={blanc:.2f} noir={noir:.2f} transp={transp:.2f}'
-    except Exception as e:
-        return 'non-image ' + repr(corps[:80])
-SOURCES = {
-  'ign': 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg',
-  'suisse': 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',
-  'autriche': 'https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg',
-  'pays-bas': 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg',
-  'espagne': 'https://www.ign.es/wmts/pnoa-ma?service=WMTS&request=GetTile&version=1.0.0&format=image/jpeg&layer=OI.OrthoimageCoverage&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&style=default',
-  'etats-unis': 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}',
-  'japon': 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',
-  'luxembourg': 'https://wmts1.geoportail.lu/opendata/wmts/ortho_latest/GLOBAL_WEBMERCATOR_4_V3/{z}/{x}/{y}.jpeg',
+        moy = [round(sum(p[k] for p in px if p[3] > 10) / max(1, n - transp * n)) for k in range(3)]
+        return f'{mode} moy={moy} blanc={blanc:.2f} transp={transp:.2f}'
+    except Exception:
+        return 'non-image ' + repr(corps[:100])
+WMTS_IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg'
+WMS = {
+  'ign': 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true',
+  'suisse': 'https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true',
+  'pays-bas': 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Actueel_orthoHR&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true',
+  'espagne': 'https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true',
+  'luxembourg': 'https://wmsproxy.geoportail.lu/ogcproxywms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortho_latest&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true',
 }
-LIEUX = {
-  'ign': [('Paris', 2.35, 48.86), ('Lyon', 4.83, 45.76), ('Ajaccio', 8.74, 41.92), ('mer de Biscaye', -5.0, 46.0), ('Genève', 6.14, 46.20), ('Zurich', 8.54, 47.37), ('Bruxelles', 4.35, 50.85), ('Barcelone', 2.17, 41.39), ('La Réunion', 55.45, -21.0), ('Guadeloupe', -61.5, 16.25), ('New York', -74.0, 40.71)],
-  'suisse': [('Zurich', 8.54, 47.37), ('Paris', 2.35, 48.86), ('Mulhouse', 7.34, 47.75)],
-  'autriche': [('Vienne', 16.37, 48.21), ('Munich', 11.58, 48.14)],
-  'pays-bas': [('Amsterdam', 4.90, 52.37), ('Bruxelles', 4.35, 50.85)],
-  'espagne': [('Madrid', -3.70, 40.42), ('Paris', 2.35, 48.86), ('Perpignan', 2.89, 42.70)],
-  'etats-unis': [('New York', -74.0, 40.71), ('Paris', 2.35, 48.86)],
-  'japon': [('Tokyo', 139.69, 35.69), ('Séoul', 126.98, 37.57)],
-  'luxembourg': [('Luxembourg', 6.13, 49.61), ('Paris', 2.35, 48.86)],
-}
-NIVEAUX = {'ign': [3, 6, 10, 13, 16, 19, 20, 21], 'etats-unis': [6, 10, 13, 15, 16, 17]}
-for nom, gabarit in SOURCES.items():
-    print('=====', nom)
-    for lieu, lon, lat in LIEUX[nom]:
-        for z in NIVEAUX.get(nom, [6, 10, 13, 16, 18, 19, 20]):
-            x, y = tuile(lon, lat, z)
-            etat, type_, cors, corps = lire(gabarit.format(z=z, x=x, y=y))
-            print(f'  {lieu:14} z={z:2} {etat} {type_} cors={cors} {len(corps)}o ' + (decrire(corps) if etat == 200 else repr(corps[:100])))
-# Capacités de l'IGN pour la couche des orthophotos : limites de la grille PM, niveau par niveau
-etat, type_, cors, corps = lire('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetCapabilities&VERSION=1.0.0')
-t = corps.decode('utf-8', 'replace')
-print('===== capacités IGN', etat, len(t))
-for bloc in re.findall(r'<Layer>(.*?)</Layer>', t, re.S):
-    ident = re.search(r'<ows:Identifier>(.*?)</ows:Identifier>', bloc)
-    if not ident or ident.group(1) not in ('ORTHOIMAGERY.ORTHOPHOTOS', 'ORTHOIMAGERY.ORTHOPHOTOS.BDORTHO', 'HR.ORTHOIMAGERY.ORTHOPHOTOS'): continue
-    print('couche', ident.group(1), re.findall(r'<ows:Title>(.*?)</ows:Title>', bloc)[:1], re.findall(r'<Format>(.*?)</Format>', bloc), re.findall(r'<ows:LowerCorner>(.*?)</ows:LowerCorner>\s*<ows:UpperCorner>(.*?)</ows:UpperCorner>', bloc)[:2])
-    for lien in re.findall(r'<TileMatrixSetLink>(.*?)</TileMatrixSetLink>', bloc, re.S):
-        if '<TileMatrixSet>PM' not in lien: continue
-        for m in re.findall(r'<TileMatrix>(\d+)</TileMatrix>\s*<MinTileRow>(\d+)</MinTileRow>\s*<MaxTileRow>(\d+)</MaxTileRow>\s*<MinTileCol>(\d+)</MinTileCol>\s*<MaxTileCol>(\d+)</MaxTileCol>', lien):
-            z, r0, r1, c0, c1 = map(int, m); n = 2 ** z
-            ouest = c0 / n * 360 - 180; est = (c1 + 1) / n * 360 - 180
-            nord = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * r0 / n)))); sud = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (r1 + 1) / n))))
-            print(f'   PM z={z:2} lignes {r0}-{r1} colonnes {c0}-{c1} → ouest {ouest:.2f} sud {sud:.2f} est {est:.2f} nord {nord:.2f}')
-    print('   attribution', re.findall(r'<Title>(.*?)</Title>', bloc)[:3])
+print('===== IGN WMTS : côtes et bandes frontalières')
+for lieu, lon, lat in [('Brest port', -4.49, 48.38), ('Nice plage', 7.265, 43.693), ('Calais côte', 1.86, 50.965), ('Marseille calanque', 5.45, 43.205), ('Kehl (DE, 1 km)', 7.815, 48.575), ('Genève (CH, 1 km)', 6.115, 46.205), ('Bâle (CH, 1 km)', 7.575, 47.585), ('Belgique (1 km)', 3.215, 50.705), ('Belgique (5 km)', 3.26, 50.74)]:
+    ligne = []
+    for z in [13, 15, 16, 17, 18, 19]:
+        x, y = tuile(lon, lat, z); etat, type_, cors, corps, d = lire(WMTS_IGN.format(z=z, x=x, y=y))
+        ligne.append(f'z{z}:{etat}' + ('' if etat != 200 else ('/blanc' if decrire(corps).find('blanc=1.00') > 0 else ('/' + decrire(corps).split('blanc=')[1][:4]))))
+    print(f'  {lieu:20}', ' '.join(ligne))
+print('===== WMS transparents')
+for nom, gabarit in WMS.items():
+    for lieu, lon, lat in [('Paris', 2.35, 48.86), ('Genève', 6.14, 46.20), ('Zurich', 8.54, 47.37), ('Amsterdam', 4.90, 52.37), ('Bruxelles', 4.35, 50.85), ('Madrid', -3.70, 40.42), ('Perpignan', 2.89, 42.70), ('Luxembourg', 6.13, 49.61), ('Hendaye', -1.78, 43.36)]:
+        for z in [13, 17]:
+            x, y = tuile(lon, lat, z); o, s, e, n = bbox(x, y, z)
+            etat, type_, cors, corps, d = lire(gabarit.format(o=o, s=s, e=e, n=n))
+            print(f'  {nom:10} {lieu:11} z={z} {etat} {type_} cors={cors} {len(corps)}o {d:.2f}s ' + (decrire(corps) if etat == 200 else repr(corps[:120])))
