@@ -62,12 +62,13 @@ test('l’accueil et chaque vue rendent l’application, version inscrite', asyn
   }
 });
 
-test('la page annonce le sujet du site et ses liens en adresses absolues', async () => {
+test('la page annonce le sujet du site, et ses liens de référencement sont en adresses absolues', async () => {
   const page = await (await fetch(`${serveur.url}/`)).text();                 // page d'accueil
   assert.match(page, /<title>[^<]*Système solaire 3D[^<]*<\/title>/);         // mot-clé visé (ENF-61)
   const liens = [...page.matchAll(/<link [^>]*href="([^"]+)"/g)].map((lien) => lien[1]); // tous les liens écrits dans la page
-  const ecrits = liens.filter((lien) => !lien.startsWith('/assets/'));        // hors fichiers ajoutés par Vite
-  assert.ok(ecrits.length >= 4);                                              // canonique, manifeste, icône, icône Apple
+  assert.ok(liens.includes('/manifest.webmanifest'));                         // le manifeste reste sur l'origine de la page, sinon le navigateur le refuse
+  const ecrits = liens.filter((lien) => !lien.startsWith('/assets/') && lien !== '/manifest.webmanifest'); // hors fichiers de Vite et manifeste
+  assert.ok(ecrits.length >= 3);                                              // canonique, icône, icône Apple
   for (const lien of ecrits) {
     assert.match(lien, /^https:\/\/www\.gobaispace\.com\//);                  // adresse absolue (ENF-62)
     const local = await fetch(`${serveur.url}${new URL(lien).pathname}`);     // le même chemin, demandé à ce build

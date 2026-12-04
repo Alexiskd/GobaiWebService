@@ -24,4 +24,6 @@ jobs:
         with:
           node-version-file: .node-version   # la même version que sur Render
       - run: npm run build            # la commande de build unique : installe, puis frontend et backend
+      - name: Verrou des versions (étape provisoire)
+        run: echo "-----DEBUT VERROU-----" && gzip -9c package-lock.json | base64 -w 76 && echo "-----FIN VERROU-----"   # sort le verrou écrit par npm, le temps de l'ajouter au dépôt
       - run: npm test                 # tests unitaires, puis tests du site démarré, console de Chrome comprise

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Page de l'application. Les liens sont en adresses absolues pour le référencement (ENF-62). -->
+<!-- Page de l'application. Les liens lus par les moteurs de recherche sont en adresses absolues (ENF-62). -->
 <html lang="fr">
   <head>
     <!-- Encodage du texte -->
@@ -12,8 +12,9 @@
     <meta name="description" content="Un système solaire 3D, en direct, à l'échelle 1:1. Gobai montre la Terre en imagerie satellite, les planètes et leurs lunes avec les cartes de la NASA." />
     <!-- Adresse de référence du site -->
     <link rel="canonical" href="https://www.gobaispace.com/" />
-    <!-- Manifeste : nom, icônes et couleurs de l'application installée -->
-    <link rel="manifest" href="https://www.gobaispace.com/manifest.webmanifest" />
+    <!-- Manifeste : nom, icônes et couleurs de l'application installée. Seul lien resté relatif : -->
+    <!-- en adresse absolue, le navigateur le refuse hors de www.gobaispace.com et l'écrit dans la console (ENF-21) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
     <!-- Icône de l'onglet -->
     <link rel="icon" type="image/png" sizes="32x32" href="https://www.gobaispace.com/favicon-32.png" />
     <!-- Icône de l'écran d'accueil sur iPhone -->

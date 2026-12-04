@@ -42,7 +42,8 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 4 déc. 2026 | 1 | TypeScript partout ; `palette.js` garde le nom cité par la charte | Charte p. 2 et 10 |
 | 4 déc. 2026 | 1 | Manifeste en `#05070D` : la palette Orbite l'emporte sur les anciennes valeurs ; l'icône garde son fond `#0C0F20` | Charte p. 10, règle du prompt |
 | 4 déc. 2026 | 1 | Les couleurs sont écrites une seule fois, dans `palette.js` ; les jetons CSS en sont tirés au build | Charte p. 10 |
-| 4 déc. 2026 | 1 | Version du site : le commit déployé par Render ; les pages ouvertes se rechargent quand elle change | ENF-23 |
+| 4 déc. 2026 | 1 | Version du site : le commit déployé par Render ; les pages ouvertes se rechargent quand elle change, une seule fois par version | ENF-23 |
+| 4 déc. 2026 | 1 | Le lien du manifeste reste relatif, les autres liens de `index.html` sont absolus : en adresse absolue, le navigateur refuse le manifeste hors de www.gobaispace.com et l'écrit dans la console | ENF-21 (Indispensable) passe avant ENF-62 (Important) ; à confirmer par le porteur |
 | 4 déc. 2026 | 1 | Pas de `render.yaml` tant que le service gobai-space n'est pas visible : les commandes de build et de démarrage gardent leurs noms | Service Render introuvable depuis le connecteur |
 | 4 déc. 2026 | 1 | Tests écrits avec le lanceur de Node, sans dépendance ; Chrome est piloté directement pour vérifier la console | ENF-21, ENF-52 |
 | 4 déc. 2026 | 6, 4 | EF-501 et ENF-13 décrivent des corrections de l'ancienne version : ils sont lus comme « ne doit pas se produire » | Règle du prompt |

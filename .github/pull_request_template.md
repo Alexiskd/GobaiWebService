@@ -13,4 +13,4 @@
 - [ ] Ne laisse rien derrière : code remplacé supprimé, aucun module orphelin
 - [ ] Console vide, aucun indicateur technique à l'écran
 - [ ] Lignes nouvelles commentées
-- [ ] Rangé selon le score @go-/harmonie-3d (80 ou plus partout)
+- [ ] Rangé selon le score `@go-/harmonie-3d` (80 ou plus partout)
