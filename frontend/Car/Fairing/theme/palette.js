@@ -16,6 +16,7 @@ export const palette = {
     'primary-dark': '#5E82D5',           // Sombre : appui, variante
     'on-primary': '#08152C',             // Sur primaire : texte posé sur le bleu
     or: '#E8C46A',                       // Or : le Soleil, les frontières, les sites de référence (charte p. 6)
+    violet: '#B39AFF',                   // Violet : les satellites naturels (charte p. 6)
     edge: 'rgba(177, 199, 255, 0.17)',   // Bord de panneau
     rule: 'rgba(177, 199, 255, 0.14)',   // Filet de séparation
     hover: 'rgba(139, 174, 255, 0.10)',  // Survol : voile bleu à 10 %
@@ -32,6 +33,7 @@ export const palette = {
     primary: '#3D63C9',                  // Primaire : le bleu de la marque en version jour (charte p. 6)
     'on-primary': '#F9FBFF',             // Sur primaire : le panneau du jour, lisible à 5,3 : 1 sur ce bleu
     or: '#876510',                       // Or du jour, lisible à 5,2 : 1 sur le panneau
+    violet: '#6B4FD0',                   // Violet du jour, lisible à 5,5 : 1 sur le panneau
     edge: 'rgba(74, 86, 114, 0.17)',     // Bord de panneau : le doux du jour à 17 %, relevé sur le dessin du bandeau (charte p. 4)
     rule: 'rgba(74, 86, 114, 0.14)',     // Filet de séparation : le doux du jour à 14 %
     hover: 'rgba(61, 99, 201, 0.10)',    // Survol : le bleu du jour à 10 %

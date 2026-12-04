@@ -90,7 +90,11 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 4 déc. 2026 | 3 | Gamme de l'appareil : un ordinateur est en haute gamme ; un téléphone se juge à sa mémoire quand Chrome la donne (2 Go ou moins : basse ; 4 Go : moyenne ; plus : haute), sinon à ses cœurs (4 : basse ; 5 : moyenne ; 6 et plus : haute) | ENF-11 ; point manquant |
 | 4 déc. 2026 | 3 | Profils : haut, deux pixels par pixel et bords lissés ; moyen, un et demi et bords lissés ; bas, un pixel, sans lissage | 9.7 ; point manquant |
 | 4 déc. 2026 | 3 | Palier thermique : le navigateur ne donnant pas la température, trois fenêtres de deux secondes trop chargées de suite font monter d'un palier, trente secondes à l'heure le font redescendre, à l'essai. Résolution gardée : 100, 80, 65 puis 50 % | ENF-03 ; point manquant |
-| 4 déc. 2026 | 3 | Ouverture : la Terre au centre, sur la moitié de la hauteur de l'écran, vue du côté jour, de biais et un peu au-dessus de l'écliptique. Caméra de base : tourner au glisser, zoomer à la molette ou à deux doigts, sans déplacement latéral | EF-108 ; lot 7 pour les règles de caméra |
+| 4 déc. 2026 | 3 | Ouverture : la Terre au centre, sur la moitié du côté le plus court de l'écran, vue du côté jour, de biais et un peu au-dessus de l'écliptique. Caméra de base : tourner au glisser, zoomer à la molette ou à deux doigts, sans déplacement latéral | EF-108 ; lot 7 pour les règles de caméra |
+| 4 déc. 2026 | 3 | Astre de référence (EF-106) : l'astre « le plus lourd le plus proche » est celui dont le périvolume contient la caméra, le plus petit s'il y en a plusieurs, le Soleil sinon. La distance va de la caméra à son centre | Contradiction du lot 3 : le cahier tranche ; « distance au centre » de la charte p. 7 |
+| 4 déc. 2026 | 3 | La distance s'affiche dans la fenêtre Informations, sous le nom de l'astre : « Terre », puis « Distance · 31 449 km », comme sur le dessin de la charte. Caractéristiques, Fonds de carte et Relief réel y viendront avec leurs lots | Charte p. 8 et 9 ; annexe C, lot 3 |
+| 4 déc. 2026 | 3 | Périvolume (EF-206) : quand la caméra est dans le périvolume de l'astre de référence, seuls cet astre et ceux de son périvolume sont dessinés, avec leurs orbites ; le Soleil continue d'éclairer | EF-206 |
+| 4 déc. 2026 | 3 | Repères (EF-105) : un point de 8 px et le nom de l'astre, seulement pour un astre trop petit pour se voir (moins de 4 px de rayon à l'écran). Point en or pour le Soleil, en violet pour les satellites (jeton `violet` ajouté à la palette), en bleu pour les planètes et les planètes naines. Un repère se cache derrière un autre astre, hors de l'écran, ou s'il chevauche celui d'un astre plus lourd | Charte p. 9 (« satellites en violet, Soleil en or ») ; points manquants. Mars garde le bleu : une couleur par astre serait une donnée d'astre dans l'affichage (7.4) |
 
 ## Valeurs provisoires
 
@@ -118,7 +122,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 
 | Lot | Sujet | Les deux textes | Lecture proposée |
 | --- | --- | --- | --- |
-| 3 | Distance affichée | « Astre le plus lourd le plus proche » (EF-106) ; « centre de l'astre le plus proche » (charte p. 7) | Le cahier : question de fonction |
+| 3 | Distance affichée | « Astre le plus lourd le plus proche » (EF-106) ; « centre de l'astre le plus proche » (charte p. 7) | Tranché : voir les décisions du lot 3 |
 | 4 | Frontières | En or (charte p. 6 et 9) ; en gris (charte, Cartographie, et EF-306) | Gris sur le globe |
 | 4 | Nuages | Gardés par EF-310 ; nuages en temps réel retirés au chapitre 13 | Nuages fixes |
 | 5 | Satellites sans carte | Non affichés par défaut (EF-203) ; « présents » (annexe B) | Dans le catalogue et Paramètres, masqués par défaut |
@@ -127,7 +131,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 ### Annexe C et points manquants, par lot
 
 - **Lot 2** : tranché, voir les décisions ; restent les valeurs claire et sombre du bleu en thème jour, absentes de la charte : elles seront fixées avec le premier bouton plein.
-- **Lot 3** : V5 et le secours des sources sont tranchés (voir les décisions) ; restent : vidéo Artemis II à fournir ; « 54 px avec l'astre visé » (charte p. 3) ; contenu de la fenêtre Informations (charte p. 9) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
+- **Lot 3** : V5 et le secours des sources sont tranchés (voir les décisions) ; restent : vidéo Artemis II à fournir ; « 54 px avec l'astre visé » (charte p. 3) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
 - **Lot 4** : V4, V6 ; licence de Sentinel-2 EOX à vérifier ; liste des sources par pays.
 - **Lot 5** : V10 et lieu d'hébergement des packs ; BP en schéma neuf ou données gardées ; Phobos et Deimos affichés par défaut.
 - **Lot 7** : V3, V7 ; aspect de la navball, absente de la charte.
