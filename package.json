@@ -1,0 +1,17 @@
+{
+  "name": "gobai-web-service",
+  "private": true,
+  "description": "Go白ناन्टех : système solaire 3D en direct (API NestJS et frontend React).",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "npm install --include=dev --no-audit --no-fund && npm run build --workspace frontend && npm run build --workspace backend",
+    "start": "node backend/dist/main.js",
+    "test": "npm test --workspace frontend && npm test --workspace backend"
+  }
+}

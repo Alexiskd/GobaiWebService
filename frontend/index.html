@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Page de l'application. Les liens sont en adresses absolues pour le référencement (ENF-62). -->
+<html lang="fr">
+  <head>
+    <!-- Encodage du texte -->
+    <meta charset="utf-8" />
+    <!-- Largeur de l'écran, bords arrondis des téléphones compris -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Titre : le sujet du site accompagne le nom, qui ne se traduit pas (ENF-61) -->
+    <title>Système solaire 3D en direct · Go白ناन्टех (Gobai)</title>
+    <!-- Description reprise de la charte graphique -->
+    <meta name="description" content="Un système solaire 3D, en direct, à l'échelle 1:1. Gobai montre la Terre en imagerie satellite, les planètes et leurs lunes avec les cartes de la NASA." />
+    <!-- Adresse de référence du site -->
+    <link rel="canonical" href="https://www.gobaispace.com/" />
+    <!-- Manifeste : nom, icônes et couleurs de l'application installée -->
+    <link rel="manifest" href="https://www.gobaispace.com/manifest.webmanifest" />
+    <!-- Icône de l'onglet -->
+    <link rel="icon" type="image/png" sizes="32x32" href="https://www.gobaispace.com/favicon-32.png" />
+    <!-- Icône de l'écran d'accueil sur iPhone -->
+    <link rel="apple-touch-icon" href="https://www.gobaispace.com/apple-touch-icon.png" />
+    <!-- Version du site : vide ici, inscrite par le serveur à chaque réponse (ENF-23) -->
+    <meta name="gobai-version" content="" />
+  </head>
+  <body>
+    <!-- Point de montage de l'interface -->
+    <div id="racine"></div>
+    <!-- Entrée du frontend -->
+    <script type="module" src="/Car/main.tsx"></script>
+  </body>
+</html>

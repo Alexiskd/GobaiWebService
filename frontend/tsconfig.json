@@ -1,0 +1,22 @@
+{
+  // Contrôle des types du frontend ; la compilation elle-même est faite par Vite.
+  "compilerOptions": {
+    "target": "ES2022",                            // navigateurs visés : Chrome et mobiles courants
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],      // langage et API du navigateur
+    "module": "ESNext",                            // modules natifs, assemblés par Vite
+    "moduleResolution": "bundler",                 // résolution des imports à la manière de Vite
+    "jsx": "react-jsx",                            // JSX de React, sans import explicite
+    "types": ["vite/client", "node"],              // types de Vite (CSS) et de Node (configuration, tests)
+    "allowJs": true,                               // palette.js et variables.js restent en JavaScript
+    "erasableSyntaxOnly": true,                    // TypeScript que Node sait exécuter tel quel, pour les tests
+    "verbatimModuleSyntax": true,                  // « import type » obligatoire pour les types
+    "strict": true,                                // contrôles de types les plus stricts
+    "noEmit": true,                                // aucun fichier produit : contrôle seul
+    "skipLibCheck": true,                          // ne vérifie pas les types des bibliothèques
+    "forceConsistentCasingInFileNames": true,      // même casse des chemins sur tous les systèmes
+    "paths": {
+      "@contrat/*": ["../backend/src/contrat/*"]   // contrat de l'API, écrit une seule fois côté serveur
+    }
+  },
+  "include": ["Car", "vite.config.ts"]             // le code de l'application et la configuration de Vite
+}
