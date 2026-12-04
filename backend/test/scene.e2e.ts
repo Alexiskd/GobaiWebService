@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';                                          // assertions strictes de Node
 import { after, before, test } from 'node:test';                                  // lanceur de tests de Node
-import { fuseauOuIlEst, observerPage, trouverChrome } from './chrome';            // Chrome sans écran, piloté par le test
+import { fuseauOuIlEst, observerPage, trouverChrome, TUILE } from './chrome';     // Chrome sans écran, piloté par le test ; couleur de la tuile d'essai
 import { pixel } from './png';                                                    // lecture d'une capture d'écran
 import { lancerServeur, type Serveur } from './serveur';                          // serveur compilé, démarré pour le test
 
@@ -27,6 +27,11 @@ test('la scène cadre la Terre au centre de l’écran, de nuit comme de jour, c
   }
 });
 
+/** Vrai si le pixel a la teinte de la tuile d'essai, un vert franc, même assombri par la lumière du Soleil. */
+function teinteDeLaTuile([rouge, vert, bleu]: [number, number, number]): boolean {
+  return vert > 80 && vert - rouge > 0.5 * (TUILE[1] - TUILE[0]) && vert - bleu > 0.5 * (TUILE[1] - TUILE[2]);   // le vert domine comme dans la tuile
+}
+
 /** Ce que le test lit dans la page : la fenêtre Informations et les repères affichés. */
 interface Lecture {
   nom: string;          // astre de référence écrit dans la fenêtre
@@ -45,4 +50,37 @@ test('l’écran de chargement s’efface ; la fenêtre Informations donne la di
   const kilometres = Number(/^Distance · ([\d\s\u202f\u00a0]+) km$/.exec(page.distance)?.[1].replace(/\D/g, ''));   // « Distance · 31 449 km »
   assert.ok(kilometres > 25_000 && kilometres < 40_000, page.distance);           // la Terre cadrée à environ cinq rayons de son centre
   assert.ok(page.reperes.every((id) => id === 'lune'), page.reperes.join(', '));  // seule la Lune peut être repérée : la Terre se voit, le Soleil et Vénus sont hors de la scène
+});
+
+/** Ce que le test lit dans la page : le lien d'attribution, la fenêtre ouverte et l'adresse. */
+interface Attribution {
+  lien: string | null;  // texte du lien d'attribution, ou null s'il est caché
+  fenetre: string;      // texte de la fenêtre ouverte
+  chemin: string;       // adresse de la page
+}
+
+test('CesiumJS dessine la Terre avec sa première couche ; le lien d’attribution ouvre la fenêtre Données ; console vide', { skip: sansChrome }, async () => {   // EF-204, EF-303, ENF-21
+  const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
+  const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, { attendre: 4000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // ouverture, tuiles, puis clic sur le lien
+  assert.deepEqual(vu.messages, []);                                              // rien en console, CesiumJS compris (ENF-21)
+  const centre = pixel(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);       // pixel du centre de l'écran
+  assert.ok(teinteDeLaTuile(centre), `au centre, ${centre.join(', ')} : la couche de la Terre n'y est pas dessinée`);   // la tuile servie couvre le globe
+  const avant = JSON.parse(String(vu.lus[1])) as Attribution;                     // page avant le clic
+  assert.equal(avant.lien, 'Attribution des données');                            // lien visible, dans la langue de la visite
+  const apres = JSON.parse(String(vu.lus[2])) as Attribution;                     // page après le clic
+  assert.equal(apres.chemin, '/donnees');                                         // la fenêtre Données a son adresse
+  assert.match(apres.fenetre, /Sentinel-2 cloudless 2016.*EOX IT Services GmbH/); // la source et son attribution
+});
+
+test('à la molette, la caméra descend jusqu’à 100 m du sol, où les tuiles couvrent tout l’écran', { skip: sansChrome }, async () => {   // EF-301 ; zoom continu (P3)
+  const lire = "document.querySelector('aside .t-body2')?.textContent ?? ''";    // ligne de la distance
+  const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/informations' }, { molette: -1000, fois: 40 }, { attendre: 3000 }, { lire }, { capturer: true }] });   // zoom avant, cran après cran
+  assert.deepEqual(vu.messages, []);                                              // console vide
+  const kilometres = Number(/^Distance · ([\d\s\u202f\u00a0]+) km$/.exec(String(vu.lus[0]))?.[1].replace(/\D/g, ''));   // « Distance · 6 378 km »
+  assert.ok(kilometres >= 6_356 && kilometres <= 6_379, String(vu.lus[0]));      // au sol : le rayon de la Terre, plus 100 m
+  const image = Buffer.from(String(vu.lus[1]), 'base64');                         // écran au sol
+  for (const [x, y] of [[40, 360], [640, 360], [1240, 360]]) {   // bord gauche, centre, bord droit
+    const couleur = pixel(image, x, y);                                           // pixel lu
+    assert.ok(teinteDeLaTuile(couleur), `en ${x}, ${y} : ${couleur.join(', ')}`); // la couche remplit l'écran, sans trou
+  }
 });

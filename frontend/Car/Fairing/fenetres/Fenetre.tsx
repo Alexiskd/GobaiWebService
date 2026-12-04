@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';   // état, cycle de vie et abonnement de React
 import { IconeFermer } from '../kit/Icone.tsx';                       // croix du bouton Fermer
 import { textes } from '../langues/langues.ts';                       // textes de l'interface dans la langue de la visite
+import { Donnees } from './Donnees.tsx';                              // contenu de la fenêtre Données
 import { fenetreOuverte, ouvrir, sAbonner } from './fenetres.ts';     // fenêtre ouverte et de quoi la fermer
 import { Informations } from './Informations.tsx';                    // contenu de la fenêtre Informations
 
@@ -36,6 +37,8 @@ export function Fenetre() {
       </header>
       {/* contenu de la fenêtre, gardé lui aussi pendant le fondu de fermeture */}
       {montree === 'informations' && <Informations />}
+      {/* contenu de la fenêtre Données */}
+      {montree === 'donnees' && <Donnees />}
     </aside>
   );
 }

@@ -19,4 +19,5 @@ test('chaque gamme part d’un profil, et les budgets baissent avec le profil', 
   assert.ok(budgetsDuProfil.haut.resolution > budgetsDuProfil.moyen.resolution);   // haut au-dessus de moyen
   assert.ok(budgetsDuProfil.moyen.resolution > budgetsDuProfil.bas.resolution);    // moyen au-dessus de bas
   assert.equal(budgetsDuProfil.bas.lissage, false);                       // pas de lissage en bas de gamme
+  assert.ok(budgetsDuProfil.haut.tuiles < budgetsDuProfil.moyen.tuiles && budgetsDuProfil.moyen.tuiles < budgetsDuProfil.bas.tuiles);   // moins de tuiles en descendant
 });

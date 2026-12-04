@@ -1,0 +1,110 @@
+import type { Astre } from '@contrat/astres';                            // astre dessiné, avec ses couches
+import { Cartesian3, CesiumWidget, Color, DirectionalLight, Ellipsoid, ImageryLayer, PerspectiveFrustum, UrlTemplateImageryProvider, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import type { Point } from '../../Computing/astres.ts';                 // vecteur de l'espace
+import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets de rendu
+
+/** Distance au-delà de laquelle CesiumJS ne dessine plus rien, en mètres : plus loin que le périvolume de la Terre (environ 925 000 km). */
+const LOIN = 1e10;
+
+/** Pose de la caméra dans le repère de l'astre (axes du méridien d'origine, de l'est et du pôle), en km. */
+export interface Pose {
+  position: Point;      // place de la caméra
+  regard: Point;        // direction du regard, vecteur unité
+  haut: Point;          // haut de l'image, vecteur unité
+  ouverture: number;    // ouverture verticale de la caméra, en radians
+  proportions: number;  // largeur de l'écran divisée par sa hauteur
+}
+
+/** Globe d'un astre solide, dessiné par CesiumJS sous la scène three.js. */
+export interface Globe {
+  dessiner(pose: Pose, soleil: Point): boolean;   // dessine une image ; faux si le globe s'est arrêté et que la scène doit reprendre la main
+  montrer(visible: boolean): void;                // affiche ou cache le globe sans le détruire
+  ajuster(): void;                                // reprend la taille de l'écran et les budgets de render-quality
+  teinter(couleur: string): void;                 // couleur du globe là où aucune tuile n'est encore arrivée
+  retirer(): void;                                // libère la carte graphique et retire le globe de la page
+}
+
+/**
+ * Crée le globe d'un astre solide (7.1, engines/astre-solide) : CesiumJS dessine l'ellipsoïde de l'astre et sa première couche,
+ * le fond par défaut (EF-204), sans aucun service Cesium ion (EF-303). La caméra et la lumière viennent de la scène three.js,
+ * seule source de vérité (chapitre 15). Rend null si CesiumJS ne peut pas démarrer : la scène garde alors sa sphère.
+ */
+export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): Globe | null {
+  const cadre = document.createElement('div');                          // place du globe, sous la toile de three.js
+  cadre.className = 'pointer-events-none absolute inset-0 [&_.cesium-widget]:size-full [&_canvas]:block [&_canvas]:size-full';   // plein écran ; les gestes vont à la scène ; la feuille de style de CesiumJS n'est pas chargée
+  cadre.setAttribute('aria-hidden', 'true');                            // décor : l'astre se lit dans la fenêtre Informations
+  conteneur.append(cadre);                                              // avant la toile de three.js : dessous
+  const ellipsoide = new Ellipsoid(rayons[0] * 1000, rayons[1] * 1000, rayons[2] * 1000);   // mêmes demi-axes que dans la scène three.js, en mètres
+  let widget: CesiumWidget;                                             // globe de CesiumJS
+  try {   // CesiumJS refuse de démarrer sans WebGL
+    widget = new CesiumWidget(cadre, {   // globe seul, sans décor
+      ellipsoid: ellipsoide,                                            // l'astre servi, pas l'ellipsoïde WGS84
+      baseLayer: false,                                                 // pas d'imagerie par défaut : elle viendrait de Cesium ion
+      skyBox: false,                                                    // ni étoiles, ni Soleil, ni Lune : three.js dessine l'espace
+      skyAtmosphere: false,                                             // l'atmosphère sera dessinée par three.js (EF-406)
+      scene3DOnly: true,                                                // ni carte plane ni vue Columbus : moins de mémoire
+      useDefaultRenderLoop: false,                                      // la scène three.js commande chaque image
+      showRenderLoopErrors: false,                                      // aucun message à l'écran (ENF-21)
+      useBrowserRecommendedResolution: false,                           // la résolution vient de render-quality
+      msaaSamples: renderQuality.lissage ? 4 : 1,                       // lissage des bords selon le profil
+      contextOptions: { webgl: { alpha: true } },                       // toile transparente : la scène et le fond de la page passent autour du globe
+      creditContainer: document.createElement('div'),                   // crédits de CesiumJS hors de la page : l'interface affiche son propre lien d'attribution
+      creditViewport: document.createElement('div'),                    // de même pour leur fenêtre détaillée
+    });
+  } catch {   // pas de WebGL, ou WebGL refusé
+    cadre.remove();                                                     // rien ne reste dans la page
+    return null;                                                        // la scène garde sa sphère, sans message
+  }
+  const { scene } = widget;                                             // scène de CesiumJS
+  let arrete = false;                                                   // vrai après une erreur de rendu : le globe ne dessine plus
+  scene.renderError.addEventListener(() => {   // erreur pendant une image (contexte perdu, mémoire)
+    arrete = true;                                                      // la scène reprend la main à la prochaine image
+  });
+  scene.backgroundColor = new Color(0, 0, 0, 0);                        // fond transparent
+  scene.screenSpaceCameraController.enableInputs = false;               // la caméra obéit à la scène three.js, pas aux gestes de CesiumJS
+  scene.globe.showGroundAtmosphere = false;                             // pas de halo de CesiumJS sur le sol
+  scene.globe.enableLighting = true;                                    // jour et nuit vrais, comme sur les autres astres
+  const lumiere = new DirectionalLight({ direction: new Cartesian3(1, 0, 0) });   // lumière du Soleil, orientée à chaque image
+  scene.light = lumiere;                                                // remplace le Soleil calculé par CesiumJS : une seule source de vérité
+  const camera = scene.camera;                                          // caméra de CesiumJS, recopiée de celle de three.js
+  const frustum = camera.frustum instanceof PerspectiveFrustum ? camera.frustum : new PerspectiveFrustum();   // projection en perspective
+  camera.frustum = frustum;                                             // toujours en perspective
+  frustum.far = LOIN;                                                   // la Terre reste dessinée jusqu'au bord de son périvolume
+  const [fond] = couches;                                               // fond par défaut : la première couche servie (EF-204)
+  if (fond) widget.imageryLayers.add(new ImageryLayer(new UrlTemplateImageryProvider({   // tuiles chargées chez la source, sans clé
+    url: fond.tuiles,                                                   // adresse servie par le serveur (EF-301)
+    minimumLevel: fond.niveaux[0],                                      // premier niveau servi
+    maximumLevel: fond.niveaux[1],                                      // dernier niveau servi : au-delà, CesiumJS agrandit lui-même
+    tilingScheme: new WebMercatorTilingScheme({ ellipsoid: ellipsoide }),   // grille Web Mercator, posée sur l'astre
+  })));
+  const globe: Globe = {   // globe prêt
+    dessiner({ position, regard, haut, ouverture, proportions }, soleil) {   // une image
+      if (arrete) return false;                                         // globe arrêté : la scène reprend sa sphère
+      Cartesian3.fromElements(position[0] * 1000, position[1] * 1000, position[2] * 1000, camera.position);   // place de la caméra, en mètres
+      Cartesian3.fromElements(regard[0], regard[1], regard[2], camera.direction);   // direction du regard
+      Cartesian3.fromElements(haut[0], haut[1], haut[2], camera.up);    // haut de l'image
+      Cartesian3.cross(camera.direction, camera.up, camera.right);      // droite de l'image
+      frustum.fov = proportions > 1 ? 2 * Math.atan(Math.tan(ouverture / 2) * proportions) : ouverture;   // CesiumJS règle l'ouverture du plus grand côté
+      Cartesian3.fromElements(-soleil[0], -soleil[1], -soleil[2], lumiere.direction);   // la lumière part du Soleil vers l'astre
+      widget.render();                                                  // image dessinée ; une erreur passe par renderError
+      return !arrete;                                                   // faux si cette image a échoué
+    },
+    montrer(visible) {   // globe affiché ou non
+      cadre.classList.toggle('invisible', !visible);                    // caché sans changer de taille : il reprend aussitôt
+    },
+    ajuster() {   // écran redimensionné ou budgets changés
+      widget.resolutionScale = renderQuality.resolution(devicePixelRatio) / devicePixelRatio;   // même résolution que la scène three.js
+      scene.globe.maximumScreenSpaceError = renderQuality.tuiles;       // détail des tuiles accordé par render-quality
+      widget.resize();                                                  // toile à la taille de l'écran
+    },
+    teinter(couleur) {   // thème changé
+      scene.globe.baseColor = Color.fromCssColorString(couleur) ?? scene.globe.baseColor;   // couleur des astres sans carte, le temps que les tuiles arrivent
+    },
+    retirer() {   // arrêt de la scène
+      widget.destroy();                                                 // carte graphique libérée
+      cadre.remove();                                                   // globe retiré de la page
+    },
+  };
+  globe.ajuster();                                                      // première taille et premiers budgets
+  return globe;                                                         // globe prêt à dessiner
+}
