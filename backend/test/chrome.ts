@@ -9,7 +9,8 @@ export type Geste =
   | { ouvrir: string }      // charge une adresse du site, par exemple « /galerie »
   | { cliquer: string }     // clique au centre de l'élément désigné par ce sélecteur CSS
   | { taper: 'Escape' }     // appuie sur une touche du clavier
-  | { lire: string };       // évalue une expression dans la page ; sa valeur rejoint le rapport
+  | { lire: string }        // évalue une expression dans la page ; sa valeur rejoint le rapport
+  | { capturer: true };     // photographie l'écran ; l'image PNG, en base64, rejoint le rapport
 
 /** Une visite : ses conditions, réglées avant d'ouvrir le site, puis ses gestes. */
 export interface Visite {
@@ -25,8 +26,11 @@ export interface Observation {
   lus: unknown[];       // valeur de chaque lecture, dans l'ordre du parcours
 }
 
-/** Temps laissé à la page après chaque geste, en millisecondes : chargement d'une adresse, puis fondu de 150 ms d'un clic ou d'une touche. */
-const PAUSES = { ouvrir: 3000, geste: 400 };
+/**
+ * Temps laissé à la page après chaque geste, en millisecondes : chargement d'une adresse, puis fondu de 150 ms d'un clic ou d'une touche.
+ * Sans carte graphique, la scène est dessinée par le processeur et ralentit la page : les pauses en tiennent compte.
+ */
+const PAUSES = { ouvrir: 4000, geste: 1000 };
 
 /** Message du protocole de pilotage de Chrome (DevTools), réduit à ce que le test lit. */
 interface MessageChrome {
@@ -41,7 +45,15 @@ interface MessageChrome {
   result?: {   // réponse à une commande
     result?: { value?: unknown };                 // valeur rendue par une expression évaluée
     userAgent?: string;                           // identité du navigateur
+    data?: string;                                // image de l'écran, en base64
   };
+}
+
+/** Fuseau horaire où il est, en ce moment, l'heure demandée : la page y lit son heure locale. */
+export function fuseauOuIlEst(heure: number): string {
+  const avance = ((heure - new Date().getUTCHours() + 36) % 24) - 12;   // écart avec l'heure universelle, de −12 à +11
+  if (avance === 0) return 'Etc/GMT';                                   // heure universelle
+  return `Etc/GMT${avance > 0 ? '-' : '+'}${Math.abs(avance)}`;         // le signe de ces fuseaux est inversé : « Etc/GMT-5 » a cinq heures d'avance
 }
 
 /** Cherche Google Chrome sur la machine ; rend '' s'il est absent. */
@@ -55,7 +67,8 @@ export function trouverChrome(): string {
 /** Visite le site dans Chrome sans écran : règle les conditions, joue le parcours, puis rapporte la console et ce que le test a lu. */
 export async function observerPage(chrome: string, site: string, visite: Visite): Promise<Observation> {
   const profil = mkdtempSync(join(tmpdir(), 'gobai-chrome-'));                         // profil neuf à chaque essai
-  const options = ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank']; // sans écran, pilotable
+  const rendu = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']; // sans carte graphique : WebGL 2 dessiné par le processeur (SwiftShader)
+  const options = ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', ...rendu, '--remote-debugging-port=0', `--user-data-dir=${profil}`, 'about:blank']; // sans écran, pilotable
   const navigateur = spawn(chrome, options, { stdio: ['ignore', 'ignore', 'pipe'], detached: true }); // Chrome annonce son port de pilotage sur la sortie d'erreur ; il reçoit son propre groupe de processus
   try {   // tout ce qui suit se termine par l'arrêt de Chrome
     const port = await new Promise<string>((resoudre, rejeter) => {   // attend que Chrome annonce son port
@@ -95,6 +108,8 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
       });
     await envoyer('Runtime.enable');                                                   // écoute la console et les erreurs
     await envoyer('Log.enable');                                                       // écoute le journal du navigateur
+    await envoyer('Page.enable');                                                      // pilote le chargement des pages
+    await envoyer('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.gpu;' }); // sans carte graphique, WebGPU n'a aucun adaptateur : la page se comporte comme dans un navigateur sans WebGPU
     if (visite.fuseau) await envoyer('Emulation.setTimezoneOverride', { timezoneId: visite.fuseau }); // heure locale choisie par le test
     if (visite.langues) {   // langues choisies par le test
       const agent = (await envoyer('Browser.getVersion')).result?.userAgent ?? '';     // identité du navigateur, gardée telle quelle
@@ -124,6 +139,8 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
         await envoyer('Input.dispatchKeyEvent', { type: 'keyDown', ...touche });       // touche enfoncée
         await envoyer('Input.dispatchKeyEvent', { type: 'keyUp', ...touche });         // puis relâchée
         await patienter(PAUSES.geste);                                                 // laisse l'interface répondre
+      } else if ('capturer' in geste) {   // photographier l'écran
+        lus.push((await envoyer('Page.captureScreenshot', { format: 'png' })).result?.data);   // image gardée pour le rapport
       } else {   // lire la page
         lus.push(await evaluer(geste.lire));                                           // valeur gardée pour le rapport
       }
