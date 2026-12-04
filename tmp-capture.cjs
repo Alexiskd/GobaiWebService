@@ -34,7 +34,34 @@ async function visiter(site, { heure, tel, chemin = '/', molette = 0, image, att
     canal.close();
   } finally { try { process.kill(-nav.pid, 'SIGKILL'); } catch {} await pause(300); }
 }
+
+const http = require('node:http');
+const page = `<!doctype html><html><body style="margin:0;background:#05070D"><script type="importmap">{ "imports": { "three": "/three/build/three.webgpu.js", "three/webgpu": "/three/build/three.webgpu.js" } }</script>
+<script type="module">
+import * as T from 'three/webgpu';
+const q = new URLSearchParams(location.search);
+let device;
+if (q.get('dev') === '1') { const a = await navigator.gpu.requestAdapter(); window.__a = a; device = await a.requestDevice({ requiredFeatures: [...a.features] }); }
+if (q.get('sonde') === '1') { await navigator.gpu.requestAdapter(); }
+const r = new T.WebGPURenderer({ antialias: q.get('aa') === '1', logarithmicDepthBuffer: q.get('log') === '1', trackTimestamp: q.get('ts') === '1', device, alpha: true });
+await r.init();
+r.setSize(800, 600); document.body.appendChild(r.domElement);
+const s = new T.Scene(); const c = new T.PerspectiveCamera(45, 4 / 3, 1, 1e11); c.position.set(0, 0, 30000);
+s.add(new T.Mesh(new T.SphereGeometry(6378, 64, 32), new T.MeshLambertMaterial({ color: 0x9daac4 })));
+const l = new T.PointLight(0xffffff, Math.PI, 0, 0); l.position.set(1e8, 0, 1e8); s.add(l);
+s.add(new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(-1e4, 0, 0), new T.Vector3(1e4, 0, 0)]), new T.LineBasicMaterial({ color: 0x8baeff })));
+let n = 0; r.setAnimationLoop(() => { r.render(s, c); n += 1; if (n % 60 === 0 && q.get('ts') === '1') r.resolveTimestampsAsync().then((d) => { window.__gpu = d; }); });
+</script></body></html>`;
+function serveurDiagnostic() {
+  return new Promise((ok) => { const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x');
+    if (u.pathname === '/essai.html') { r.setHeader('content-type', 'text/html'); return r.end(page); }
+    if (u.pathname.startsWith('/three/build/')) { const f = path.join('node_modules/three/build', path.basename(u.pathname)); if (fs.existsSync(f)) { r.setHeader('content-type', 'text/javascript'); return r.end(fs.readFileSync(f)); } }
+    r.writeHead(404).end(); }).listen(4500, '127.0.0.1', () => ok(srv)); });
+}
 (async () => {
+  const diagnostic = await serveurDiagnostic();
+  for (const essai of ['', 'sonde=1', 'dev=1', 'aa=1', 'log=1', 'ts=1', 'aa=1&log=1&ts=1', 'dev=1&aa=1&log=1&ts=1']) await visiter('http://127.0.0.1:4500', { heure: 0, chemin: '/essai.html?' + essai, image: 'essai-' + (essai || 'base').replace(/[^a-z0-9]+/g, '-'), attente: 5000 });
+  diagnostic.close();
   const serveur = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, PORT: '4321' }, stdio: 'inherit' });
   const site = 'http://127.0.0.1:4321';
   try {

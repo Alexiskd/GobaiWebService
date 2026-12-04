@@ -35,6 +35,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   const rendu = await creerRendu(renderQuality.lissage);                   // lissage selon le profil
   if (!rendu) return () => undefined;                                     // ni WebGPU ni WebGL 2 : aucune scène à arrêter
   const { renderer, webgpu } = rendu;                                     // moteur prêt
+  renderer.onDeviceLost = () => void renderer.setAnimationLoop(null);     // carte graphique perdue : la scène s'arrête sans message, l'interface reste
   const scene = new Scene();                                              // fond transparent : celui de la page
   const camera = new PerspectiveCamera(OUVERTURE, 1, 1, 1e11);            // de 1 km à 100 milliards de km
   camera.up.set(0, 0, 1);                                                 // le nord de l'écliptique en haut
