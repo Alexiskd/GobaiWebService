@@ -1,0 +1,30 @@
+# Flux temporaire : écrit le verrou des versions (package-lock.json) après l'ajout d'une dépendance, puis rejoue build et tests.
+name: Verrou
+
+on:  # quand le flux se lance
+  push:  # à chaque commit poussé
+    branches: ['tmp/verrou-lot-02']  # sur la seule branche de travail jetable
+
+permissions:  # droits donnés au flux
+  contents: read  # lecture du dépôt, rien d'autre
+
+jobs:  # travaux du flux
+  verrou:  # un seul travail
+    runs-on: ubuntu-latest  # même machine que la CI
+    timeout-minutes: 15  # arrêt automatique au bout d'un quart d'heure
+    steps:  # étapes du travail
+      - uses: actions/checkout@v5  # récupère le dépôt
+      - uses: actions/setup-node@v5  # installe Node
+        with:  # réglage de l'étape
+          node-version-file: .node-version  # version lue dans le dépôt
+      - run: npm install --package-lock-only --no-audit --no-fund  # recalcule le verrou sans rien installer
+      - run: |  # écrit le verrou dans le journal, compressé puis en base64
+          echo "=====DEBUT-VERROU====="
+          gzip -9c package-lock.json | base64 -w 76
+          echo "=====FIN-VERROU====="
+      - run: npm run build  # build complet avec le nouveau verrou
+      - run: ls node_modules/@fontsource-variable/google-sans | head -40 && head -c 700 node_modules/@fontsource-variable/google-sans/wght.css  # contenu du paquet de police
+        if: always()  # même si le build a échoué
+      - run: ls -la frontend/dist frontend/dist/assets && grep -o '<script>[^<]*</script>' frontend/dist/index.html | head -c 900  # fichiers produits et script du thème
+        if: always()  # même si le build a échoué
+      - run: npm test  # tests unitaires et tests du site démarré

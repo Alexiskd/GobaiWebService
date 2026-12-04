@@ -8,6 +8,7 @@
     "jsx": "react-jsx",                            // JSX de React, sans import explicite
     "types": ["vite/client", "node"],              // types de Vite (CSS) et de Node (configuration, tests)
     "allowJs": true,                               // palette.js et variables.js restent en JavaScript
+    "allowImportingTsExtensions": true,            // imports écrits avec leur extension, que Node exige pour exécuter les tests
     "erasableSyntaxOnly": true,                    // TypeScript que Node sait exécuter tel quel, pour les tests
     "verbatimModuleSyntax": true,                  // « import type » obligatoire pour les types
     "strict": true,                                // contrôles de types les plus stricts
