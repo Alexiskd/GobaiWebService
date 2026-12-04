@@ -30,11 +30,7 @@ function orbite(): Plugin {
 export default defineConfig({   // configuration lue par Vite
   plugins: [orbite(), tailwindcss()],                           // la palette d'abord, Tailwind ensuite
   esbuild: { jsx: 'automatic' },                                // JSX de React compilé par Vite, sans greffon
-  resolve: {   // résolution des imports
-    alias: [{ find: /^three$/, replacement: 'three/webgpu' }],  // une seule copie de three.js : les extensions qui importent « three » reçoivent la version WebGPU
-  },
   build: {   // réglages du build
-    chunkSizeWarningLimit: 900,                                 // three.js pèse 836 ko et se charge à part, après l'interface
     rollupOptions: {   // entrées du build
       input: { index: chemin('./index.html'), attente: chemin('./attente.html') },   // deux pages : l'application et la page d'attente
     },

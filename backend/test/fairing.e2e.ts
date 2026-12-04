@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';                                          // assertions strictes de Node
 import { after, before, test } from 'node:test';                                  // lanceur de tests de Node
-import { fuseauOuIlEst, observerPage, trouverChrome, type Geste, type Visite } from './chrome';   // Chrome sans écran, piloté par le test
+import { observerPage, trouverChrome, type Geste, type Visite } from './chrome';   // Chrome sans écran, piloté par le test
 import { lancerServeur, type Serveur } from './serveur';                          // serveur compilé, démarré pour le test
 
 /** Ce que les tests lisent dans la page ouverte. */
@@ -89,6 +89,13 @@ before(async () => {   // avant tous les tests
 after(async () => {   // après tous les tests
   await serveur.arreter();                                            // ne laisse aucun processus derrière
 });
+
+/** Fuseau horaire où il est, en ce moment, l'heure demandée : la page y lit son heure locale. */
+function fuseauOuIlEst(heure: number): string {
+  const avance = ((heure - new Date().getUTCHours() + 36) % 24) - 12;   // écart avec l'heure universelle, de −12 à +11
+  if (avance === 0) return 'Etc/GMT';                                   // heure universelle
+  return `Etc/GMT${avance > 0 ? '-' : '+'}${Math.abs(avance)}`;         // le signe de ces fuseaux est inversé : « Etc/GMT-5 » a cinq heures d'avance
+}
 
 /** Visite le site dans Chrome ; rend la console et chaque lecture du parcours. */
 async function visiter(visite: Visite): Promise<{ messages: string[]; pages: Lecture[] }> {
