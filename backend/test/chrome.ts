@@ -105,6 +105,7 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
       });
     await envoyer('Runtime.enable');                                                   // écoute la console et les erreurs
     await envoyer('Log.enable');                                                       // écoute le journal du navigateur
+    await envoyer('Page.enable');                                                      // pilote le chargement des pages
     await envoyer('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.gpu;' }); // sans carte graphique, WebGPU n'a aucun adaptateur : la page se comporte comme dans un navigateur sans WebGPU
     if (visite.fuseau) await envoyer('Emulation.setTimezoneOverride', { timezoneId: visite.fuseau }); // heure locale choisie par le test
     if (visite.langues) {   // langues choisies par le test
