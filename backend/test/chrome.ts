@@ -41,6 +41,12 @@ export interface Observation {
  */
 const PAUSES = { ouvrir: 4000, geste: 1000 };
 
+/**
+ * Promesse évaluée dans la page : deux images dessinées, puis la fin des transitions en cours (le point « En direct », qui pulse sans fin, n'est pas attendu),
+ * puis deux images encore. Sans carte graphique, les deux moteurs de la scène ralentissent la page : un fondu de 150 ms peut alors durer bien plus.
+ */
+const FIN_DES_FONDUS = 'new Promise((fin) => { const deuxImages = (suite) => requestAnimationFrame(() => requestAnimationFrame(suite)); deuxImages(() => Promise.all(document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => undefined))).then(() => deuxImages(fin))); })';
+
 /** Message du protocole de pilotage de Chrome (DevTools), réduit à ce que le test lit. */
 interface MessageChrome {
   id?: number;                                    // numéro de la commande à laquelle Chrome répond
@@ -143,7 +149,7 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
       (await envoyer('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;   // sa valeur, copiée hors de la page
     const poser = async (pause: number): Promise<void> => {   // laisse la page répondre au geste
       await patienter(pause);                                                          // temps du chargement ou du fondu
-      await envoyer('Runtime.evaluate', { expression: 'new Promise((fin) => requestAnimationFrame(() => requestAnimationFrame(fin)))', awaitPromise: true }); // puis deux images dessinées : la page a fini de répondre, même ralentie par la scène
+      await envoyer('Runtime.evaluate', { expression: FIN_DES_FONDUS, awaitPromise: true }); // puis la fin des fondus en cours : la page a fini de répondre, même ralentie par la scène
     };
     const lus: unknown[] = [];                                                         // lectures du parcours
     for (const geste of visite.parcours) {   // chaque geste, dans l'ordre

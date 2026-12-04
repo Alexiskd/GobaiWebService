@@ -1,4 +1,4 @@
-# Flux temporaire : recalcule le verrou des versions, puis build, tests et captures de la scène.
+# Flux temporaire : build avec le verrou du dépôt, tests, puis captures de la scène.
 name: Verrou
 on:
   push:
@@ -14,13 +14,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-      - run: npm install --package-lock-only --no-audit --no-fund
-      - run: |
-          echo "=====DEBUT-VERROU====="
-          gzip -9c package-lock.json | base64 -w 76
-          echo "=====FIN-VERROU====="
       - run: npm run build
-      - run: du -sh frontend/dist frontend/dist/cesium frontend/dist/assets; ls -la frontend/dist/assets | sort -k5 -n | tail -8
       - run: npm test
       - run: node tmp-capture.cjs
         if: always()
