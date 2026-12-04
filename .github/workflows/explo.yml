@@ -1,4 +1,4 @@
-# Flux temporaire : débords des sources, DOM, fonds des WMS, colorimétrie, extraits de CesiumJS.
+# Flux temporaire : débords de l’IGN, limites de débit, niveaux en montagne, colorimétrie.
 name: Exploration
 on:
   push:
@@ -8,7 +8,7 @@ permissions:
 jobs:
   sources:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -17,12 +17,3 @@ jobs:
       - run: pip install --quiet pillow numpy scipy
       - run: mkdir wa && cd wa && npm pack world-atlas --silent >/dev/null && tar xzf world-atlas-*.tgz
       - run: python3 explo.py
-  cesium:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: bash cesium.sh

@@ -77,6 +77,8 @@ def dp(points, tol):
     if best <= tol: return [a, b]
     return dp(points[:idx + 1], tol)[:-1] + dp(points[idx:], tol)
 sys.setrecursionlimit(100000)
+import os
+print(open('wa/package/package.json').read())
 print('===== World Atlas : points après simplification (anneaux fermés)')
 PAYS = {'250': 'France', '756': 'Suisse', '724': 'Espagne', '528': 'Pays-Bas', '442': 'Luxembourg'}
 for code, nom in PAYS.items():
@@ -118,7 +120,7 @@ def point(lat, lon, cap, d):
 def donnee(source, lat, lon):
     x, y = merc(lon, lat); h = 50 / math.cos(math.radians(lat))
     etat, type_, corps, d = lire(WMS[source].format(o=x - h, s=y - h, e=x + h, n=y + h))
-    if etat != 200: return '!' if etat != 'ERR' else 'E'
+    if etat != 200: return {429: 'T', 404: 'N', 400: 'B', 503: 'S', 502: 'S', 500: 'S'}.get(etat, '!') if etat != 'ERR' else 'E'
     im = image(corps)
     if im is None: return '?'
     vide = (im[..., 3] < 0.05) | ((im[..., 0] > 0.985) & (im[..., 1] > 0.985) & (im[..., 2] > 0.985))
@@ -126,8 +128,8 @@ def donnee(source, lat, lon):
 print('===== Transects : - = dehors du contour, + = dedans ; d = la source a des données, . = vide ; pas de 500 m de -4 à +12 km')
 polys_cache = {c: polygones(c) for c in set(CODE.values())}
 travaux = []
-with ThreadPoolExecutor(24) as pool:
-    for source, nom, lat, lon, cap in TRANSECTS:
+with ThreadPoolExecutor(3) as pool:
+    for source, nom, lat, lon, cap in TRANSECTS[:18]:
         pts = [point(lat, lon, cap, d) for d in PAS]
         travaux.append((source, nom, pts, [pool.submit(donnee, source, la, lo) for la, lo in pts]))
     for source, nom, pts, futurs in travaux:
@@ -137,74 +139,53 @@ with ThreadPoolExecutor(24) as pool:
         fin = max((PAS[i] for i, c in enumerate(donnees) if c == 'd'), default=None)
         print(f'  {source:10} {nom:18} contour {contour}\n  {"":10} {"":18} données {donnees}   bord du contour {bord} km, dernière donnée {fin} km')
 
-# ---------- DOM
-print('===== IGN WMTS dans les DOM (état/part de blanc) z13 z15 z17 z19')
-WMTS_IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg'
-DOM = [('Cayenne', 4.93, -52.33), ('St-Laurent', 5.50, -54.03), ('Maripasoula', 3.64, -54.03), ('Saül', 3.62, -53.21), ('Camopi', 3.17, -52.33),
-       ('Guyane sud', 2.40, -53.00), ('St-Denis', -20.88, 55.45), ('Cilaos', -21.13, 55.47), ('Fournaise', -21.24, 55.71), ('Mamoudzou', -12.78, 45.23),
-       ('Pointe-à-Pitre', 16.24, -61.53), ('Soufrière', 16.04, -61.66), ('Fort-de-France', 14.61, -61.07), ('Pelée', 14.81, -61.17)]
+
 def etat_wmts(gabarit, lat, lon, z):
     x, y = tuile(lon, lat, z); etat, type_, corps, d = lire(gabarit.format(z=z, x=x, y=y))
     if etat != 200: return str(etat)
     im = image(corps)
     return 'img?' if im is None else f'{((im[..., 0] > 0.96) & (im[..., 1] > 0.96) & (im[..., 2] > 0.96)).mean():.2f}'
-with ThreadPoolExecutor(24) as pool:
-    futurs = [(nom, lat, lon, [pool.submit(etat_wmts, WMTS_IGN, lat, lon, z) for z in (13, 15, 17, 19)]) for nom, lat, lon in DOM]
-    for nom, lat, lon, fs in futurs:
-        print(f'  {nom:15} dans le contour {dedans(lon, lat, polys_cache["250"])}  ', ' '.join(f.result() for f in fs))
 
-# ---------- Formats et couleur de fond des WMS
-print('===== WMS : formats et fond')
-VARIANTES = [
-  ('ign fond magenta', 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=FALSE&BGCOLOR=0xFF00FF'),
-  ('ign jpeg', 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg'),
-  ('pdok png', 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Actueel_orthoHR&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/png'),
-  ('pdok png transparent', 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Actueel_orthoHR&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=TRUE'),
-  ('pdok fond magenta', 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Actueel_orthoHR&STYLES=&CRS=EPSG:3857&BBOX={o},{s},{e},{n}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=FALSE&BGCOLOR=0xFF00FF'),
-  ('pdok wmts png', 'TUILE:https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.png'),
-  ('suisse png', WMS['suisse'].replace('WIDTH=32&HEIGHT=32', 'WIDTH=256&HEIGHT=256')),
-  ('espagne png', WMS['espagne'].replace('WIDTH=32&HEIGHT=32', 'WIDTH=256&HEIGHT=256')),
-  ('luxembourg png', WMS['luxembourg'].replace('WIDTH=32&HEIGHT=32', 'WIDTH=256&HEIGHT=256')),
-]
-LIEUX = [('demi-bord Kehl', 48.575, 7.80), ('demi-bord Zandvoort', 52.37, 4.52), ('demi-bord Genève', 46.20, 6.13), ('demi-bord Hendaye', 43.36, -1.78), ('demi-bord Luxembourg', 49.45, 6.10), ('mer', 46.0, -3.0)]
-def essai(nom, gabarit, lieu, lat, lon, z=15):
-    x, y = tuile(lon, lat, z)
-    if gabarit.startswith('TUILE:'):
-        url = gabarit[6:].format(z=z, x=x, y=y)
-    else:
-        o, s, e, n = bornes_tuile(x, y, z); url = gabarit.format(o=o, s=s, e=e, n=n)
-    etat, type_, corps, d = lire(url)
-    if etat != 200: return f'  {nom:22} {lieu:22} {etat} {type_} {corps[:80]!r}'
-    im = image(corps)
-    if im is None: return f'  {nom:22} {lieu:22} 200 {type_} non-image'
-    rgb = im[..., :3]
-    blanc = ((rgb > 0.985).all(-1)).mean(); presque = ((rgb > 0.92).all(-1) & ~(rgb > 0.985).all(-1)).mean()
-    magenta = ((np.abs(rgb - [1, 0, 1]) < 0.02).all(-1)).mean(); presque_m = ((np.abs(rgb - [1, 0, 1]) < 0.25).all(-1) & ~(np.abs(rgb - [1, 0, 1]) < 0.02).all(-1)).mean()
-    return f'  {nom:22} {lieu:22} 200 {type_:12} {len(corps):7}o {d:.2f}s blanc={blanc:.3f} presque-blanc={presque:.3f} magenta={magenta:.3f} presque-magenta={presque_m:.3f} transp={(im[..., 3] < 0.05).mean():.3f} alpha-partiel={((im[..., 3] > 0.05) & (im[..., 3] < 0.95)).mean():.3f}'
-with ThreadPoolExecutor(16) as pool:
-    for f in [pool.submit(essai, nom, g, lieu, la, lo) for nom, g in VARIANTES for lieu, la, lo in LIEUX]:
-        print(f.result())
-
-# ---------- Gabarits WMTS
-print('===== Gabarits WMTS (z13 et z17 au coeur du pays)')
+# ---------- Rafales : limite de débit de chaque service
+print('===== Rafales : 18 requêtes en parallèle, comme CesiumJS par serveur')
 WMTS = {
-  'ign': WMTS_IGN,
+  'ign': 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg',
   'suisse': 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',
   'pays-bas': 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg',
   'espagne': 'https://www.ign.es/wmts/pnoa-ma?request=GetTile&service=WMTS&version=1.0.0&layer=OI.OrthoimageCoverage&style=default&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/jpeg',
   'luxembourg': 'https://wmts1.geoportail.lu/opendata/wmts/ortho_latest/GLOBAL_WEBMERCATOR_4_V3/{z}/{x}/{y}.jpeg',
   'sentinel': 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',
 }
-COEUR = {'ign': (46.6, 2.4), 'suisse': (46.9, 7.6), 'pays-bas': (52.2, 5.5), 'espagne': (40.0, -3.7), 'luxembourg': (49.7, 6.1), 'sentinel': (46.6, 2.4)}
+COEUR = {'ign': (48.85, 2.30), 'suisse': (47.37, 8.54), 'pays-bas': (52.37, 4.90), 'espagne': (40.42, -3.70), 'luxembourg': (49.61, 6.13), 'sentinel': (30.0, 20.0)}
+def rafale(nom, gabarit, n=150, z=17):
+    la, lo = COEUR[nom]; x0, y0 = tuile(lo, la, z if nom != 'sentinel' else 12)
+    urls = []
+    for k in range(n):
+        dx, dy = k % 15, k // 15
+        if '{o}' in gabarit:
+            o, s, e, nn = bornes_tuile(x0 + dx, y0 + dy, z); urls.append(gabarit.format(o=o, s=s, e=e, n=nn))
+        else:
+            urls.append(gabarit.format(z=z if nom != 'sentinel' else 12, x=x0 + dx, y=y0 + dy))
+    t0 = time.time()
+    with ThreadPoolExecutor(18) as pool:
+        res = list(pool.map(lire, urls))
+    duree = time.time() - t0
+    codes = {}
+    for r in res: codes[r[0]] = codes.get(r[0], 0) + 1
+    exemple = next((r for r in res if r[0] != 200), None)
+    return f'  {nom:16} {n} requêtes en {duree:5.1f} s ({n / duree:5.1f}/s) codes {codes}' + (f'  ex. {exemple[1]} {exemple[2][:100]!r}' if exemple else '')
 for nom, gabarit in WMTS.items():
-    la, lo = COEUR[nom]; lignes = []
-    for z in (13, 17, 20, 21):
-        x, y = tuile(lo, la, z); etat, type_, corps, d = lire(gabarit.format(z=z, x=x, y=y))
-        lignes.append(f'z{z}:{etat}/{type_}/{len(corps)}o/{d:.2f}s')
-    print(f'  {nom:11}', ' '.join(lignes))
+    print(rafale(nom, gabarit))
+print(rafale('ign', WMS_IGN.replace('WIDTH=32&HEIGHT=32', 'WIDTH=256&HEIGHT=256'), n=90) .replace('ign  ', 'ign wms'))
+print(rafale('ign', WMTS['ign'], n=300))
 
-# ---------- Colorimétrie
-print('===== Colorimétrie : tuiles z13 de chaque source et de Sentinel-2 au même endroit')
+# ---------- Niveau 19 en montagne et dans les îles
+print('===== IGN WMTS : niveaux 17 à 19 hors des villes (part de blanc)')
+for nom, lat, lon in [('Mont Blanc', 45.833, 6.865), ('Pic du Midi', 42.937, 0.142), ('Cévennes', 44.2, 3.6), ('Vosges', 48.0, 7.0), ('Corse', 42.2, 9.1), ('Ouessant', 48.46, -5.09), ('Porquerolles', 43.0, 6.2), ('Chausey', 48.87, -1.82)]:
+    print(f'  {nom:13}', ' '.join(f'z{z}:{etat_wmts(WMTS["ign"], lat, lon, z)}' for z in (17, 18, 19)))
+
+# ---------- Colorimétrie v2 : le blanc reste blanc, Sentinel-2 désaturé sert de cible
+print('===== Colorimétrie v2')
 ECHANTILLONS = {
   'ign': [(48.86, 2.35), (48.3, 1.6), (45.5, 2.9), (45.9, 6.8), (44.2, -0.8), (43.7, 5.4), (48.1, -2.8), (49.0, 4.0), (44.84, -0.58), (45.76, 4.84), (42.8, 0.5), (48.1, 6.9)],
   'suisse': [(47.37, 8.54), (46.95, 7.45), (46.2, 7.5), (46.7, 9.6), (46.52, 6.63), (47.05, 8.31), (46.2, 8.9), (47.3, 7.2)],
@@ -212,15 +193,13 @@ ECHANTILLONS = {
   'pays-bas': [(52.37, 4.90), (52.5, 5.6), (53.1, 5.8), (52.15, 5.85), (51.92, 4.48), (50.9, 5.85), (53.22, 6.57), (51.5, 3.8)],
   'luxembourg': [(49.61, 6.13), (49.8, 6.1), (49.95, 6.0), (49.55, 6.35), (49.7, 6.3)],
 }
-W = np.array([0.2125, 0.7154, 0.0721])
-QS = np.linspace(0.02, 0.98, 25)
-def transformer(c, g, b, k, s=1.0):
-    c = np.power(np.clip(c, 0, 1), 1 / g) * b
-    c = (c - 0.5) * k + 0.5
-    y = (c @ W)[:, None]
+Wt = np.array([0.2125, 0.7154, 0.0721]); QS = np.linspace(0.05, 0.95, 19)
+def T(c, e, k=1.0, s=1.0):   # CesiumJS : gamma (pow), luminosité, contraste, saturation ; luminosité choisie pour garder le blanc
+    b = 0.5 + 0.5 / k
+    c = (np.power(np.clip(c, 0, 1), e) * b - 0.5) * k + 0.5
+    y = (c @ Wt)[:, None]
     return np.clip(y + (c - y) * s, 0, 1)
-def chroma(c):
-    return np.abs(c - (c @ W)[:, None]).mean()
+def chroma(c): return np.abs(c - (c @ Wt)[:, None]).mean()
 def paires(source):
     def une(la, lo):
         x, y = tuile(lo, la, 13)
@@ -228,24 +207,22 @@ def paires(source):
         if a[0] != 200 or b[0] != 200: return None
         ia, ib = image(a[2]), image(b[2])
         return None if ia is None or ib is None else (ia[..., :3].reshape(-1, 3), ib[..., :3].reshape(-1, 3))
-    with ThreadPoolExecutor(12) as pool:
-        res = [f.result() for f in [pool.submit(une, la, lo) for la, lo in ECHANTILLONS[source]]]
-    res = [r for r in res if r is not None]
+    with ThreadPoolExecutor(4) as pool:
+        res = [r for r in pool.map(lambda p: une(*p), ECHANTILLONS[source]) if r is not None]
     return np.concatenate([r[0] for r in res]), np.concatenate([r[1] for r in res]), len(res)
 rng = np.random.default_rng(1)
-for source in ECHANTILLONS:
-    S, Rf, n = paires(source)
-    i = rng.choice(len(S), size=min(60000, len(S)), replace=False); S, Rf = S[i], Rf[i]
-    Rq = np.quantile(Rf @ W, QS)
-    def perte(p):
-        g, b, k = p
-        if min(g, b, k) < 0.3: return 1e9
-        return float(np.sum((np.quantile(transformer(S, g, b, k) @ W, QS) - Rq) ** 2))
-    meilleur = minimize(perte, [1, 1, 1], method='Nelder-Mead', options={'xatol': 1e-3, 'fatol': 1e-7, 'maxiter': 800}).x
-    g, b, k = meilleur
-    s = chroma(Rf) / max(1e-6, chroma(transformer(S, g, b, k)))
-    T = transformer(S, g, b, k, s)
-    blanc = transformer(np.array([[1.0, 1.0, 1.0]]), g, b, k, s)[0]
-    print(f'  {source:11} tuiles {n}  source: Y moy {np.mean(S @ W):.3f} q10 {np.quantile(S @ W, .1):.3f} q90 {np.quantile(S @ W, .9):.3f} chroma {chroma(S):.3f} RGB moy {np.round(S.mean(0), 3)}')
-    print(f'  {"":11} sentinel: Y moy {np.mean(Rf @ W):.3f} q10 {np.quantile(Rf @ W, .1):.3f} q90 {np.quantile(Rf @ W, .9):.3f} chroma {chroma(Rf):.3f} RGB moy {np.round(Rf.mean(0), 3)}')
-    print(f'  {"":11} réglage : gamma {g:.3f} luminosité {b:.3f} contraste {k:.3f} saturation {s:.3f} → Y moy {np.mean(T @ W):.3f} q10 {np.quantile(T @ W, .1):.3f} q90 {np.quantile(T @ W, .9):.3f} chroma {chroma(T):.3f} RGB moy {np.round(T.mean(0), 3)} blanc→{np.round(blanc, 3)}')
+for SAT in (0.8,):
+    print(f'  saturation commune de Sentinel-2 : {SAT}')
+    for source in ECHANTILLONS:
+        S, Rf, n = paires(source)
+        i = rng.choice(len(S), size=min(60000, len(S)), replace=False); S, Rf = S[i], Rf[i]
+        cible = T(Rf, 1.0, 1.0, SAT); Rq = np.quantile(cible @ Wt, QS); Rc = chroma(cible)
+        e1 = minimize(lambda p: float(np.sum((np.quantile(T(S, p[0]) @ Wt, QS) - Rq) ** 2)) if p[0] > 0.2 else 1e9, [1.0], method='Nelder-Mead').x[0]
+        s1 = Rc / max(1e-6, chroma(T(S, e1)))
+        e2, k2 = minimize(lambda p: float(np.sum((np.quantile(T(S, p[0], p[1]) @ Wt, QS) - Rq) ** 2)) if p[0] > 0.2 and p[1] >= 1 else 1e9, [1.0, 1.05], method='Nelder-Mead').x
+        s2 = Rc / max(1e-6, chroma(T(S, e2, k2)))
+        def resume(c): y = c @ Wt; return f'Y {y.mean():.3f} q10 {np.quantile(y, .1):.3f} q50 {np.quantile(y, .5):.3f} q90 {np.quantile(y, .9):.3f} chroma {chroma(c):.3f}'
+        print(f'  {source:11} {n} tuiles  source  {resume(S)}')
+        print(f'  {"":11} cible   {resume(cible)}')
+        print(f'  {"":11} A gamma CesiumJS {1 / e1:.3f} saturation {s1:.3f} → {resume(T(S, e1, 1, s1))}')
+        print(f'  {"":11} B gamma CesiumJS {1 / e2:.3f} contraste {k2:.3f} luminosité {0.5 + 0.5 / k2:.3f} saturation {s2:.3f} → {resume(T(S, e2, k2, s2))}')
