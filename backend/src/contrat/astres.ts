@@ -3,6 +3,8 @@
  * Tout le calcul képlérien reste au serveur (EF-102) : l'interface ne reçoit que des positions.
  */
 
+import type { Couche } from './cartes';   // couches de carte d'un astre
+
 /** Famille d'un astre : l'étoile, puis les quatre familles du catalogue (EF-201). */
 export type Famille =
   | 'etoile'            // le Soleil
@@ -19,6 +21,14 @@ export interface Trajet {
   points: number[];     // x, y, z entiers à la suite, repère écliptique J2000 centré sur le parent
 }
 
+/** Rotation d'un astre sur lui-même (modèle de l'UAI) : l'interface oriente l'astre sans aucun calcul d'éphéméride. */
+export interface Rotation {
+  debut: number;                          // instant de la position du méridien, en millisecondes depuis le 1er janvier 1970 (UTC)
+  pole: [number, number, number];         // pôle nord, vecteur unité du repère écliptique J2000
+  meridien: [number, number, number];     // méridien d'origine à l'équateur à l'instant « debut », vecteur unité du même repère
+  vitesse: number;                        // rotation sidérale autour du pôle, en degrés par jour
+}
+
 /** Un astre du listing. */
 export interface Astre {
   id: string;                         // identifiant stable, en minuscules sans accent : « terre », « io »
@@ -30,6 +40,8 @@ export interface Astre {
   gm: number | null;                  // paramètre gravitationnel en km³/s², quand le listing le donne
   perivolume: number | null;          // rayon de la sphère d'influence en km ; null pour le Soleil
   trajet: Trajet | null;              // null pour le Soleil, immobile au centre du repère
+  rotation: Rotation | null;          // orientation sur lui-même ; null tant que le serveur ne la connaît pas
+  couches: Couche[];                  // couches de carte, la première étant le fond par défaut (EF-204) ; aucune pour un astre sans carte
 }
 
 /** Réponse de GET /api/v1/astres. */

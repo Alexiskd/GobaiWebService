@@ -29,6 +29,7 @@ test('la résolution suit l’écran, bornée par le profil puis par le palier t
   for (let instant = 0; instant <= 6200; instant += 100) qualite.dessinee(instant, true);   // images trois fois trop lentes, six secondes durant
   assert.equal(alertes, 1);                                               // un palier de plus
   assert.equal(qualite.resolution(3), 1.6);                               // 80 % de la résolution
+  assert.equal(qualite.tuiles, 2.5);                                      // tuiles moins fines : 2 px d'erreur deviennent 2,5
 });
 
 test('un téléphone de bas de gamme part sans lissage, à un pixel par pixel', () => {   // ENF-11

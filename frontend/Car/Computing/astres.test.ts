@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';                                  // assertions strictes de Node
 import { test } from 'node:test';                                         // lanceur de tests de Node
 import type { Astre, Trajet } from '@contrat/astres';                     // forme du listing
-import { positionRelative, positions, trace } from './astres.ts';         // fonctions testées
+import { axes, positionRelative, positions, trace, type Point } from './astres.ts';   // fonctions testées et point de l'espace
 
 /** Trajet d'essai : un cercle de 1 000 km servi en huit positions, un tour en 8 secondes à partir de l'instant 0. */
 const CERCLE: Trajet = {
@@ -27,7 +27,7 @@ test('entre deux positions servies, l’astre suit la courbe et le trajet se ré
 });
 
 test('chaque satellite est placé autour de son parent', () => {   // composition des positions
-  const astre = (id: string, parent: string | null, trajet: Trajet | null): Astre => ({ id, parent, trajet, noms: { fr: id, en: id }, famille: 'satellite', rayons: [1, 1, 1], sens: 'direct', gm: null, perivolume: null }); // astre d'essai
+  const astre = (id: string, parent: string | null, trajet: Trajet | null): Astre => ({ id, parent, trajet, noms: { fr: id, en: id }, famille: 'satellite', rayons: [1, 1, 1], sens: 'direct', gm: null, perivolume: null, rotation: null, couches: [] }); // astre d'essai
   const places = positions([astre('soleil', null, null), astre('terre', 'soleil', CERCLE), astre('lune', 'terre', { ...CERCLE, echelle: 0.1 })], 2000); // trois niveaux
   assert.deepEqual(places.get('soleil'), [0, 0, 0]);                      // le Soleil au centre
   assert.ok(ecart(places.get('terre') ?? [], [0, 1000, 0]) < 1e-9);       // la Terre sur son orbite
@@ -40,4 +40,14 @@ test('le tracé d’une orbite est une boucle fine qui passe par les positions s
   assert.deepEqual([...sommets.slice(0, 3)], [1000, 0, 0]);               // départ sur la première position servie
   assert.deepEqual([...sommets.slice(-3)], [1000, 0, 0]);                 // arrivée au même point : la boucle est fermée
   assert.deepEqual([...sommets.slice(12, 15)], [707, 707, 0]);            // quatre points plus loin : la deuxième
+});
+
+test('les axes de l’astre tournent autour de son pôle à la vitesse servie', () => {   // rotation servie par le serveur
+  const rotation = { debut: 0, pole: [0, 0, 1] as Point, meridien: [1, 0, 0] as Point, vitesse: 360 };   // un tour par jour, pôle sur z
+  const [x, y, z] = axes(rotation, 0);                                    // à l'instant servi
+  assert.ok(ecart(x, [1, 0, 0]) < 1e-12 && ecart(y, [0, 1, 0]) < 1e-12 && ecart(z, [0, 0, 1]) < 1e-12);   // les axes servis
+  const [quart] = axes(rotation, 6 * 3_600_000);                          // six heures plus tard
+  assert.ok(ecart(quart, [0, 1, 0]) < 1e-12);                             // un quart de tour vers l'est
+  const [arriere] = axes({ ...rotation, vitesse: -360 }, 6 * 3_600_000);  // rotation rétrograde
+  assert.ok(ecart(arriere, [0, -1, 0]) < 1e-12);                          // un quart de tour vers l'ouest
 });
