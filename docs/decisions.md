@@ -72,15 +72,6 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 4 déc. 2026 | 2 | Sur téléphone, le thème se choisit dans la feuille Menu, par trois tuiles | 6.3 : toutes les fonctions de l'ordinateur sont accessibles au doigt |
 | 4 déc. 2026 | 2 | Sur téléphone, une fenêtre se pose en bas de l'écran, sur toute la largeur : la charte n'en dessine pas, et le haut est pris par le bandeau et le bouton ⋯ | Point manquant |
 | 4 déc. 2026 | 2 | Sous le doigt, un bouton icône passe de 40 à 44 px | Charte p. 9 (cibles tactiles) ; ENF-33 |
-| 4 déc. 2026 | 3 | Listing USGS : la table des rayons UAI 2015 de l'USGS Astrogeology (`naifcodes_radii_m_wAsteroids_IAU2015.csv`, dépôt GDAL_scripts de T. Hare, USGS), seule liste ouverte de l'USGS lisible par un programme. Elle donne les tailles et le sens de rotation, pas les périodes de rotation | EF-103 et chapitre 8 : « listing USGS », sans adresse |
-| 4 déc. 2026 | 3 | Planètes naines (V5) : les cinq reconnues par l'UAI sont demandées ; une planète naine est servie quand les deux listings la décrivent. Aujourd'hui Cérès et Pluton : le listing USGS n'a pas de taille pour Éris, Hauméa et Makémaké | Annexe B : « selon le listing du serveur » ; V5 sans réponse |
-| 4 déc. 2026 | 3 | Éléments écrits en dur : le Soleil au centre du repère ; la Terre (barycentre Terre–Lune) et Vénus par les éléments approchés du JPL (table 1, valable de 1800 à 2050) ; la Lune par ses éléments moyens (J. Meeus, chapitre 47). Leurs tailles (UAI 2015) et leurs masses sont écrites avec, pour qu'ils restent affichés sans aucune source | EF-103 |
-| 4 déc. 2026 | 3 | Autres orbites : éléments osculateurs de Horizons à l'instant du démarrage, autour du centre du parent, dans l'écliptique J2000 | EF-102, EF-103 |
-| 4 déc. 2026 | 3 | Masses : le GM képlérien du listing Horizons, moins celui de l'astre central ; pour un petit corps, le GM de sa fiche Horizons. Le listing USGS ne donne aucune masse | EF-106 et le périvolume demandent des masses ; point manquant |
-| 4 déc. 2026 | 3 | Périvolume : sphère d'influence de Laplace, a × (m/M)^(2/5), calculée par le serveur | Glossaire : « volume d'influence d'un astre » |
-| 4 déc. 2026 | 3 | Positions servies : pour chaque astre, 128 positions sur une révolution, à intervalles de temps égaux, à partir de l'instant de la demande ; l'interface interpole entre elles, sans calcul d'orbite | EF-102 |
-| 4 déc. 2026 | 3 | Secours au démarrage : le cache disque sert tant qu'une source se tait, et la source est relue toutes les quinze minutes. Sans source ni cache, seuls les quatre astres écrits en dur sont servis | Annexe C, lot 3 ; 8.2 |
-| 4 déc. 2026 | 3 | EF-203, EF-204 et EF-207 arrivent avec les premières couches (lot 4), EF-205 avec Paramètres (lot 11) ; EF-206 entre avec la scène (lot 3) | EF-203 : un astre sans couche n'est pas affiché ; appliqué avant les couches, il viderait la scène |
 
 ## Valeurs provisoires
 
@@ -91,8 +82,6 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | Manifeste | Affichage `standalone`, nom complet aussi en nom court | À l'usage sur téléphone |
 | Heures du thème jour | De 7 h à 19 h, heure locale | Les heures voulues (6.1) |
 | Seuil entre téléphone et ordinateur | 768 px de large : au-dessus, le bandeau et une fenêtre tiennent côte à côte sans se chevaucher | À l'usage |
-| Relecture d'une source muette | Toutes les 15 minutes | À l'usage |
-| Positions par trajet | 128 sur une révolution | À la vue des orbites dans la scène (lot 3) |
 
 ## Questions ouvertes
 
@@ -115,7 +104,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 ### Annexe C et points manquants, par lot
 
 - **Lot 2** : tranché, voir les décisions ; restent les valeurs claire et sombre du bleu en thème jour, absentes de la charte : elles seront fixées avec le premier bouton plein.
-- **Lot 3** : V5 et le secours des sources sont tranchés (voir les décisions) ; restent : vidéo Artemis II à fournir ; « 54 px avec l'astre visé » (charte p. 3) ; contenu de la fenêtre Informations (charte p. 9) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
+- **Lot 3** : V5 ; secours si Horizons ou USGS ne répondent pas au démarrage ; vidéo Artemis II à fournir ; « 54 px avec l'astre visé » (charte p. 3) ; contenu de la fenêtre Informations (charte p. 9) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
 - **Lot 4** : V4, V6 ; licence de Sentinel-2 EOX à vérifier ; liste des sources par pays.
 - **Lot 5** : V10 et lieu d'hébergement des packs ; BP en schéma neuf ou données gardées ; Phobos et Deimos affichés par défaut.
 - **Lot 7** : V3, V7 ; aspect de la navball, absente de la charte.
