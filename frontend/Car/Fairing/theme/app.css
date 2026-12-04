@@ -1,13 +1,41 @@
-@import "tailwindcss";      /* Tailwind CSS v4 : remise à zéro et classes utilitaires */
-@import "./orbite.css";     /* jetons de la palette Orbite, écrits au build depuis palette.js */
+@import "tailwindcss";                                    /* Tailwind CSS v4 : remise à zéro et classes utilitaires */
+@import "@fontsource-variable/google-sans/wght.css";      /* Google Sans, servie par le site lui-même */
+@import "./orbite.css";                                   /* jetons de la palette Orbite, écrits au build depuis palette.js */
+@import "./typographie.css";                              /* échelle typographique de la charte */
+
+@custom-variant jour (&:where([data-theme='jour'] *));    /* préfixe « jour: » : la règle ne vaut qu'en thème jour */
+
+@theme {  /* réglages de Tailwind propres à l'application */
+  --font-sans: "Google Sans Variable", "Google Sans", "Roboto", "Helvetica", "Arial", sans-serif;   /* Google Sans partout, puis la pile de secours de la charte */
+  --shadow-hud: 0 8px 24px var(--color-shadow);           /* ombre portée des éléments posés devant la scène */
+  --animate-direct: direct 1.8s ease-in-out infinite;     /* point « En direct » : 1,8 s, en boucle */
+
+  @keyframes direct {  /* pulsation du point */
+    50% {  /* à mi-parcours */
+      opacity: 0.35;                                      /* le point s'estompe, puis revient */
+    }
+  }
+}
 
 html,  /* la page */
 body,  /* son corps */
 #racine {  /* et le conteneur de l'interface */
-  height: 100%;                  /* la scène occupera tout l'écran */
+  height: 100%;                             /* la scène occupera tout l'écran */
 }
 
-body {  /* couleurs de la page */
-  background: var(--color-bg);   /* fond : la page prolonge l'espace */
-  color: var(--color-ink);       /* encre : couleur du texte */
+body {  /* texte de base et couleurs de la page */
+  background: var(--color-bg);              /* fond : la page prolonge l'espace */
+  color: var(--color-ink);                  /* encre : couleur du texte */
+  font-size: 0.94rem;                       /* texte de base : 15 px */
+  line-height: 1.6;                         /* interligne ouvert du texte courant */
+  -webkit-font-smoothing: antialiased;      /* lissage activé (Safari, Chrome) */
+  -moz-osx-font-smoothing: grayscale;       /* lissage activé (Firefox sur Mac) */
+}
+
+@media (pointer: coarse) {  /* écrans tactiles */
+  body {  /* toute la page */
+    -webkit-user-select: none;              /* aucun élément sélectionnable au doigt (Safari) */
+    user-select: none;                      /* aucun élément sélectionnable au doigt */
+    -webkit-touch-callout: none;            /* pas de menu au toucher long sur iPhone */
+  }
 }
