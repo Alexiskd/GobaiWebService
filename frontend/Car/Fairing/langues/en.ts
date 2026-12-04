@@ -7,10 +7,13 @@ export const en: typeof fr = {
   outils: 'Tools',                   // nom de la barre d'outils
   menu: 'Menu',                      // nom du bouton ⋯
   fermer: 'Close',                   // nom du bouton qui ferme une fenêtre
-  boutons: {   // libellés de la barre d'outils
+  boutons: {   // libellés des boutons et des tuiles qui ouvrent une fenêtre
     astres: 'Bodies',                // ouvre la fenêtre des astres
     itineraire: 'Route',             // ouvre l'Itinéraire
     informations: 'Info',            // ouvre les Informations
+    donnees: 'Data',                 // ouvre les Données
+    node: 'Node',                    // ouvre Node
+    galerie: 'Gallery',              // ouvre la Galerie
   },
   fenetres: {   // titres des fenêtres
     astres: 'Bodies',                // arbre des astres
