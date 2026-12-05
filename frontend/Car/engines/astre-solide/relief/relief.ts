@@ -3,11 +3,14 @@ import { type Ellipsoid, EllipsoidTerrainProvider, HeightmapTerrainData, type Re
 import { planifier } from '../planification.ts';                         // travail par tranches entre deux images
 import { altitudesTerrarium, carreau, echantillonner, TAILLE, tuilesDuCarreau } from './terrarium.ts';   // lecture des tuiles d'altitude
 
-/** Points par côté d'un carreau de relief : 33 × 33 altitudes, bords compris. */
+/** Points par côté d'un carreau de relief : 33 × 33 altitudes, bords compris, soit 32 intervalles. */
 const COTE = 33;
 
-/** Tuiles d'altitude décodées gardées en mémoire, environ 12 Mo : les carreaux voisins en partagent. */
-const GARDEES = 96;
+/** Niveaux d'écart entre un carreau et ses tuiles d'altitude : une tuile de 256 pixels couvre 8 carreaux de large, un pixel par intervalle. */
+const ECART = 2;
+
+/** Tuiles d'altitude décodées gardées en mémoire, environ 6 Mo : chacune sert des dizaines de carreaux voisins. */
+const GARDEES = 48;
 
 /** Tuiles d'altitude en route en même temps, au plus : au-delà, CesiumJS redemande le carreau à l'image suivante. */
 const EN_VOL = 8;
@@ -37,8 +40,9 @@ function decoder(image: ImageBitmap | HTMLImageElement): Int16Array {
 /**
  * Relief d'un astre (EF-307, EF-1204) : la grille géographique de CesiumJS, avec la même finesse que le globe lisse, si bien que
  * les tuiles d'imagerie restent celles d'avant. Avant le premier niveau servi, chaque carreau reste lisse et rien n'est demandé ;
- * ensuite, ses altitudes sont lues sur les tuiles Terrarium de même largeur, sans exagération. Un carreau dont les tuiles ne sont
- * pas encore arrivées est redemandé par CesiumJS à l'image suivante, sans attendre : la demande ne bloque jamais le dessin.
+ * ensuite, ses altitudes sont lues sans exagération sur les tuiles Terrarium au pas de son maillage, un pixel par intervalle :
+ * plus fines, elles ne serviraient pas. Un carreau dont les tuiles ne sont pas encore arrivées est redemandé par CesiumJS à
+ * l'image suivante, sans attendre : la demande ne bloque jamais le dessin.
  */
 class ReliefTerrarium extends EllipsoidTerrainProvider {
   readonly #relief: Relief;                                             // source servie
@@ -53,8 +57,8 @@ class ReliefTerrarium extends EllipsoidTerrainProvider {
 
   requestTileGeometry(x: number, y: number, niveau: number, requete?: Request): Promise<TerrainData> | undefined {   // un carreau demandé par CesiumJS
     const [premier, dernier] = this.#relief.niveaux;                    // niveaux des tuiles d'altitude
-    if (niveau + 1 < premier) return super.requestTileGeometry(x, y, niveau, requete);   // relief pas encore visible : carreau lisse
-    const z = Math.min(niveau + 1, dernier);                            // tuiles Web Mercator de même largeur que le carreau ; au-delà des données, agrandies
+    const z = Math.min(niveau - ECART, dernier);                        // tuiles Web Mercator au pas du maillage ; au-delà des données, agrandies
+    if (z < premier) return super.requestTileGeometry(x, y, niveau, requete);   // relief pas encore visible : carreau lisse
     const cadre = carreau(x, y, niveau);                                // cadre du carreau, en degrés
     const [x0, x1, y0, y1] = tuilesDuCarreau(cadre, z);                 // tuiles qui le couvrent
     const lues = new Map<number, Int16Array | null>();                  // ses tuiles, gardées pour la lecture même si la mémoire les oublie entre-temps
