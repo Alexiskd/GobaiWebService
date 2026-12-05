@@ -1,19 +1,23 @@
-# Flux temporaire : build, tests, puis captures de la scène avec les vraies sources.
-name: Verrou
+# Flux temporaire : terre et mer au voisinage de l'antiméridien.
+name: Exploration
 on:
   push:
     branches: ['tmp/verrou-lot-02']
 permissions:
   contents: read
 jobs:
-  verrou:
+  sources:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
       - run: npm run build
-      - run: node tmp-capture.cjs
+      - run: node explo-terre.mjs
+        if: always()
+      - run: pip install --quiet pillow numpy
+        if: always()
+      - run: python3 explo.py
         if: always()
