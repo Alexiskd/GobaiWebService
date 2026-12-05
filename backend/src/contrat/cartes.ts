@@ -31,6 +31,14 @@ export interface Mer {
 /** Grille des tuiles d'une source : Web Mercator (EPSG:3857), une tuile au premier niveau ; ou géographique, longitude et latitude à pas égaux, deux tuiles au premier niveau, comme NASA Trek. */
 export type Grille = 'web-mercator' | 'geographique';
 
+/** Couleurs du monde entier, posées sur les tuiles grises d'une source : leur clarté reste, la teinte et la saturation viennent de l'image (EF-402). */
+export interface Teinte {
+  nom: string;                    // nom de la source, le même dans toutes les langues
+  image: string;                  // adresse de l'image équirectangulaire, importée dans le projet
+  credit: string;                 // attribution demandée par la source
+  lien: string;                   // page de la source
+}
+
 /** Une source d'imagerie, en tuiles de 256 pixels. */
 export interface Source {
   id: string;                     // identifiant stable : « ign-orthophotos »
@@ -44,6 +52,8 @@ export interface Source {
   emprise: Zone[] | null;         // zones couvertes ; null : le monde entier
   marges: [number, number];       // en km : la bande du bord commence à cette distance à l'intérieur du contour et finit à cette distance à l'extérieur
   couleurs: Couleurs;             // réglage qui donne à la source la colorimétrie commune
+  teinte: Teinte | null;          // couleurs posées sur ses tuiles grises, en grille géographique ; null : ses propres couleurs
+  poles: [number, number] | null; // latitudes en degrés où la source commence à s'effacer vers les pôles, puis a disparu, laissant voir celles de dessous ; null : entière partout
   mer: Mer | null;                // lecture des profondeurs d'une source de la carte marine ; null : une photo
   credit: string;                 // attribution demandée par la licence, telle que la source l'écrit
   lien: string;                   // page de la source
@@ -77,6 +87,7 @@ export interface Calque {
  */
 export interface Relief {
   nom: string;                    // nom de la source, le même dans toutes les langues
+  grille: Grille;                 // découpage de ses tuiles
   tuiles: string;                 // adresse d'une tuile, avec {z}, {x} et {y}
   encodage: 'terrarium';          // lecture des altitudes : rouge × 256 + vert + bleu / 256 − 32 768, en m
   niveaux: [number, number];      // premier niveau de tuile lu, quand le relief commence à monter, et dernier niveau des données : au-delà, il est agrandi

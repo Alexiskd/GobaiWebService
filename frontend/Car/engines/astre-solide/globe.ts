@@ -49,6 +49,7 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques, r
   cadre.setAttribute('aria-hidden', 'true');                            // décor : l'astre se lit dans la fenêtre Informations
   conteneur.append(cadre);                                              // avant la toile de three.js : dessous
   const ellipsoide = new Ellipsoid(rayons[0] * 1000, rayons[1] * 1000, rayons[2] * 1000);   // mêmes demi-axes que dans la scène three.js, en mètres
+  Ellipsoid.default = ellipsoide;                                       // ellipsoïde par défaut de CesiumJS : quand le relief revient à sa hauteur réelle, les volumes des carreaux sont recalculés sur lui ; resté WGS84, il les poserait à la taille de la Terre et le globe d'un autre astre disparaîtrait de près
   let widget: CesiumWidget;                                             // globe de CesiumJS
   try {   // CesiumJS refuse de démarrer sans WebGL
     widget = new CesiumWidget(cadre, {   // globe seul, sans décor

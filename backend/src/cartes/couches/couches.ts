@@ -1,5 +1,5 @@
-import type { Calque, Couche, Mer, Source, Zone } from '../contrat/cartes';             // formes servies
-import { contours, dansLeCadre, lireWorldAtlas, type Topologie } from './emprises';    // contours des pays, tirés de World Atlas
+import type { Calque, Couche, Mer, Source, Zone } from '../../contrat/cartes';          // formes servies
+import { contours, dansLeCadre, lireWorldAtlas, type Topologie } from '../emprises';   // contours des pays, tirés de World Atlas
 import { couchesTrek } from './trek';                                                  // mosaïques de NASA Trek des autres astres solides
 
 /** Bornes de la Guyane [ouest, sud, est, nord], en degrés : les orthophotos de l'IGN n'en couvrent pas l'intérieur (404 au niveau 17). */
@@ -77,6 +77,8 @@ function sources(topologie: Topologie): Source[] {
       emprise: pays.get('250') ?? [],                           // métropole, Corse, Antilles, Réunion et Mayotte
       marges: [INTERIEUR, 1.5],                                 // les photos débordent du contour de 0,5 à 4,5 km, en mer comme chez les voisins : coupées à 1,5 km, en fondu le long de la côte plutôt qu'aux carrés de leurs dalles
       couleurs: { gamma: 0.69, luminosite: 1, contraste: 1, saturation: 1 },   // mesuré sur 12 tuiles de métropole
+      teinte: null,                                             // ses propres couleurs
+      poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
       credit: 'IGN – BD ORTHO®, Licence Ouverte Etalab 2.0',     // attribution de la Licence Ouverte
       lien: 'https://geoservices.ign.fr',                       // page de la source
@@ -93,6 +95,8 @@ function sources(topologie: Topologie): Source[] {
       emprise: pays.get('756') ?? [],                           // Suisse
       marges: [INTERIEUR, 2],                                   // la photo suisse s'arrête à 2 km chez les voisins
       couleurs: { gamma: 0.64, luminosite: 1, contraste: 1, saturation: 1 },   // mesuré sur 8 tuiles
+      teinte: null,                                             // ses propres couleurs
+      poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
       credit: '© swisstopo',                                    // mention exigée par les conditions des données ouvertes de swisstopo
       lien: 'https://www.swisstopo.admin.ch',                   // page de la source
@@ -109,6 +113,8 @@ function sources(topologie: Topologie): Source[] {
       emprise: pays.get('724') ?? [],                           // Espagne
       marges: [INTERIEUR, 1.5],                                 // les photos débordent de 2,5 km : coupées à 1,5 km, en fondu le long de la côte
       couleurs: { gamma: 0.76, luminosite: 1, contraste: 1, saturation: 0.81 },   // mesuré sur 8 tuiles
+      teinte: null,                                             // ses propres couleurs
+      poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
       credit: 'PNOA máxima actualidad CC-BY 4.0 scne.es',       // formule d'attribution demandée par l'IGN espagnol
       lien: 'https://pnoa.ign.es',                              // page de la source
@@ -125,6 +131,8 @@ function sources(topologie: Topologie): Source[] {
       emprise: pays.get('528') ?? [],                           // Pays-Bas d'Europe
       marges: [INTERIEUR, 1.5],                                 // les photos débordent de 1,5 à 4 km
       couleurs: { gamma: 0.55, luminosite: 1, contraste: 1, saturation: 1 },   // mesuré sur 8 tuiles
+      teinte: null,                                             // ses propres couleurs
+      poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
       credit: 'Luchtfoto © Beeldmateriaal Nederland (PDOK), CC BY 4.0',   // attribution de la licence
       lien: 'https://www.beeldmateriaal.nl',                    // page de la source
@@ -141,6 +149,8 @@ function sources(topologie: Topologie): Source[] {
       emprise: pays.get('442') ?? [],                           // Luxembourg
       marges: [INTERIEUR, 2],                                   // les photos s'arrêtent à la frontière, à 500 m près
       couleurs: { gamma: 0.45, luminosite: 1, contraste: 1, saturation: 1 },   // mesuré sur 5 tuiles
+      teinte: null,                                             // ses propres couleurs
+      poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
       credit: 'Orthophoto © Administration du cadastre et de la topographie (geoportail.lu), CC0',   // la licence n'exige rien : la source est citée
       lien: 'https://www.geoportail.lu',                        // page de la source
@@ -157,6 +167,8 @@ function sources(topologie: Topologie): Source[] {
       emprise: null,                                            // toutes les mers
       marges: [0, 0],                                           // sans contour, sans bande
       couleurs: REFERENCE,                                      // même ton que la photo
+      teinte: null,                                             // ses propres couleurs
+      poles: null,                                              // entière jusqu'aux pôles
       mer: { lecture: 'palette', etirements: [], palette: PALETTE_GEBCO, rampe: RAMPE },   // profondeurs lues sur la palette de GEBCO
       credit: 'Imagery reproduced from the GEBCO_2026 Grid, GEBCO Compilation Group (2026)',   // texte demandé par GEBCO
       lien: 'https://www.gebco.net',                            // page de la source
@@ -173,6 +185,8 @@ function sources(topologie: Topologie): Source[] {
       emprise: null,                                            // toutes les mers
       marges: [0, 0],                                           // sans contour, sans bande
       couleurs: REFERENCE,                                      // même ton que la photo
+      teinte: null,                                             // ses propres couleurs
+      poles: null,                                              // entière jusqu'aux pôles
       mer: { lecture: 'etirements', etirements: ETIREMENTS, palette: [], rampe: RAMPE },   // profondeurs lues sur trois bandes étirées
       credit: 'NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model. DOI: 10.25921/fd45-gt74',   // citation demandée par la NOAA
       lien: 'https://www.ncei.noaa.gov/products/etopo-global-relief-model',   // page de la source
@@ -189,6 +203,8 @@ function sources(topologie: Topologie): Source[] {
       emprise: null,                                            // le monde entier
       marges: [0, 0],                                           // sans contour, sans bande
       couleurs: REFERENCE,                                      // la référence, aux terres désaturées ; la mer reste bleu profond et la glace blanche
+      teinte: null,                                             // ses propres couleurs
+      poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
       credit: 'Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)', // texte exigé par EOX
       lien: 'https://s2maps.eu',                                // page de la source

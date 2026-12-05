@@ -60,3 +60,10 @@ test('Mercure fait un tour en 58,65 jours, Mars en 24 h 37 min, Cérès en 9 h 4
   assert.ok(Math.abs(periode('mars') * 24 * 60 - (24 * 60 + 37.4)) < 0.1);   // jour sidéral martien
   assert.ok(Math.abs(periode('ceres') * 24 * 60 - (9 * 60 + 4.5)) < 0.1);    // 9,074 h
 });
+
+test('à J2000, les termes périodiques placent le pôle de la Lune à 266,857° d’ascension droite et 65,641° de déclinaison', () => {   // UAI 2015, valeur connue
+  const { pole } = rotation(rotations.lune, instantDu(2_451_545));        // 1er janvier 2000 à 12 h TT
+  assert.ok(Math.abs(ascensionDroite(pole) - 266.857) < 0.001, `${ascensionDroite(pole)}`);   // 269,9949 − 3,13 par les termes
+  assert.ok(Math.abs(declinaison(pole) - 65.641) < 0.001, `${declinaison(pole)}`);   // 66,5392 − 0,90
+  assert.equal(rotation(rotations.lune, 0).vitesse, 13.176_358_15);       // un tour par mois sidéral
+});
