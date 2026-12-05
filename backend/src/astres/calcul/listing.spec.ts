@@ -74,3 +74,18 @@ test('la Terre est servie avec sa rotation, son fond de carte, ses calques, son 
   assert.equal(soleil.ombre, null);                             // ni d'ombre
   assert.equal(soleil.continents, null);                        // ni de continent
 });
+
+test('Mercure, Mars et Cérès sont servis avec leur rotation et leur mosaïque, sans ombre propre ; tout astre qui a une carte a sa rotation', () => {   // EF-401, EF-409
+  const astres = assembler(                                     // Mercure, Mars et Cérès
+    new Map([[199, lue(5.79e7, GM_SOLEIL + 22_031.86)], [499, lue(2.28e8, GM_SOLEIL + 42_828.37)], [2_000_001, lue(4.1e8, GM_SOLEIL, 62.6284)]]), // orbites lues
+    new Map([[199, BOULE], [499, BOULE], [2_000_001, BOULE]]),  // trois tailles
+    MAINTENANT,                                                 // instant des positions
+  );
+  for (const id of ['mercure', 'mars', 'ceres']) {   // chaque astre cartographié par NASA Trek
+    const astre = astres.find((candidat) => candidat.id === id);   // astre servi
+    assert.equal(astre?.rotation?.debut, MAINTENANT, id);       // méridien donné à l'instant de la demande
+    assert.equal(astre?.couches[0]?.id, 'imagerie', id);        // premier fond de carte : sa mosaïque
+    assert.equal(astre?.ombre, null, id);                       // ni lumières de la nuit ni nuages : sa nuit reste noire
+  }
+  for (const astre of astres) if (astre.couches.length > 0) assert.ok(astre.rotation, astre.id);   // une carte se pose sur un astre qui tourne
+});

@@ -38,6 +38,18 @@ class ImageDuMonde extends SingleTileImageryProvider {
   }
 }
 
+/**
+ * Nuit d'un astre sans lumières de la nuit (EF-409) : du noir posé sur sa face de nuit seulement, aussi noire que celle de sa sphère
+ * three.js, éclairée par le seul Soleil ; CesiumJS y laisserait 0,3 de la lumière du jour. Le globe règle son opacité.
+ */
+export function creerNuit(ellipsoide: Ellipsoid): ImageryLayer {
+  const toile = document.createElement('canvas');                         // un pixel noir et opaque, étiré sur tout le globe
+  toile.width = 1;                                                        // un pixel suffit
+  toile.height = 1;                                                       // de même en hauteur
+  toile.getContext('2d')?.fillRect(0, 0, 1, 1);                           // noir : la couleur de départ du pinceau
+  return new ImageryLayer(new ImageDuMonde(toile, 'nuit', ellipsoide), { dayAlpha: 0, nightAlpha: 1, show: false });   // une tuile pour tout le globe, jamais demandée au réseau ; invisible de jour, cachée jusqu'à la première image
+}
+
 /** Lit l'image des nuages : chaque pixel gris devient un nuage blanc, aussi opaque que le gris est clair. */
 async function lireNuages(nuages: Nuages, ellipsoide: Ellipsoid): Promise<ImageDuMonde> {
   const image = await createImageBitmap(await (await fetch(nuages.image)).blob());   // image servie par le site, décodée

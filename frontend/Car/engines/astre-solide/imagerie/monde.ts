@@ -1,25 +1,34 @@
-import type { Couleurs } from '@contrat/cartes';                          // réglage des couleurs d'une source
+import type { Couleurs, Grille } from '@contrat/cartes';                  // réglage des couleurs et grille d'une source
 
-/** Niveau des tuiles d'une carte du monde téléchargée : 16 × 16 tuiles, sur tous les appareils (EF-207). */
-export const NIVEAU = 4;
+/**
+ * Tuiles lues pour une carte du monde téléchargée, sur tous les appareils (EF-207) : seize de large, au niveau 4 en Web Mercator
+ * (16 × 16 tuiles carrées), au niveau 3 en grille géographique (16 × 8 tuiles, deux au premier niveau).
+ */
+export const LECTURES: Readonly<Record<Grille, { niveau: number; rangees: number }>> = {
+  'web-mercator': { niveau: 4, rangees: 16 },                             // le monde jusqu'à 85,05° de latitude
+  geographique: { niveau: 3, rangees: 8 },                                // le globe entier, déjà équirectangulaire
+};
 
 /** Largeur de la carte téléchargée, en pixels : 16 tuiles de 256 pixels ; sa hauteur en est la moitié (équirectangulaire, 2:1). */
-export const LARGEUR = 256 * 2 ** NIVEAU;
+export const LARGEUR = 256 * 16;
 
 /** Poids du rouge, du vert et du bleu dans la clarté d'une couleur, ceux dont CesiumJS se sert pour désaturer. */
 const POIDS = [0.2125, 0.7154, 0.0721] as const;
 
 /**
- * Rangée de la carte Web Mercator (côté donné, en pixels) à lire pour chaque rangée d'une carte équirectangulaire de la hauteur
- * donnée : la plus proche de sa latitude ; -1 au-delà de 85,05°, où Web Mercator s'arrête et où la carte reste transparente, comme
- * le globe n'a pas d'imagerie aux pôles. Les longitudes sont les mêmes dans les deux projections : une rangée se recopie telle quelle.
+ * Rangée des tuiles assemblées (hauteur donnée, en pixels) à lire pour chaque rangée d'une carte équirectangulaire de la hauteur
+ * donnée : la plus proche de sa latitude. En Web Mercator, -1 au-delà de 85,05°, où la projection s'arrête et où la carte reste
+ * transparente, comme le globe n'a pas d'imagerie aux pôles. Les longitudes ne changent pas d'une projection à l'autre : une rangée
+ * se recopie telle quelle.
  */
-export function rangeesMercator(hauteur: number, cote: number): Int32Array {
-  const rangees = new Int32Array(hauteur);                                // une rangée Mercator par rangée de la carte
+export function rangeesLues(grille: Grille, hauteur: number, cote: number): Int32Array {
+  const rangees = new Int32Array(hauteur);                                // une rangée lue par rangée de la carte
   for (let j = 0; j < hauteur; j++) {   // de haut en bas
     const latitude = Math.PI / 2 - ((j + 0.5) * Math.PI) / hauteur;       // latitude du milieu de la rangée
-    const y = ((1 - Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / Math.PI) / 2) * cote - 0.5;   // place de cette latitude sur la carte Web Mercator, en pixels
-    rangees[j] = y < -0.5 || y > cote - 0.5 ? -1 : Math.min(cote - 1, Math.max(0, Math.round(y)));   // la plus proche ; aucune hors de la carte
+    const y = grille === 'web-mercator'   // place de cette latitude sur les tuiles assemblées, en pixels
+      ? ((1 - Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / Math.PI) / 2) * cote - 0.5   // étirée vers les pôles
+      : ((Math.PI / 2 - latitude) / Math.PI) * cote - 0.5;                // à pas égaux
+    rangees[j] = y < -0.5 || y > cote - 0.5 ? -1 : Math.min(cote - 1, Math.max(0, Math.round(y)));   // la plus proche ; aucune hors des tuiles
   }
   return rangees;                                                         // rangées, de haut en bas
 }

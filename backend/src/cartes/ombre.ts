@@ -22,7 +22,10 @@ const TERRE: Ombre = {
   },
 };
 
-/** Ombre servie avec un astre : la Terre seule au lot 4 ; les autres astres solides la suivront (feuille de route, B avant C). */
+/**
+ * Ombre servie avec un astre : celle de la Terre seule (5.3). Le globe des autres astres solides garde la nuit de sa sphère three.js,
+ * entière et noire à toute altitude (EF-409).
+ */
 export function ombreDe(id: string): Ombre | null {
-  return id === 'terre' ? TERRE : null;                                 // les autres astres restent éclairés par three.js
+  return id === 'terre' ? TERRE : null;                                 // ni fondu, ni lumières, ni nuages ailleurs
 }

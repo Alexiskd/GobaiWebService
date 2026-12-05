@@ -6,15 +6,13 @@ import { avancer, ETAPES, terminer } from '../../Fairing/chargement/chargement.t
 import { creerGlobe, type Globe } from '../astre-solide/globe.ts';         // globe CesiumJS des astres solides
 import { creerNoms } from '../astre-solide/noms.ts';                      // noms des continents, posés sur le globe
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets et cadence
+import { astreDeLAdresse } from './adresse.ts';                            // astre désigné par l'adresse de la page
 import { lireTeintes, suivreLeTheme } from './couleurs.ts';                 // couleurs de la palette
 import { creerReperes, VISIBLE } from './reperes.ts';                      // point et nom des astres trop petits pour se voir
 import { creerRendu } from './rendu.ts';                                    // WebGPU, ou WebGL 2
 import { ombreEnFondu, partDOmbre } from './ombre.ts';                     // bouton Ombre : part de l'ombre, en fondu
 import { affiches, reference } from './visibilite.ts';                     // astre de référence et astres affichés
 import { publierLaVue } from './vue.ts';                                    // distance et globe dessiné, lus par l'interface
-
-/** Astre cadré à l'ouverture (EF-108). */
-const CADRE = 'terre';
 
 /** Centre du repère, pour un astre absent du listing. */
 const ORIGINE: Point = [0, 0, 0];
@@ -54,9 +52,10 @@ function rayonDans([a, b, c]: readonly number[], direction: Vector3): number {
 
 /**
  * Lance la scène du système solaire dans le conteneur : chaque astre à sa position de l'instant (EF-101), son orbite (EF-104),
- * son repère (EF-105), la Terre cadrée à l'ouverture (EF-108) et dessinée par CesiumJS avec sa première couche (EF-204, EF-303),
- * dans son ombre, que le bouton Ombre retire en fondu sur tous les astres (6.5, ENF-22), et les noms de ses continents (EF-312).
- * Près de la Terre, la caméra tourne avec elle et descend jusqu'au sol. Rend la fonction qui arrête tout.
+ * son repère (EF-105), l'astre de l'adresse cadré à l'ouverture, la Terre à l'accueil (EF-108). Un astre solide cartographié est
+ * dessiné par CesiumJS avec sa première couche (EF-204, EF-303, EF-401), dans son ombre, que le bouton Ombre retire en fondu sur
+ * tous les astres (6.5, ENF-22), et la Terre avec les noms de ses continents (EF-312). Près de l'astre cadré, la caméra tourne avec
+ * lui et descend jusqu'au sol. Rend la fonction qui arrête tout.
  */
 export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void> {
   const astres = await lireLesAstres();                                   // listing lu une fois (7.4 : lu avant de dessiner)
@@ -101,14 +100,15 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     orbites.set(id, ligne);                                               // posée à chaque image sur son parent
   }
   const parents = new Map(astres.map(({ id, parent }) => [id, parent]));   // parent de chaque astre
-  const cadre = astres.find(({ id }) => id === CADRE);                    // astre cadré
+  const vise = astreDeLAdresse(location.pathname, astres.map(({ id }) => id));   // identifiant de l'astre cadré : celui de l'adresse, la Terre à l'accueil
+  const cadre = astres.find(({ id }) => id === vise);                     // astre cadré
   const rayons = cadre?.rayons ?? [1, 1, 1];                              // ses demi-axes
   const rotation = cadre?.rotation ?? null;                               // sa rotation, quand le serveur la donne
   let globe: Globe | null = cadre && rotation && cadre.couches.length > 0 ? creerGlobe(conteneur, cadre) : null;   // globe CesiumJS, posé sous la toile de three.js
-  const terre = corps.get(CADRE);                                         // sphère de l'astre cadré
-  if (globe && terre) {   // CesiumJS dessine l'astre
-    terre.material = matieres.globe;                                      // la sphère ne garde que sa profondeur
-    terre.renderOrder = -1;                                               // dessinée la première : elle cache ce qui passe derrière le globe
+  const boule = corps.get(vise);                                          // sphère de l'astre cadré
+  if (globe && boule) {   // CesiumJS dessine l'astre
+    boule.material = matieres.globe;                                      // la sphère ne garde que sa profondeur
+    boule.renderOrder = -1;                                               // dessinée la première : elle cache ce qui passe derrière le globe
   }
   const controles = new OrbitControls(camera, renderer.domElement);       // tourner au glisser, zoomer à la molette ou à deux doigts
   controles.enablePan = false;                                            // l'astre cadré reste au centre
@@ -140,35 +140,35 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   };
   ajuster();                                                              // première taille
   globe?.teinter(teintes.astres.getStyle());                              // couleur du globe avant ses tuiles
-  const orientation = new Quaternion();                                   // de la Terre fixe vers l'écliptique, à l'instant de l'image
-  const vers = [new Vector3(), new Vector3(), new Vector3()] as const;    // axes de la Terre, réutilisés
+  const orientation = new Quaternion();                                   // de l'astre cadré fixe vers l'écliptique, à l'instant de l'image
+  const vers = [new Vector3(), new Vector3(), new Vector3()] as const;    // axes de l'astre cadré, réutilisés
   const base = new Matrix4();                                             // matrice de ces axes, réutilisée
-  const orienter = (instant: number): void => {   // orientation de la Terre à l'instant donné
-    if (!rotation) return;                                                // sans rotation servie, la Terre reste dans le repère écliptique
+  const orienter = (instant: number): void => {   // orientation de l'astre cadré à l'instant donné
+    if (!rotation) return;                                                // sans rotation servie, l'astre reste dans le repère écliptique
     const [x, y, z] = axes(rotation, instant);                            // méridien d'origine, est et pôle
     orientation.setFromRotationMatrix(base.makeBasis(vers[0].set(...x), vers[1].set(...y), vers[2].set(...z)));   // les axes en colonnes
   };
   const depart = positions(astres, Date.now());                           // positions de l'ouverture
   orienter(Date.now());                                                   // orientation de l'ouverture
-  const soleil = new Vector3(...(depart.get('soleil') ?? ORIGINE)).sub(new Vector3(...(depart.get(CADRE) ?? ORIGINE))).normalize(); // direction du Soleil
+  const soleil = new Vector3(...(depart.get('soleil') ?? ORIGINE)).sub(new Vector3(...(depart.get(vise) ?? ORIGINE))).normalize(); // direction du Soleil
   const demiOuverture = Math.atan(TANGENTE * Math.min(1, camera.aspect));   // demi-angle du côté le plus court de l'écran
   const distance = rayons[0] / Math.sin(Math.atan(PART * Math.tan(demiOuverture)));   // l'astre occupe la moitié du côté le plus court
   const repere = new Quaternion();                                        // de l'écliptique vers le repère de la caméra
   const inverse = new Quaternion();                                       // du repère de la caméra vers l'écliptique
-  let suivi = globe !== null;                                             // la caméra tourne avec la Terre : à l'ouverture, elle est dans son périvolume (EF-706)
-  if (suivi) repere.copy(orientation).invert();                           // repère de la Terre fixe
+  let suivi = globe !== null;                                             // la caméra tourne avec l'astre cadré : à l'ouverture, elle est dans son périvolume (EF-706)
+  if (suivi) repere.copy(orientation).invert();                           // repère de l'astre fixe
   camera.position.copy(soleil.applyAxisAngle(new Vector3(0, 0, 1), Math.PI / 5).setZ(0.35).normalize().multiplyScalar(distance)).applyQuaternion(repere); // côté jour, de biais et un peu au-dessus de l'écliptique
   const observateur = new ResizeObserver(ajuster);                        // écran tourné, fenêtre redimensionnée
   observateur.observe(conteneur);                                         // suit le conteneur
   const desabonner = renderQuality.sAbonner(ajuster);                     // palier thermique changé : nouvelle résolution et nouvelles tuiles
-  const absolue = new Vector3();                                          // caméra dans le repère écliptique, centrée sur la Terre
-  const dansLaTerre = new Vector3();                                      // caméra dans le repère de la Terre fixe
+  const absolue = new Vector3();                                          // caméra dans le repère écliptique, centrée sur l'astre cadré
+  const dansLAstre = new Vector3();                                       // caméra dans le repère de l'astre cadré fixe
   const ici: Point = [0, 0, 0];                                           // la même, en tableau, pour le globe
-  const passage = new Quaternion();                                       // du repère de la caméra vers la Terre fixe
-  const fixe = new Quaternion();                                          // de l'écliptique vers la Terre fixe
+  const passage = new Quaternion();                                       // du repère de la caméra vers l'astre fixe
+  const fixe = new Quaternion();                                          // de l'écliptique vers l'astre fixe
   const hautAvant = new Vector3();                                        // haut de l'image avant un changement de repère
   const local = new Vector3();                                            // ce haut, vu par la caméra
-  const vise = new Quaternion();                                          // orientation de la caméra, inversée
+  const versLImage = new Quaternion();                                    // orientation de la caméra, inversée
   const direction = new Vector3();                                        // vecteur de travail : regard, haut, Soleil
   let pivot = -Infinity;                                                  // début du dernier changement de repère
   let roulis: number | null = null;                                       // angle de l'image à rattraper pendant le pivot, mesuré au premier cadrage
@@ -183,19 +183,19 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
       globe?.teinter(teintes.astres.getStyle());                          // le globe aussi, avant ses tuiles
     }
     const places = positions(astres, maintenant);                         // positions de l'instant (EF-101)
-    const centre = places.get(CADRE) ?? ORIGINE;                          // l'astre cadré reste à l'origine : précision maximale près de lui
+    const centre = places.get(vise) ?? ORIGINE;                           // l'astre cadré reste à l'origine : précision maximale près de lui
     const relative = (place: Point | undefined): Point => place ? [place[0] - centre[0], place[1] - centre[1], place[2] - centre[2]] : ORIGINE; // position vue de l'astre cadré
-    orienter(maintenant);                                                 // la Terre a tourné depuis l'image précédente
-    if (suivi) repere.copy(orientation).invert();                         // la caméra tourne avec elle
+    orienter(maintenant);                                                 // l'astre a tourné depuis l'image précédente
+    if (suivi) repere.copy(orientation).invert();                         // la caméra tourne avec lui
     inverse.copy(repere).invert();                                        // retour vers l'écliptique
     absolue.copy(camera.position).applyQuaternion(inverse);               // caméra dans le repère des orbites
     const oeil: Point = [centre[0] + absolue.x, centre[1] + absolue.y, centre[2] + absolue.z];   // caméra dans le repère du Soleil
     const referent = reference(astres, places, oeil);                     // astre le plus lourd le plus proche (EF-106)
-    const voulu = globe !== null && referent?.id === CADRE;               // dans le périvolume de la Terre, la caméra tourne avec elle
-    if (voulu !== suivi) {   // la caméra entre dans le périvolume de la Terre, ou en sort
+    const voulu = globe !== null && referent?.id === vise;                // dans le périvolume de l'astre cadré, la caméra tourne avec lui
+    if (voulu !== suivi) {   // la caméra entre dans ce périvolume, ou en sort
       hautAvant.set(0, 1, 0).applyQuaternion(camera.quaternion).applyQuaternion(inverse);   // haut de l'image, dans le repère des orbites
       suivi = voulu;                                                      // nouveau repère
-      if (suivi) repere.copy(orientation).invert();                       // la Terre fixe
+      if (suivi) repere.copy(orientation).invert();                       // l'astre fixe
       else repere.identity();                                             // l'écliptique, fixe par rapport aux étoiles
       inverse.copy(repere).invert();                                      // retour vers l'écliptique
       camera.position.copy(absolue).applyQuaternion(repere);              // la caméra ne bouge pas : seul son repère change
@@ -204,10 +204,10 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
       roulis = null;                                                      // angle mesuré après le prochain cadrage
     }
     espace.quaternion.copy(repere);                                       // astres et orbites vus du repère de la caméra
-    fixe.copy(orientation).invert();                                      // de l'écliptique vers la Terre fixe
-    passage.copy(fixe).multiply(inverse);                                 // du repère de la caméra vers la Terre fixe
-    const sous = rayonDans(rayons, dansLaTerre.copy(camera.position).applyQuaternion(passage));   // rayon de la Terre sous la caméra
-    dansLaTerre.toArray(ici);                                             // caméra dans la Terre fixe, en tableau
+    fixe.copy(orientation).invert();                                      // de l'écliptique vers l'astre fixe
+    passage.copy(fixe).multiply(inverse);                                 // du repère de la caméra vers l'astre fixe
+    const sous = rayonDans(rayons, dansLAstre.copy(camera.position).applyQuaternion(passage));   // rayon de l'astre sous la caméra
+    dansLAstre.toArray(ici);                                              // caméra dans l'astre fixe, en tableau
     const sol = globe ? globe.hauteurDuSol(ici) : 0;                      // relief dessiné sous la caméra, à la hauteur de son fondu
     const altitude = Math.max(camera.position.length() - sous - sol, PLANCHER);   // hauteur au-dessus du sol
     controles.minDistance = sous + sol + PLANCHER;                        // jamais sous le plancher : il suit le relief
@@ -215,20 +215,20 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     controles.rotateSpeed = Math.min(1, (TANGENTE * altitude) / (Math.PI * sous));   // le sol suit le doigt, à toute altitude
     controles.update();                                                   // amorti de la caméra
     if (instant - pivot < PIVOT) {   // pivot en cours
-      vise.copy(camera.quaternion).invert();                              // du repère de la caméra vers l'image
-      if (roulis === null) roulis = Math.atan2(-local.copy(hautAvant).applyQuaternion(vise).x, local.y);   // angle entre l'ancien haut et le nouveau
+      versLImage.copy(camera.quaternion).invert();                        // du repère de la caméra vers l'image
+      if (roulis === null) roulis = Math.atan2(-local.copy(hautAvant).applyQuaternion(versLImage).x, local.y);   // angle entre l'ancien haut et le nouveau
       const avance = (instant - pivot) / PIVOT;                           // part du pivot écoulée
       camera.rotateZ(roulis * (1 - avance * avance * (3 - 2 * avance)));  // l'image rejoint son nouveau haut en douceur
     }
     camera.updateMatrixWorld();                                           // matrices de la caméra à jour pour three.js et CesiumJS
-    const loin = camera.position.length();                                // distance au centre de la Terre, après le geste
+    const loin = camera.position.length();                                // distance au centre de l'astre cadré, après le geste
     const referentPlace = referent ? places.get(referent.id) : undefined; // centre de l'astre de référence
     const montres = referent ? affiches(astres, places, referent) : new Set(corps.keys());   // astres de son périvolume (EF-206)
     for (const [id, mesh] of corps) {   // chaque astre
       mesh.position.set(...relative(places.get(id)));                     // à sa place
       mesh.visible = montres.has(id);                                     // hors du périvolume : ni dessiné ni repéré
     }
-    if (rotation) terre?.quaternion.copy(orientation);                    // la Terre tourne sur elle-même
+    if (rotation) boule?.quaternion.copy(orientation);                    // l'astre cadré tourne sur lui-même
     for (const [id, ligne] of orbites) {   // chaque orbite
       ligne.position.set(...relative(places.get(parents.get(id) ?? '')));   // autour de son parent
       ligne.visible = montres.has(id);                                    // avec son astre seulement
@@ -238,25 +238,25 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     lumiere.intensity = Math.PI * ombre;                                  // le Soleil dessine le jour et la nuit…
     ambiante.intensity = Math.PI * (1 - ombre);                           // … ou la lumière ambiante éclaire les astres en entier
     const echelle = hauteurEcran / 2 / TANGENTE;                          // pixels par unité de tangente
-    const montre = globe !== null && montres.has(CADRE) && (Math.max(...rayons) / loin) * echelle >= VISIBLE;   // la Terre se voit : son globe est dessiné
+    const montre = globe !== null && montres.has(vise) && (Math.max(...rayons) / loin) * echelle >= VISIBLE;   // l'astre cadré se voit : son globe est dessiné
     globe?.montrer(montre);                                               // sinon son repère la désigne
     let dessine: Astre | null = null;                                     // astre dont le globe est dessiné à cette image
     if (globe && montre && cadre) {   // globe à dessiner
-      const pose = {   // pose de la caméra, recopiée dans le repère de la Terre fixe
-        position: dansLaTerre.copy(camera.position).applyQuaternion(passage).toArray() as Point,   // place de la caméra
+      const pose = {   // pose de la caméra, recopiée dans le repère de l'astre fixe
+        position: dansLAstre.copy(camera.position).applyQuaternion(passage).toArray() as Point,   // place de la caméra
         regard: direction.set(0, 0, -1).applyQuaternion(camera.quaternion).applyQuaternion(passage).toArray() as Point,   // direction du regard
         haut: direction.set(0, 1, 0).applyQuaternion(camera.quaternion).applyQuaternion(passage).toArray() as Point,      // haut de l'image
         ouverture: (OUVERTURE * Math.PI) / 180,                           // ouverture verticale
         proportions: camera.aspect,                                       // largeur sur hauteur
       };
-      const versSoleil = direction.set(...relative(places.get('soleil'))).normalize().applyQuaternion(fixe).toArray() as Point; // Soleil vu de la Terre fixe
+      const versSoleil = direction.set(...relative(places.get('soleil'))).normalize().applyQuaternion(fixe).toArray() as Point; // Soleil vu de l'astre fixe
       if (globe.dessiner(pose, versSoleil, ombre)) {   // globe dessiné, dans son ombre
         dessine = cadre;                                                  // l'attribution de ses données s'affiche (EF-303)
         continents?.placer(pose, altitude, camera.aspect * hauteurEcran, hauteurEcran);   // noms des continents à leur place (EF-312)
       } else {   // globe arrêté par une erreur
         globe.retirer();                                                  // libéré, sans message
         globe = null;                                                     // la scène reprend la main
-        if (terre) terre.material = matieres.astre;                       // la sphère se dessine de nouveau
+        if (boule) boule.material = matieres.astre;                       // la sphère se dessine de nouveau
       }
     }
     if (!dessine) continents?.cacher();                                   // globe absent : ses noms aussi

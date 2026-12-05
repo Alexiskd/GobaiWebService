@@ -13,7 +13,7 @@ test('la Terre a son ombre, ses lumières de la nuit et des nuages fixes, effac�
   assert.match(ombre.nuages?.image ?? '', /^\/textures\/.+\.webp$/);   // image importée dans le projet (8.1)
 });
 
-test('les autres astres n’ont pas encore d’ombre dessinée par CesiumJS', () => {   // feuille de route : B avant C
-  assert.equal(ombreDe('lune'), null);        // la Lune viendra au lot 5
+test('les autres astres n’ont ni fondu de l’ombre, ni lumières de la nuit, ni nuages : leur nuit reste celle de leur sphère', () => {   // EF-409 ; 5.3 pour la Terre
+  assert.equal(ombreDe('mars'), null);        // la nuit de Mars reste noire à toute altitude
   assert.equal(ombreDe('soleil'), null);      // le Soleil n'a pas d'ombre
 });

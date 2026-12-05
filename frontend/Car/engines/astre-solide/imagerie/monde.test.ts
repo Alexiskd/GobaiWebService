@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';                                  // assertions strictes de Node
 import { test } from 'node:test';                                         // lanceur de tests de Node
-import { LARGEUR, nomDuFichier, rangeesMercator, reglerCouleurs } from './monde.ts';   // carte du monde téléchargée
+import { LARGEUR, LECTURES, nomDuFichier, rangeesLues, reglerCouleurs } from './monde.ts';   // carte du monde téléchargée
 
 test('la carte du monde fait 4 096 × 2 048 pixels ; chaque rangée lit la rangée Web Mercator de sa latitude, sauf aux pôles', () => {   // EF-207
   assert.equal(LARGEUR, 4096);                                            // seize tuiles de 256 pixels
-  const rangees = rangeesMercator(LARGEUR / 2, LARGEUR);                  // une rangée Mercator par rangée de la carte
+  const rangees = rangeesLues('web-mercator', LARGEUR / 2, LARGEUR);      // une rangée Mercator par rangée de la carte
   assert.equal(rangees.length, 2048);                                     // carte deux fois plus large que haute
   const polaires = rangees.findIndex((rangee) => rangee >= 0);            // rangées au-delà de 85,05° nord
   assert.ok(polaires > 50 && polaires < 60, String(polaires));            // une petite calotte, sans donnée
@@ -15,6 +15,15 @@ test('la carte du monde fait 4 096 × 2 048 pixels ; chaque rangée lit la rang�
   assert.ok(rangees.slice(polaires, 2048 - polaires).every((rangee, j, suite) => j === 0 || rangee >= suite[j - 1]));   // du nord au sud, sans retour en arrière
   assert.equal(rangees[1074] - rangees[974], 100);                       // à l'équateur, les deux projections ont la même échelle
   assert.ok(Math.abs(rangees[1756] - rangees[1656] - 200) < 10);         // à 60° sud, Web Mercator s'étire deux fois : une rangée sur deux est sautée
+});
+
+test('en grille géographique, la carte lit seize tuiles sur huit au niveau 3, rangée pour rangée, pôles compris', () => {   // EF-207, EF-401
+  const { niveau, rangees: nombre } = LECTURES.geographique;              // lecture de NASA Trek
+  assert.deepEqual([2 ** (niveau + 1) * 256, 2 ** niveau * 256], [LARGEUR, LARGEUR / 2]);   // deux tuiles au premier niveau : la taille de la carte au niveau 3
+  assert.equal(nombre, 2 ** niveau);                                      // toutes les rangées de ce niveau
+  const rangees = rangeesLues('geographique', LARGEUR / 2, nombre * 256);  // une rangée lue par rangée de la carte
+  assert.ok(rangees.every((rangee, j) => rangee === j));                  // la même rangée : la grille est déjà équirectangulaire
+  assert.deepEqual([LECTURES['web-mercator'].niveau, LECTURES['web-mercator'].rangees * 256], [4, LARGEUR]);   // en Web Mercator, seize tuiles carrées sur seize
 });
 
 test('les couleurs de la carte sont réglées comme CesiumJS règle la couche : gamma, luminosité, contraste, saturation', () => {   // EF-304

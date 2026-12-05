@@ -1,5 +1,6 @@
 import type { Calque, Couche, Mer, Source, Zone } from '../contrat/cartes';             // formes servies
 import { contours, dansLeCadre, lireWorldAtlas, type Topologie } from './emprises';    // contours des pays, tirés de World Atlas
+import { couchesTrek } from './trek';                                                  // mosaïques de NASA Trek des autres astres solides
 
 /** Bornes de la Guyane [ouest, sud, est, nord], en degrés : les orthophotos de l'IGN n'en couvrent pas l'intérieur (404 au niveau 17). */
 const GUYANE = [-55, 1, -51, 6] as const;
@@ -67,6 +68,7 @@ function sources(topologie: Topologie): Source[] {
     {   // France : orthophotos de l'IGN, sous Licence Ouverte
       id: 'ign-orthophotos',                                    // identifiant stable
       nom: 'IGN – Orthophotographies',                          // nom de la source
+      grille: 'web-mercator',                                   // tuiles Web Mercator
       tuiles: 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=HR.ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg', // WMTS de la Géoplateforme, sans limite de débit ; la couche HR garde la même photo à tous les niveaux
       bord: 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=HR.ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:3857&BBOX={ouest},{sud},{est},{nord}&WIDTH={cote}&HEIGHT={cote}&FORMAT=image/png', // WMS : jamais d'erreur hors de la France, là où le WMTS répond 404
       debit: DEBIT,                                             // sous la limite du WMS de la Géoplateforme
@@ -82,6 +84,7 @@ function sources(topologie: Topologie): Source[] {
     {   // Suisse : SWISSIMAGE de swisstopo, données ouvertes de la Confédération
       id: 'swisstopo-swissimage',                               // identifiant stable
       nom: 'swisstopo – SWISSIMAGE',                            // nom de la source
+      grille: 'web-mercator',                                   // tuiles Web Mercator
       tuiles: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',   // WMTS de la Confédération
       bord: null,                                               // les photos débordent de plus de 12 km : les tuiles suffisent au bord
       debit: null,                                              // aucune image du bord à limiter
@@ -97,6 +100,7 @@ function sources(topologie: Topologie): Source[] {
     {   // Espagne : PNOA de l'IGN espagnol, CC BY 4.0
       id: 'pnoa-maxima-actualidad',                             // identifiant stable
       nom: 'PNOA – Máxima actualidad',                          // nom de la source
+      grille: 'web-mercator',                                   // tuiles Web Mercator
       tuiles: 'https://www.ign.es/wmts/pnoa-ma?request=GetTile&service=WMTS&version=1.0.0&layer=OI.OrthoimageCoverage&style=default&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/jpeg', // WMTS de l'IGN espagnol
       bord: null,                                               // hors d'Espagne, le service montre son propre fond : le contour le coupe
       debit: null,                                              // aucune image du bord à limiter
@@ -112,6 +116,7 @@ function sources(topologie: Topologie): Source[] {
     {   // Pays-Bas : photos aériennes de Beeldmateriaal Nederland, servies par PDOK, CC BY 4.0
       id: 'pdok-luchtfoto',                                     // identifiant stable
       nom: 'PDOK – Luchtfoto Beeldmateriaal',                   // nom de la source
+      grille: 'web-mercator',                                   // tuiles Web Mercator
       tuiles: 'https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg',   // WMTS de PDOK
       bord: 'https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Actueel_orthoHR&STYLES=&CRS=EPSG:3857&BBOX={ouest},{sud},{est},{nord}&WIDTH={cote}&HEIGHT={cote}&FORMAT=image/jpeg', // WMS en JPEG : un cadre plus large que la tuile, pour adoucir le bord des photos
       debit: DEBIT,                                             // même retenue que pour l'IGN
@@ -127,6 +132,7 @@ function sources(topologie: Topologie): Source[] {
     {   // Luxembourg : orthophoto de l'Administration du cadastre et de la topographie, CC0
       id: 'geoportail-lu-ortho',                                // identifiant stable
       nom: 'geoportail.lu – Orthophoto',                        // nom de la source
+      grille: 'web-mercator',                                   // tuiles Web Mercator
       tuiles: 'https://wmts1.geoportail.lu/opendata/wmts/ortho_latest/GLOBAL_WEBMERCATOR_4_V3/{z}/{x}/{y}.jpeg',   // WMTS du Géoportail luxembourgeois
       bord: 'https://wmts1.geoportail.lu/opendata/service?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortho_latest&STYLES=&CRS=EPSG:3857&BBOX={ouest},{sud},{est},{nord}&WIDTH={cote}&HEIGHT={cote}&FORMAT=image/png&TRANSPARENT=true', // WMS en PNG : un blanc exact hors des photos
       debit: DEBIT,                                             // même retenue que pour l'IGN
@@ -142,6 +148,7 @@ function sources(topologie: Topologie): Source[] {
     {   // la mer vue de près : GEBCO, au-delà de la vue de l'espace (EF-305)
       id: 'gebco',                                              // identifiant stable
       nom: 'GEBCO',                                             // nom de la source
+      grille: 'web-mercator',                                   // tuiles Web Mercator
       tuiles: 'https://wms.gebco.net/mapserv?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=GEBCO_LATEST_2&STYLES=&CRS=EPSG:3857&BBOX={ouest},{sud},{est},{nord}&WIDTH={cote}&HEIGHT={cote}&FORMAT=image/png',   // WMS de GEBCO, couleurs par altitude
       bord: null,                                               // chaque image a déjà son cadre
       debit: 20,                                                // service communautaire : vingt images par seconde au plus
@@ -157,6 +164,7 @@ function sources(topologie: Topologie): Source[] {
     {   // la mer vue de l'espace : ETOPO 2022, de la NOAA (EF-305)
       id: 'etopo-2022',                                         // identifiant stable
       nom: 'ETOPO 2022 – NOAA',                                 // nom de la source
+      grille: 'web-mercator',                                   // tuiles Web Mercator
       tuiles: `https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic/ImageServer/exportImage?bbox={ouest},{sud},{est},{nord}&bboxSR=3857&imageSR=3857&size={cote},{cote}&format=png24&f=image&renderingRule=${encodeURIComponent(JSON.stringify(REGLE))}`,   // altitudes de la mosaïque mondiale de la NOAA, fondée sur ETOPO 2022
       bord: null,                                               // chaque image a déjà son cadre
       debit: null,                                              // service sans limite annoncée
@@ -172,6 +180,7 @@ function sources(topologie: Topologie): Source[] {
     {   // le monde entier : Sentinel-2 cloudless de 2016, par EOX
       id: 'sentinel-2-2016',                                    // identifiant stable
       nom: 'Sentinel-2 cloudless 2016',                         // nom de la source
+      grille: 'web-mercator',                                   // tuiles Web Mercator
       tuiles: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',   // couche « s2cloudless_3857 » du WMTS d'EOX, grille Web Mercator « g »
       bord: null,                                               // la source couvre tout
       debit: null,                                              // aucune image du bord
@@ -230,7 +239,7 @@ let table: Readonly<Record<string, readonly Couche[]>> | null = null;
 
 /** Couches servies pour un astre, dans l'ordre, la première étant le fond par défaut (EF-204) ; aucune pour un astre sans carte. */
 export function couchesDe(id: string): Couche[] {
-  table ??= { terre: [{ id: 'imagerie', noms: { fr: 'Imagerie', en: 'Imagery' }, sources: sources(lireWorldAtlas()) }] };   // une seule couche fusionnée pour la Terre ; les autres astres solides au lot 5
+  table ??= { terre: [{ id: 'imagerie', noms: { fr: 'Imagerie', en: 'Imagery' }, sources: sources(lireWorldAtlas()) }], ...couchesTrek };   // une seule couche fusionnée pour la Terre, une mosaïque de NASA Trek pour les autres astres solides cartographiés
   return [...(table[id] ?? [])];                                // copie : le listing servi ne touche jamais la table
 }
 

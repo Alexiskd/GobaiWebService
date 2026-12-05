@@ -1,5 +1,5 @@
 import type { Mer, Source } from '@contrat/cartes';                       // source servie : adresses, niveaux, emprise, couleurs, lecture de la mer
-import { ImageryLayer, Rectangle, type Request, Resource, UrlTemplateImageryProvider, type WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import { type Ellipsoid, GeographicTilingScheme, ImageryLayer, Rectangle, type Request, Resource, UrlTemplateImageryProvider, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
 import { cadrageDeTuile, chargerTraits, tracerPays, type Reseau } from '../calques/traits.ts';   // pays, pour retirer la terre de la carte marine
 import { planifier } from '../planification.ts';                         // dessin par tranches, entre deux images
 import { adoucir, adresseDuBord, GARDE, TAILLE } from './bord.ts';      // image du bord et absences de donnée
@@ -8,6 +8,17 @@ import { aDeLaMer, peindre, profondeursEtirees, profondeursPalette } from './mer
 
 /** Image d'une tuile, telle que CesiumJS la reçoit d'une source : image, toile ou ImageBitmap. */
 type ImageDeTuile = NonNullable<Awaited<ReturnType<UrlTemplateImageryProvider['requestImage']>>>;
+
+/** Découpages des tuiles de CesiumJS, un par grille servie (EF-401). */
+export interface Grilles {
+  'web-mercator': WebMercatorTilingScheme;      // une tuile au premier niveau
+  geographique: GeographicTilingScheme;         // deux tuiles au premier niveau, comme NASA Trek
+}
+
+/** Découpages posés sur l'ellipsoïde d'un astre ; sans astre, sur celui de CesiumJS : les adresses des tuiles ne dépendent que de leurs numéros. */
+export function creerGrilles(ellipsoide?: Ellipsoid): Grilles {
+  return { 'web-mercator': new WebMercatorTilingScheme({ ellipsoid: ellipsoide }), geographique: new GeographicTilingScheme({ ellipsoid: ellipsoide }) };   // les deux grilles du contrat
+}
 
 /** Largeur du fondu au bord de l'emprise, en km : la source s'efface sur cette distance avant la fin de sa marge extérieure. */
 const FONDU = 0.5;
@@ -185,16 +196,17 @@ class CarteMarine extends UrlTemplateImageryProvider {
 
 /**
  * Couche de CesiumJS pour une source (EF-301) : bornée à son emprise si elle en a une, peinte d'après ses profondeurs si elle
- * est une carte marine (EF-305), dessinée à partir de son premier niveau, réglée sur la colorimétrie commune (EF-304, EF-308).
- * Ses erreurs de tuiles restent silencieuses. Le globe règle l'opacité des sources de pays selon l'altitude de la caméra.
+ * est une carte marine (EF-305), dessinée dans sa grille (EF-401) à partir de son premier niveau, réglée sur la colorimétrie
+ * commune (EF-304, EF-308). Ses erreurs de tuiles restent silencieuses. Le globe règle l'opacité des sources de pays selon
+ * l'altitude de la caméra.
  */
-export function creerCouche(source: Source, decoupage: WebMercatorTilingScheme, traits: string | null): ImageryLayer {
+export function creerCouche(source: Source, grilles: Grilles, traits: string | null): ImageryLayer {
   const { couleurs, niveaux, emprise, mer } = source;                     // réglages servis
   const fournisseur = mer   // d'où viennent les tuiles
-    ? new CarteMarine(source, mer, decoupage, traits)                     // carte marine
+    ? new CarteMarine(source, mer, grilles['web-mercator'], traits)       // carte marine, toujours en Web Mercator
     : emprise   // sinon, une photo
-      ? new Imagerie(source, preparer(emprise), decoupage)                // source d'un pays
-      : new UrlTemplateImageryProvider({ url: source.tuiles, tilingScheme: decoupage, maximumLevel: niveaux[1] });   // source du monde entier : au-delà de son dernier niveau, CesiumJS agrandit ce niveau
+      ? new Imagerie(source, preparer(emprise), grilles['web-mercator'])  // source d'un pays, toujours en Web Mercator
+      : new UrlTemplateImageryProvider({ url: source.tuiles, tilingScheme: grilles[source.grille], maximumLevel: niveaux[1] });   // source de l'astre entier, dans sa grille : au-delà de son dernier niveau, CesiumJS agrandit ce niveau
   fournisseur.errorEvent.addEventListener(ignorer);                       // console vide, même sans réseau
   return new ImageryLayer(fournisseur, {   // couche réglée
     show: !emprise,                                                       // une source de pays attend que la caméra descende

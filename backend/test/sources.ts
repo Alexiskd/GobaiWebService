@@ -23,9 +23,9 @@ function horizons(centre: string, jour: string): string {
   return JSON.stringify({ result: [`Keplerian GM    : ${kgm} km^3/s^2`, colonnes, '*****', '$$SOE', valeurs, '$$EOE'].join('\n') }); // enveloppe JSON
 }
 
-/** Listing USGS : une sphère de 1 km pour chaque astre du catalogue, sauf ceux que le vrai listing ignore. */
+/** Listing USGS : une sphère de 1 000 km pour chaque astre du catalogue, sauf ceux que le vrai listing ignore ; CesiumJS dessine mal un astre d'un kilomètre. */
 function usgs(): string {
-  const lignes = catalogue.filter(({ id }) => !SANS_TAILLE.includes(id)).map(({ naif, noms }) => `${naif},${noms.en},1000,1000,1000,1000,Direct,,`); // une ligne par astre
+  const lignes = catalogue.filter(({ id }) => !SANS_TAILLE.includes(id)).map(({ naif, noms }) => `${naif},${noms.en},1000000,1000000,1000000,1000000,Direct,,`); // une ligne par astre, en mètres
   return ['Naif_id,Body,IAU2015_Mean,IAU2015_Semimajor,IAU2015_Axisb,IAU2015_Semiminor,rotation,origin_long_name,origin_lon_pos', ...lignes].join('\n'); // en-tête du vrai listing
 }
 

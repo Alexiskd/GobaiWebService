@@ -1,5 +1,4 @@
 import type { Orbite } from '../calcul/kepler';   // éléments képlériens
-import type { ElementsDeRotation } from '../calcul/rotation';   // rotation sur lui-même
 import { siecles } from '../calcul/temps';       // temps compté depuis J2000
 import type { Physique } from '../sources/usgs';  // même forme que le listing USGS
 
@@ -57,7 +56,6 @@ function lune(instant: number): Orbite {
 export interface EcritEnDur extends Physique {
   gm: number;                                                     // paramètre gravitationnel, en km³/s² (DE440)
   orbite: ((instant: number) => Orbite) | null;                   // orbite à l'instant donné ; null pour le Soleil
-  rotation?: ElementsDeRotation;                                  // rotation sur lui-même, pour un astre dessiné avec ses cartes
 }
 
 /** Les seuls astres écrits en dur (EF-103) : ils restent affichés même si aucune source ne répond. Tailles UAI 2015. */
@@ -76,7 +74,6 @@ export const ecritsEnDur: Readonly<Record<string, EcritEnDur>> = {
       [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0],  // valeurs à J2000
       [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0], // variations par siècle
       instant),                                                   // instant demandé
-    rotation: { alpha: [0, -0.641], delta: [90, -0.557], w: [190.147, 360.985_623_5] },   // UAI 2015 : pôle et méridien de Greenwich
   },
   lune: { rayons: [1737.4, 1737.4, 1737.4], sens: 'direct', gm: 4902.800_118, orbite: lune }, // orbite moyenne de Meeus
 };

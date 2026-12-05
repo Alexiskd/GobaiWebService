@@ -5,6 +5,7 @@ import { reliefDe } from '../../cartes/relief';               // relief de chaqu
 import type { Astre } from '../../contrat/astres';            // forme servie
 import { catalogue } from '../catalogue/catalogue';          // astres connus, dans l'ordre du listing
 import { ecritsEnDur } from '../catalogue/ecrits-en-dur';    // Soleil, Terre, Vénus et Lune
+import { rotations } from '../catalogue/rotations';          // rotation des astres dessinés avec leurs cartes
 import type { OrbiteLue } from '../sources/horizons';        // listing des orbites
 import type { Physique } from '../sources/usgs';             // listing des paramètres physiques
 import { trajet } from './kepler';                           // positions sur une révolution
@@ -41,7 +42,7 @@ export function assembler(orbites: ReadonlyMap<number, OrbiteLue>, physiques: Re
       gm,                                                         // masse, quand elle est connue
       perivolume: orbite && gm !== null && gmParent !== null ? Math.round(orbite.a * (gm / gmParent) ** 0.4) : null, // sphère d'influence de Laplace
       trajet: orbite ? trajet(orbite, maintenant, POINTS) : null, // positions sur une révolution
-      rotation: enDur?.rotation ? rotation(enDur.rotation, maintenant) : null,   // pôle et méridien à l'instant, pour la Terre seulement au lot 4
+      rotation: rotations[id] ? rotation(rotations[id], maintenant) : null,   // pôle et méridien à l'instant, pour les astres dessinés avec leurs cartes
       couches: couchesDe(id),                                     // couches de carte, la première étant le fond par défaut
       calques: calquesDe(id),                                     // traits posés sur le fond, montrés selon l'altitude
       relief: reliefDe(id),                                       // altitudes posées sur le globe au zoom

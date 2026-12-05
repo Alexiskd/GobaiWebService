@@ -1,16 +1,16 @@
 import type { Astre } from '@contrat/astres';                            // astre de la couche : son nom et ses calques
 import type { Couche } from '@contrat/cartes';                          // couche téléchargée, avec ses sources
-import { type ImageryProvider, WebMercatorTilingScheme } from 'cesium';  // sources de tuiles et grille Web Mercator
+import type { ImageryProvider } from 'cesium';                           // sources de tuiles
 import { langue } from '../../../Fairing/langues/langues.ts';           // langue des noms du fichier
 import { planifier } from '../planification.ts';                         // dessin par tranches, entre deux images
-import { LARGEUR, NIVEAU, nomDuFichier, rangeesMercator, reglerCouleurs } from './monde.ts';   // carte du monde : taille, projection, couleurs, nom
-import { creerCouche } from './sources.ts';                              // les mêmes sources que sur le globe
+import { LARGEUR, LECTURES, nomDuFichier, rangeesLues, reglerCouleurs } from './monde.ts';   // carte du monde : taille, tuiles lues, projection, couleurs, nom
+import { creerCouche, creerGrilles } from './sources.ts';                // les mêmes sources que sur le globe, dans leur grille
 
 /** Côté d'une tuile, en pixels. */
 const TAILLE = 256;
 
-/** Nombre de tuiles sur chaque côté de la carte Web Mercator au niveau téléchargé. */
-const TUILES = 2 ** NIVEAU;
+/** Nombre de tuiles sur la largeur de la carte, quelle que soit la grille. */
+const COLONNES = LARGEUR / TAILLE;
 
 /** Attente avant de redemander une tuile qu'un service limite en débit, en millisecondes. */
 const RELANCE = 200;
@@ -38,26 +38,29 @@ async function tuile(fournisseur: ImageryProvider, x: number, y: number, niveau:
 }
 
 /**
- * Télécharge la carte du monde d'une couche (EF-207) : les mêmes tuiles que sur le globe, au niveau 4, ses sources fusionnées
- * dans l'ordre du globe et réglées sur sa colorimétrie, en Web Mercator, puis reprojetées en une image équirectangulaire de
- * 4 096 × 2 048 pixels, enregistrée en PNG sous le nom de l'astre et de la couche. Une tuile qui manque laisse un vide, comme les pôles.
+ * Télécharge la carte du monde d'une couche (EF-207) : les mêmes tuiles que sur le globe, seize de large, ses sources fusionnées
+ * dans l'ordre du globe et réglées sur sa colorimétrie, dans leur grille commune, puis reprojetées si besoin en une image
+ * équirectangulaire de 4 096 × 2 048 pixels, enregistrée en PNG sous le nom de l'astre et de la couche. Une tuile qui manque laisse
+ * un vide, comme les pôles en Web Mercator.
  */
 export async function telechargerCouche(astre: Astre, couche: Couche): Promise<void> {
-  const decoupage = new WebMercatorTilingScheme();                        // grille Web Mercator : les adresses des tuiles n'en dépendent que par leur numéro
+  const grille = couche.sources[0]?.grille ?? 'web-mercator';             // grille commune aux sources de la couche
+  const { niveau: lu, rangees: nombre } = LECTURES[grille];               // niveau lu et rangées de tuiles dans cette grille
+  const grilles = creerGrilles();                                         // grilles des tuiles : leurs adresses ne dépendent que de leurs numéros
   const traits = astre.calques.find((calque) => calque.id !== 'rues')?.adresse ?? null;   // pays, qui retirent la terre de la carte marine
-  const sources = [...couche.sources].reverse().filter(({ niveaux }) => niveaux[0] <= NIVEAU).map((source) => {   // de dessous à dessus, celles que le globe dessine à ce niveau
-    const niveau = Math.min(NIVEAU, source.niveaux[1]);                   // au-delà de son dernier niveau, la source est agrandie, comme sur le globe
-    return { couleurs: source.couleurs, niveau, agrandi: 2 ** (NIVEAU - niveau), fournisseur: creerCouche(source, decoupage, traits).imageryProvider };   // réglage, niveau lu, agrandissement et tuiles
+  const sources = [...couche.sources].reverse().filter(({ niveaux }) => niveaux[0] <= lu).map((source) => {   // de dessous à dessus, celles que le globe dessine à ce niveau
+    const niveau = Math.min(lu, source.niveaux[1]);                       // au-delà de son dernier niveau, la source est agrandie, comme sur le globe
+    return { couleurs: source.couleurs, niveau, agrandi: 2 ** (lu - niveau), fournisseur: creerCouche(source, grilles, traits).imageryProvider };   // réglage, niveau lu, agrandissement et tuiles
   });
   const hauteur = LARGEUR / 2;                                            // carte deux fois plus large que haute
   const sortie = new ImageData(LARGEUR, hauteur);                         // carte équirectangulaire
-  const rangees = rangeesMercator(hauteur, LARGEUR);                      // rangée Web Mercator lue pour chacune de ses rangées
-  const [, bande] = toile(LARGEUR, TAILLE);                               // une rangée de tuiles Web Mercator
+  const rangees = rangeesLues(grille, hauteur, nombre * TAILLE);          // rangée des tuiles lue pour chacune de ses rangées
+  const [, bande] = toile(LARGEUR, TAILLE);                               // une rangée de tuiles
   const [travail, tuileReglee] = toile(TAILLE, TAILLE);                   // une tuile, le temps de régler ses couleurs
   let j = 0;                                                              // prochaine rangée de la carte à remplir
-  for (let rangee = 0; rangee < TUILES; rangee++) {   // du nord au sud, une rangée de tuiles à la fois : la mémoire reste petite
+  for (let rangee = 0; rangee < nombre; rangee++) {   // du nord au sud, une rangée de tuiles à la fois : la mémoire reste petite
     bande.clearRect(0, 0, LARGEUR, TAILLE);                               // rangée vide
-    const lots = await Promise.all(sources.map(({ fournisseur, niveau, agrandi }) => Promise.all(Array.from({ length: TUILES / agrandi }, (_, x) => tuile(fournisseur, x, Math.floor(rangee / agrandi), niveau)))));   // la rangée de tuiles de chaque source, demandées ensemble
+    const lots = await Promise.all(sources.map(({ fournisseur, niveau, agrandi }) => Promise.all(Array.from({ length: COLONNES / agrandi }, (_, x) => tuile(fournisseur, x, Math.floor(rangee / agrandi), niveau)))));   // la rangée de tuiles de chaque source, demandées ensemble
     for (const [rang, images] of lots.entries()) {   // de dessous à dessus
       const { couleurs, agrandi } = sources[rang];                        // réglage de la source et agrandissement de ses tuiles
       const hauteurLue = TAILLE / agrandi;                                // pixels de sa tuile dans cette rangée
