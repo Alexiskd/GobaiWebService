@@ -1,4 +1,4 @@
-# Flux temporaire : build, sources de CesiumJS utiles, puis diagnostic des images vides de près.
+# Flux temporaire : build, puis captures de la scène avec les vraies sources.
 name: Verrou
 on:
   push:
@@ -8,18 +8,13 @@ permissions:
 jobs:
   verrou:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
       - run: npm run build
-      - run: |
-          F=$(find node_modules -path '*engine/Source/Scene/GlobeSurfaceTileProvider.js' | head -1); echo "$F"
-          awk '/GlobeSurfaceTileProvider.prototype.computeTileVisibility = function/,/^};/' "$F"
-          G=$(find node_modules -path '*engine/Source/Core/EllipsoidalOccluder.js' | head -1)
-          awk '/isScaledSpacePointVisiblePossiblyUnderEllipsoid = function/,/^};/' "$G"
-          H=$(find node_modules -path '*engine/Source/Scene/GlobeSurfaceTile.js' | head -1)
-          awk '/GlobeSurfaceTile.prototype.updateExaggeration = function/,/^};/' "$H"
-      - run: node tmp-diag.cjs
+      - run: node tmp-capture.cjs
+      - run: pip install --quiet pillow && python3 tmp-apercu.py
+        if: always()
