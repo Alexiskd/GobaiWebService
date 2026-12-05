@@ -3,8 +3,7 @@ const { spawn } = require('node:child_process'); const fs = require('node:fs'); 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const fuseau = (h) => { const a = ((h - new Date().getUTCHours() + 36) % 24) - 12; return a === 0 ? 'Etc/GMT' : `Etc/GMT${a > 0 ? '-' : '+'}${Math.abs(a)}`; };
 const LIEUX = [
-  ['ajaccio-3km', 8.7, 41.9, 3, 16000], ['brest-5km', -4.75, 48.33, 5, 16000], ['zandvoort-3km', 4.53, 52.37, 3, 16000], ['bale-4km', 7.59, 47.56, 4, 16000],
-  ['geneve-4km', 6.14, 46.2, 4, 16000], ['nice-4km', 7.27, 43.69, 4, 16000], ['luxembourg-4km', 6.0, 49.53, 4, 16000], ['paris-25km', 2.35, 48.86, 25, 16000],
+  ['brest-5km', -4.75, 48.33, 5, 16000, true], ['paris-15km', 2.35, 48.86, 15, 16000, true], ['paris-8km', 2.35, 48.86, 8, 16000, true], ['crozon-6km', -4.5, 48.25, 6, 16000, true],
 ];
 const DIAG = "(() => { const w = window.__cesium; const s = w.scene; const g = s.globe; const c = s.camera.positionCartographic; const couches = []; for (let i = 0; i < w.imageryLayers.length; i++) { const l = w.imageryLayers.get(i); couches.push([String(l.imageryProvider.url ?? '').slice(8, 24), l.show, +l.alpha.toFixed(2)]); } const t = g._surface && g._surface._tilesToRender ? g._surface._tilesToRender : []; return JSON.stringify({ h: Math.round(c.height), lon: +(c.longitude * 180 / Math.PI).toFixed(3), lat: +(c.latitude * 180 / Math.PI).toFixed(3), charge: g.tilesLoaded, couches, gl: s.context._gl.getError(), rendus: t.length, niveaux: [...new Set(t.map((x) => x.level))] }); })()";
 async function session(site, { heure = 0, tel = false }) {

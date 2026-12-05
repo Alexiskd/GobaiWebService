@@ -8,7 +8,7 @@ import { creerCouche } from './sources.ts';                                // un
 const LOIN = 1e10;
 
 /** Altitudes du fondu des sources de pays, en mètres : invisibles au-dessus de la première, entières sous la seconde (EF-301, EF-308). */
-const FONDU: readonly [number, number] = [50_000, 20_000];
+const FONDU: readonly [number, number] = [30_000, 12_000];
 
 /** Opacité des sources de pays à une altitude donnée : un fondu régulier, le même pour toutes les tuiles à l'écran, quel que soit leur niveau. */
 function opacite(altitude: number): number {
