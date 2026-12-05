@@ -67,7 +67,6 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques, r
     return null;                                                        // la scène garde sa sphère, sans message
   }
   const { scene } = widget;                                             // scène de CesiumJS
-  Object.assign(window, { __cesium: widget });   // essai jetable
   let arrete = false;                                                   // vrai après une erreur de rendu : le globe ne dessine plus
   scene.renderError.addEventListener(() => {   // erreur pendant une image (contexte perdu, mémoire)
     arrete = true;                                                      // la scène reprend la main à la prochaine image
