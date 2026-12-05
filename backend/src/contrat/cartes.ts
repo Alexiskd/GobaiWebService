@@ -66,6 +66,21 @@ export interface Calque {
   lien: string;                   // page de la source
 }
 
+/**
+ * Relief d'un astre (EF-307, EF-1204) : ses altitudes, en tuiles d'images Web Mercator, posées sur le globe au zoom seulement,
+ * sans exagération. Il monte en fondu quand la caméra descend, sans interrupteur (4.1, ENF-22).
+ */
+export interface Relief {
+  nom: string;                    // nom de la source, le même dans toutes les langues
+  tuiles: string;                 // adresse d'une tuile, avec {z}, {x} et {y}
+  encodage: 'terrarium';          // lecture des altitudes : rouge × 256 + vert + bleu / 256 − 32 768, en m
+  niveaux: [number, number];      // premier niveau de tuile lu, quand le relief commence à monter, et dernier niveau des données : au-delà, il est agrandi
+  apparition: [number, number];   // altitudes de la caméra en m : globe lisse au-dessus de la première, relief entier sous la seconde
+  plancher: number | null;        // altitude la plus basse dessinée, en m : sur la Terre, la mer, posée au niveau zéro ; null : aucune
+  credit: string;                 // attribution demandée par la licence, telle que la source l'écrit
+  lien: string;                   // page de la source
+}
+
 /** Traits de World Atlas servis par GET /api/v1/cartes/traits : frontières et littoraux, et les pays qu'ils bordent. */
 export interface Traits {
   echelle: number;                // degrés par unité des coordonnées entières

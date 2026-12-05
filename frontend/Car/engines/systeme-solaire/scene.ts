@@ -1,3 +1,4 @@
+import type { Relief } from '@contrat/cartes';                          // relief servi avec l'astre cadré
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';    // caméra de base : tourner et zoomer autour de l'astre cadré
 import { BufferAttribute, BufferGeometry, Group, Line, LineBasicMaterial, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PointLight, Quaternion, Scene, SphereGeometry, Vector3 } from 'three/webgpu'; // briques de three.js
 import { axes, lireLesAstres, positions, trace, type Point } from '../../Computing/astres.ts';   // listing du serveur, interpolation et rotation
@@ -8,7 +9,7 @@ import { lireTeintes, suivreLeTheme } from './couleurs.ts';                 // c
 import { creerReperes, VISIBLE } from './reperes.ts';                      // point et nom des astres trop petits pour se voir
 import { creerRendu } from './rendu.ts';                                    // WebGPU, ou WebGL 2
 import { affiches, reference } from './visibilite.ts';                     // astre de référence et astres affichés
-import { publierLaVue, SANS_CALQUE, SANS_COUCHE } from './vue.ts';          // distance, couches et calques lus par l'interface
+import { publierLaVue, SANS_CALQUE, SANS_COUCHE } from './vue.ts';          // distance, couches, calques et relief lus par l'interface
 
 /** Astre cadré à l'ouverture (EF-108). */
 const CADRE = 'terre';
@@ -34,7 +35,7 @@ const AMORTI = 1000;
 /** Écart entre deux mesures du temps GPU (ms). */
 const MESURE_GPU = 1000;
 
-/** Altitude la plus basse de la caméra au-dessus de l'ellipsoïde de l'astre, en km, tant que le relief n'est pas dessiné. */
+/** Altitude la plus basse de la caméra au-dessus du sol, en km : de l'ellipsoïde de l'astre, ou de son relief quand il est dessiné. */
 const PLANCHER = 0.1;
 
 /** Attente la plus longue des tuiles du globe après la première image, en millisecondes : un réseau lent n'immobilise pas l'écran de chargement. */
@@ -157,6 +158,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   const desabonner = renderQuality.sAbonner(ajuster);                     // palier thermique changé : nouvelle résolution et nouvelles tuiles
   const absolue = new Vector3();                                          // caméra dans le repère écliptique, centrée sur la Terre
   const dansLaTerre = new Vector3();                                      // caméra dans le repère de la Terre fixe
+  const ici: Point = [0, 0, 0];                                           // la même, en tableau, pour le globe
   const passage = new Quaternion();                                       // du repère de la caméra vers la Terre fixe
   const fixe = new Quaternion();                                          // de l'écliptique vers la Terre fixe
   const hautAvant = new Vector3();                                        // haut de l'image avant un changement de repère
@@ -200,8 +202,9 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     fixe.copy(orientation).invert();                                      // de l'écliptique vers la Terre fixe
     passage.copy(fixe).multiply(inverse);                                 // du repère de la caméra vers la Terre fixe
     const sous = rayonDans(rayons, dansLaTerre.copy(camera.position).applyQuaternion(passage));   // rayon de la Terre sous la caméra
-    const altitude = Math.max(camera.position.length() - sous, PLANCHER); // hauteur au-dessus de l'ellipsoïde
-    controles.minDistance = sous + PLANCHER;                              // jamais sous le plancher
+    const relief = globe ? globe.hauteurDuSol(dansLaTerre.toArray(ici)) : 0;   // relief dessiné sous la caméra, à la hauteur de son fondu
+    const altitude = Math.max(camera.position.length() - sous - relief, PLANCHER);   // hauteur au-dessus du sol
+    controles.minDistance = sous + relief + PLANCHER;                     // jamais sous le plancher : il suit le relief
     controles.zoomSpeed = altitude / (sous + altitude);                   // chaque cran de molette change l'altitude d'une même part, de l'espace jusqu'au sol
     controles.rotateSpeed = Math.min(1, (TANGENTE * altitude) / (Math.PI * sous));   // le sol suit le doigt, à toute altitude
     controles.update();                                                   // amorti de la caméra
@@ -230,6 +233,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     globe?.montrer(montre);                                               // sinon son repère la désigne
     let couches = SANS_COUCHE;                                            // couches dessinées à cette image
     let calques = SANS_CALQUE;                                            // de même pour les calques
+    let relief: Relief | null = null;                                     // et pour le relief
     if (globe && montre && cadre) {   // globe à dessiner
       const pose = {   // pose de la caméra, recopiée dans le repère de la Terre fixe
         position: dansLaTerre.copy(camera.position).applyQuaternion(passage).toArray() as Point,   // place de la caméra
@@ -242,6 +246,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
       if (globe.dessiner(pose, versSoleil)) {   // globe dessiné
         couches = cadre.couches;                                          // l'attribution de ses couches s'affiche (EF-303)
         calques = cadre.calques;                                          // et celle de ses calques
+        relief = cadre.relief;                                            // et celle de son relief
       } else {   // globe arrêté par une erreur
         globe.retirer();                                                  // libéré, sans message
         globe = null;                                                     // la scène reprend la main
@@ -252,7 +257,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     premiere ??= instant;                                                 // la première image est dessinée
     if (!globe || !montre || globe.charge() || instant - premiere >= ATTENTE) terminer();   // l'écran de chargement s'efface quand le globe a toutes ses tuiles : leur chargement ne se voit pas (EF-308) ; sans effet ensuite
     reperes.mettreAJour(camera, corps, montres, hauteurEcran);           // repères des astres trop petits pour se voir (EF-105)
-    if (referent && referentPlace) publierLaVue({ noms: referent.noms, distance: Math.round(Math.hypot(oeil[0] - referentPlace[0], oeil[1] - referentPlace[1], oeil[2] - referentPlace[2])), couches, calques }); // distance au kilomètre (EF-106)
+    if (referent && referentPlace) publierLaVue({ noms: referent.noms, distance: Math.round(Math.hypot(oeil[0] - referentPlace[0], oeil[1] - referentPlace[1], oeil[2] - referentPlace[2])), couches, calques, relief }); // distance au kilomètre (EF-106)
     renderQuality.dessinee(instant, enMouvement);                         // mesure de la cadence
     if (webgpu && instant - mesureGpu > MESURE_GPU) {   // une mesure du GPU par seconde
       mesureGpu = instant;                                                // prochaine mesure dans une seconde
