@@ -90,7 +90,8 @@ interface NomAffiche {
 
 test('les noms des continents se posent sur la Terre, au centre de leur continent, puis s’effacent quand la caméra descend', { skip: sansChrome }, async () => {   // EF-312
   const lire = "JSON.stringify([...document.querySelectorAll('div[aria-hidden=\"true\"] > span.t-overline')].filter((nom) => !nom.hidden && Number(getComputedStyle(nom).opacity) > 0.5).map((nom) => { const cadre = nom.getBoundingClientRect(); return { texte: nom.textContent, x: cadre.left + cadre.width / 2, y: cadre.top + cadre.height / 2 }; }))";   // noms bien visibles
-  const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, { lire }, { molette: -1000, fois: 40 }, { attendre: 2000 }, { lire }] });   // à l'ouverture, puis au sol
+  const midi = new Date().setUTCHours(12, 0, 0, 0);                               // midi UTC du jour de l'essai : la caméra s'ouvre au-dessus de l'Afrique ou de l'Amérique du Sud
+  const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), horloge: midi, langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, { lire }, { molette: -1000, fois: 40 }, { attendre: 2000 }, { lire }] });   // à l'ouverture, puis au sol ; à toute heure de l'essai, et non face au Pacifique entre 23 h et 2 h UTC
   assert.deepEqual(vu.messages, []);                                              // console vide
   const loin = JSON.parse(String(vu.lus[0])) as NomAffiche[];                     // noms vus à l'ouverture
   assert.ok(loin.length > 0, 'aucun nom de continent sur la Terre cadrée');       // la face visible porte au moins un continent
