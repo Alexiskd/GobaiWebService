@@ -162,11 +162,6 @@ class CarteMarine extends UrlTemplateImageryProvider {
     const pixels = pinceau.getImageData(0, 0, cote, cote).data;           // couleurs de l'image
     if (this.#mer.lecture === 'etirements') profondeursEtirees(pixels, this.#mer.etirements, profondeurs);   // trois bandes étirées
     else profondeursPalette(pixels, this.#mer.palette, profondeurs, this.#memoire);   // palette du service
-    const dernier = 2 ** niveau - 1;                                      // dernière colonne de tuiles, à l'est
-    for (let rang = 0; rang < cote; rang++) {   // chaque rangée de l'image élargie : le service ne fait pas le tour du monde
-      if (x === 0) profondeurs.fill(Number.NaN, rang * cote, rang * cote + GARDE_MER);   // à l'ouest de −180°, la bande de garde est sans donnée
-      if (x === dernier) profondeurs.fill(Number.NaN, (rang + 1) * cote - GARDE_MER, (rang + 1) * cote);   // à l'est de 180°, de même
-    }
     const terre = new Uint8Array(cote * cote);                            // 1 sur la terre des pays
     if (terres) {   // pays connus
       pinceau.clearRect(0, 0, cote, cote);                                // toile vidée

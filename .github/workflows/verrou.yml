@@ -11,12 +11,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .node-version
-      - run: npm run build
-      - run: node explo-terre.mjs
-        if: always()
       - run: pip install --quiet pillow numpy
         if: always()
       - run: python3 explo.py
