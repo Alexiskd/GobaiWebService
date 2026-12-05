@@ -1,4 +1,4 @@
-import type { Grille, Relief } from '@contrat/cartes';                   // relief servi avec l'astre, et grille de ses tuiles
+import type { Relief } from '@contrat/cartes';                           // relief servi avec l'astre
 import { type Ellipsoid, EllipsoidTerrainProvider, HeightmapTerrainData, type Request, Resource, type TerrainData } from 'cesium';   // briques de CesiumJS
 import { planifier } from '../planification.ts';                         // travail par tranches entre deux images
 import { altitudesTerrarium, carreau, echantillonner, TAILLE, tuilesDuCarreau } from './terrarium.ts';   // lecture des tuiles d'altitude
@@ -6,11 +6,8 @@ import { altitudesTerrarium, carreau, echantillonner, TAILLE, tuilesDuCarreau } 
 /** Points par côté d'un carreau de relief : 33 × 33 altitudes, bords compris, soit 32 intervalles. */
 const COTE = 33;
 
-/**
- * Niveaux d'écart entre un carreau et ses tuiles d'altitude, selon leur grille : une tuile de 256 pixels couvre 8 carreaux de large,
- * un pixel par intervalle. Une tuile Web Mercator a la largeur de deux tuiles géographiques du même niveau, d'où un niveau de moins.
- */
-const ECARTS: Readonly<Record<Grille, number>> = { 'web-mercator': 2, geographique: 3 };
+/** Niveaux d'écart entre un carreau et ses tuiles d'altitude : une tuile de 256 pixels couvre 8 carreaux de large, un pixel par intervalle. */
+const ECART = 2;
 
 /** Tuiles d'altitude décodées gardées en mémoire, environ 6 Mo : chacune sert des dizaines de carreaux voisins. */
 const GARDEES = 48;
@@ -60,11 +57,11 @@ class ReliefTerrarium extends EllipsoidTerrainProvider {
   }
 
   requestTileGeometry(x: number, y: number, niveau: number, requete?: Request): Promise<TerrainData> | undefined {   // un carreau demandé par CesiumJS
-    const { niveaux: [premier, dernier], grille } = this.#relief;       // niveaux et grille des tuiles d'altitude
-    const z = Math.min(niveau - ECARTS[grille], dernier);               // tuiles au pas du maillage ; au-delà des données, agrandies
+    const [premier, dernier] = this.#relief.niveaux;                    // niveaux des tuiles d'altitude
+    const z = Math.min(niveau - ECART, dernier);                        // tuiles Web Mercator au pas du maillage ; au-delà des données, agrandies
     if (z < premier) return super.requestTileGeometry(x, y, niveau, requete);   // relief pas encore visible : carreau lisse
     const cadre = carreau(x, y, niveau);                                // cadre du carreau, en degrés
-    const [x0, x1, y0, y1] = tuilesDuCarreau(cadre, z, grille);         // tuiles qui le couvrent
+    const [x0, x1, y0, y1] = tuilesDuCarreau(cadre, z);                 // tuiles qui le couvrent
     const lues = new Map<number, Int16Array | null>();                  // ses tuiles, sous une clé numérique : lues pixel après pixel
     let pret = true;                                                    // toutes ses tuiles sont arrivées
     for (let tx = x0; tx <= x1; tx++) {   // chaque colonne
@@ -76,7 +73,7 @@ class ReliefTerrarium extends EllipsoidTerrainProvider {
     }
     if (!pret) return undefined;                                        // CesiumJS redemandera le carreau ; son parent reste dessiné
     const hauteurs = new Float32Array(COTE * COTE);                     // altitudes du carreau
-    echantillonner(cadre, z, grille, COTE, (tx, ty) => lues.get(tx * 2 ** z + ty) ?? null, this.#relief.plancher, hauteurs);   // lues sur ses tuiles
+    echantillonner(cadre, z, COTE, (tx, ty) => lues.get(tx * 2 ** z + ty) ?? null, this.#relief.plancher, hauteurs);   // lues sur ses tuiles
     return Promise.resolve(new HeightmapTerrainData({ buffer: hauteurs, width: COTE, height: COTE }));   // carreau prêt pour CesiumJS
   }
 

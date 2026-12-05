@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';      // assertions strictes de Node
 import { test } from 'node:test';             // lanceur de tests de Node
-import type { Zone } from '../../contrat/cartes';   // zones servies
+import type { Zone } from '../contrat/cartes';   // zones servies
 import { calquesDe, couchesDe } from './couches';   // tables testées
 
 /** Sources de l'imagerie de la Terre, dans l'ordre servi. */
@@ -106,12 +106,11 @@ test('un astre sans carte n’a aucune couche ni aucun calque, et les tables ne 
   assert.equal(calquesDe('terre').length, 3); // de même pour les calques
 });
 
-test('chaque source dit sa grille : celles d’une couche partagent la leur, Web Mercator pour une emprise ou une carte marine, géographique pour une retouche', () => {   // EF-401, EF-402 ; carte du monde téléchargée (EF-207)
-  for (const id of ['terre', 'lune', 'mercure', 'mars', 'ceres']) {   // chaque astre cartographié
+test('chaque source dit sa grille : celles d’une couche partagent la leur, Web Mercator pour une emprise ou une carte marine', () => {   // EF-401 ; carte du monde téléchargée (EF-207)
+  for (const id of ['terre', 'mercure', 'mars', 'ceres']) {   // chaque astre cartographié
     for (const { id: couche, sources: liste } of couchesDe(id)) {   // chaque couche
       assert.equal(new Set(liste.map((source) => source.grille)).size, 1, `${id} ${couche}`);   // une seule grille par couche
       for (const source of liste) if (source.emprise || source.mer) assert.equal(source.grille, 'web-mercator', source.id);   // contours et carte marine comptés en Web Mercator
-      for (const source of liste) if (source.teinte || source.poles) assert.equal(source.grille, 'geographique', source.id);   // teinte et pôles comptés en longitude et latitude
     }
   }
   assert.ok(sources().every((source) => source.grille === 'web-mercator'));   // la Terre entière en Web Mercator
@@ -127,28 +126,8 @@ test('Mercure, Mars et Cérès ont chacun leur mosaïque de NASA Trek, entière,
     assert.match(source.tuiles, /^https:\/\/trek\.nasa\.gov\/tiles\/\w+\/EQ\/\w+\/1\.0\.0\/default\/default028mm\/\{z\}\/\{y\}\/\{x\}\.jpg$/, id);   // WMTS de Trek, sans clé
     assert.deepEqual([source.niveaux[0], source.emprise, source.bord, source.mer], [0, null, null, null], id);   // tout l'astre, dès la vue de l'espace
     assert.deepEqual(source.couleurs, { gamma: 1, luminosite: 1, contraste: 1, saturation: 1 }, id);   // telle quelle
-    assert.deepEqual([source.teinte, source.poles], [null, null], id); // ses propres couleurs, jusqu'aux pôles
     assert.match(source.credit, /NASA Solar System Treks$/, id);       // le service cité après les équipes
     assert.match(source.lien, /^https:\/\/trek\.nasa\.gov\/\w+\/$/, id);   // portail de l'astre
   }
   assert.deepEqual(couchesDe('jupiter'), []);                           // une géante n'a pas de carte au lot 5
-});
-
-test('la Lune : Kaguya, effacée vers les pôles, sur LROC accordée à elle, les deux en couleurs du CGI Moon Kit', () => {   // EF-402
-  const couches = couchesDe('lune');                                    // couches de la Lune
-  assert.deepEqual(couches.map((couche) => [couche.id, couche.noms.fr]), [['imagerie', 'Imagerie']]);   // un fond, nommé comme celui de la Terre
-  const [kaguya, lroc] = couches[0].sources;                            // par ordre de priorité
-  assert.deepEqual(couches[0].sources.map((source) => source.id), ['kaguya-tc', 'lroc-wac']);   // Kaguya dessus, LROC dessous
-  assert.match(kaguya.tuiles, /^https:\/\/trek\.nasa\.gov\/tiles\/Moon\/EQ\/Kaguya_\w+\/1\.0\.0\/default\/default028mm\/\{z\}\/\{y\}\/\{x\}\.png$/);   // PNG : ses zones vides sont transparentes
-  assert.match(lroc.tuiles, /^https:\/\/trek\.nasa\.gov\/tiles\/Moon\/EQ\/LRO_WAC_\w+\/1\.0\.0\/default\/default028mm\/\{z\}\/\{y\}\/\{x\}\.jpg$/);   // JPEG, sans trou
-  assert.deepEqual([kaguya.niveaux, lroc.niveaux], [[0, 10], [0, 8]]);   // niveaux servis par Trek
-  assert.deepEqual([kaguya.poles, lroc.poles], [[70, 84], null]);      // Kaguya s'efface de 70° à 84°, LROC va jusqu'aux pôles
-  assert.deepEqual(kaguya.couleurs, { gamma: 1, luminosite: 1, contraste: 1, saturation: 1 });   // la référence, telle quelle
-  assert.deepEqual(lroc.couleurs, { gamma: 1, luminosite: 0.83, contraste: 0.92, saturation: 1 });   // 0,76 × LROC + 0,04 : clarté et contraste de Kaguya
-  for (const source of [kaguya, lroc]) {   // les deux mosaïques
-    assert.match(source.teinte?.image ?? '', /^\/textures\/.+\.webp$/, source.id);   // carte en couleurs importée dans le projet (8.1)
-    assert.match(source.teinte?.credit ?? '', /Scientific Visualization Studio/, source.id);   // attribution du studio de la NASA
-    assert.match(source.credit, /Moon Trek, NASA Solar System Treks$/, source.id);   // les équipes, puis le service
-  }
-  assert.ok(sources().every((source) => source.teinte === null && source.poles === null));   // la Terre garde ses couleurs jusqu'aux pôles
 });

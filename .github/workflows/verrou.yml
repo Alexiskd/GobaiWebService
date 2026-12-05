@@ -1,4 +1,4 @@
-# Flux temporaire : build, sources de CesiumJS utiles, puis diagnostic des images vides de près.
+# Flux temporaire : lit le code de CesiumJS qui décide de la visibilité des carreaux.
 name: Verrou
 on:
   push:
@@ -8,18 +8,19 @@ permissions:
 jobs:
   verrou:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-      - run: npm run build
+      - run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
       - run: |
-          F=$(find node_modules -path '*engine/Source/Scene/GlobeSurfaceTileProvider.js' | head -1); echo "$F"
-          awk '/GlobeSurfaceTileProvider.prototype.computeTileVisibility = function/,/^};/' "$F"
+          F=$(find node_modules -path '*engine/Source/Scene/GlobeSurfaceTileProvider.js' | head -1)
+          n=$(grep -n "computeTileVisibility = function\|computeTileVisibility(" "$F" | head -3); echo "$n"
+          l=$(grep -n "prototype.computeTileVisibility" "$F" | head -1 | cut -d: -f1); sed -n "$((l)),$((l+150))p" "$F"
           G=$(find node_modules -path '*engine/Source/Core/EllipsoidalOccluder.js' | head -1)
-          awk '/isScaledSpacePointVisiblePossiblyUnderEllipsoid = function/,/^};/' "$G"
-          H=$(find node_modules -path '*engine/Source/Scene/GlobeSurfaceTile.js' | head -1)
-          awk '/GlobeSurfaceTile.prototype.updateExaggeration = function/,/^};/' "$H"
-      - run: node tmp-diag.cjs
+          l=$(grep -n "isScaledSpacePointVisiblePossiblyUnderEllipsoid" "$G" | head -1 | cut -d: -f1); sed -n "$((l)),$((l+40))p" "$G"
+          H=$(find node_modules -path '*engine/Source/Scene/Fog.js' | head -1)
+          l=$(grep -n "prototype.update" "$H" | head -1 | cut -d: -f1); sed -n "$((l)),$((l+60))p" "$H"
+          grep -n "fog" $(find node_modules -path '*engine/Source/Scene/QuadtreePrimitive.js' | head -1) | head -20

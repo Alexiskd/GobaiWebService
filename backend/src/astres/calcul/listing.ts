@@ -1,4 +1,4 @@
-import { calquesDe, couchesDe } from '../../cartes/couches/couches';   // couches de carte et calques de chaque astre
+import { calquesDe, couchesDe } from '../../cartes/couches';  // couches de carte et calques de chaque astre
 import { continentsDe } from '../../cartes/continents';       // noms des continents de chaque astre
 import { ombreDe } from '../../cartes/ombre';                 // ombre de chaque astre
 import { reliefDe } from '../../cartes/relief';               // relief de chaque astre

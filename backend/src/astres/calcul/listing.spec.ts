@@ -89,19 +89,3 @@ test('Mercure, Mars et Cérès sont servis avec leur rotation et leur mosaïque,
   }
   for (const astre of astres) if (astre.couches.length > 0) assert.ok(astre.rotation, astre.id);   // une carte se pose sur un astre qui tourne
 });
-
-test('la Lune montre toujours la même face à la Terre, à la libration près, tout au long d’un mois', () => {   // EF-409 : rotation et orbite d'accord
-  for (let jour = 0; jour < 30; jour += 2) {   // un jour sur deux
-    const instant = MAINTENANT + jour * 86_400_000;                  // instant de l'essai
-    const lune = assembler(new Map(), new Map(), instant).find((astre) => astre.id === 'lune');   // Lune écrite en dur
-    assert.ok(lune?.rotation && lune.trajet, `${jour}`);             // rotation et trajet servis
-    const [x, y, z] = lune.trajet.points;                            // position à l'instant, autour de la Terre
-    const vers = [-x, -y, -z].map((c) => c / Math.hypot(x, y, z));   // direction de la Terre, vue de la Lune
-    const { pole, meridien } = lune.rotation;                        // repère de la Lune
-    const est = [pole[1] * meridien[2] - pole[2] * meridien[1], pole[2] * meridien[0] - pole[0] * meridien[2], pole[0] * meridien[1] - pole[1] * meridien[0]];   // 90° à l'est du méridien
-    const scalaire = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];   // produit scalaire
-    const longitude = (Math.atan2(scalaire(vers, est), scalaire(vers, meridien)) * 180) / Math.PI;   // longitude du point sous la Terre
-    const latitude = (Math.asin(scalaire(vers, pole)) * 180) / Math.PI;   // sa latitude
-    assert.ok(Math.abs(longitude) < 12 && Math.abs(latitude) < 10, `jour ${jour} : ${longitude.toFixed(1)}°, ${latitude.toFixed(1)}°`);   // libration et orbite moyenne
-  }
-});

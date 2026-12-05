@@ -25,19 +25,7 @@ test('l’attribution du relief cite chaque jeu de données exigé', () => {   /
   }
 });
 
-test('la Lune, Mars et Mercure ont leur relief, servi par le serveur en grille géographique ; les autres astres restent lisses', () => {   // EF-403
-  for (const id of ['lune', 'mars', 'mercure']) {   // chaque astre de NASA Trek
-    const relief = reliefDe(id);              // son relief
-    assert.ok(relief, id);                    // servi
-    assert.equal(relief.grille, 'geographique', id);   // deux tuiles au premier niveau
-    assert.equal(relief.tuiles, `/api/v1/cartes/relief/${id}/{z}/{x}/{y}`, id);   // route du serveur, sur la même origine
-    assert.equal(relief.encodage, 'terrarium', id);   // même lecture que la Terre
-    assert.ok(relief.niveaux[0] >= 1 && relief.niveaux[0] < relief.niveaux[1], id);   // lu au zoom seulement
-    assert.deepEqual(relief.apparition, reliefDe('terre')?.apparition, id);   // même fondu que la Terre
-    assert.equal(relief.plancher, null, id);  // pas de mer
-    assert.match(relief.credit, /NASA Solar System Treks$/, id);   // équipes, puis le service
-  }
-  assert.equal(reliefDe('terre')?.grille, 'web-mercator');   // la Terre en Web Mercator
+test('les autres astres restent lisses jusqu’à leur lot', () => {   // EF-403 au lot 5
   assert.equal(reliefDe('soleil'), null);     // pas de relief
-  assert.equal(reliefDe('venus'), null);      // Vénus sans relief (EF-403 ne la nomme pas)
+  assert.equal(reliefDe('lune'), null);       // la Lune viendra au lot 5
 });

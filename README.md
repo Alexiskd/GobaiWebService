@@ -12,12 +12,12 @@ Le journal des décisions et des questions ouvertes est dans [`docs/decisions.md
 | `backend/` | Serveur NestJS : API unique sous `/api/v1`, et service du frontend compilé |
 | `backend/src/contrat/` | Formes échangées entre le serveur et le frontend, écrites une seule fois |
 | `backend/src/astres/` | Domaine Astres : `catalogue/` (annexe B, astres écrits en dur, rotation des astres cartographiés), `sources/` (listings Horizons et USGS, cache disque), `calcul/` (calcul képlérien, rotation des astres, listing servi sous `/api/v1/astres`) |
-| `backend/src/cartes/` | Domaine Cartes : relief, ombre (lumières de la nuit et nuages) et noms des continents de chaque astre, emprises des pays, servis avec le listing ; frontières et littoraux de World Atlas, servis sous `/api/v1/cartes/traits` ; `couches/`, couches de carte et calques de chaque astre, table de priorité de leurs sources, carte marine, mosaïques de NASA Trek des autres astres solides ; `altitudes/`, relief des astres de NASA Trek réencodé en Terrarium et gardé dans BP, servi sous `/api/v1/cartes/relief` |
+| `backend/src/cartes/` | Domaine Cartes : couches de carte, calques, relief, ombre (lumières de la nuit et nuages) et noms des continents de chaque astre, table de priorité de leurs sources, carte marine et emprises des pays, mosaïques de NASA Trek des autres astres solides, servis avec le listing ; frontières et littoraux de World Atlas, servis sous `/api/v1/cartes/traits` |
 | `frontend/Car/` | Sources du frontend (React, Vite) |
 | `frontend/Car/Fairing/` | Interface : `theme/` (palette Orbite, seule source des couleurs, thèmes jour et nuit, typographie), `kit/` (classes `g-` et icônes), `hud/` (éléments posés devant la scène), `fenetres/` (fenêtres et leurs adresses), `langues/` (textes en français et en anglais), `chargement/` (écran de chargement) |
-| `frontend/Car/engines/` | Moteurs de rendu : `render-quality/` (budgets, cadence, mesures et paliers thermiques), `systeme-solaire/` (scène three.js, WebGPU ou WebGL 2, astre cadré selon l'adresse et bouton Ombre), `astre-solide/` (globe CesiumJS, le même pour tous les astres solides, sans Cesium ion : `imagerie/`, fusion des sources de chaque couche dans leur grille de tuiles, carte marine, teinte et fondu aux pôles, lumières de la nuit ou nuit noire, nuages et carte du monde téléchargée ; `calques/`, frontières, littoraux, rues et routes ; `relief/`, altitudes Terrarium posées au zoom, dans les deux grilles ; noms des continents) |
+| `frontend/Car/engines/` | Moteurs de rendu : `render-quality/` (budgets, cadence, mesures et paliers thermiques), `systeme-solaire/` (scène three.js, WebGPU ou WebGL 2, astre cadré selon l'adresse et bouton Ombre), `astre-solide/` (globe CesiumJS, le même pour tous les astres solides, sans Cesium ion : `imagerie/`, fusion des sources de chaque couche dans leur grille de tuiles, carte marine, lumières de la nuit ou nuit noire, nuages et carte du monde téléchargée ; `calques/`, frontières, littoraux, rues et routes ; `relief/`, altitudes Terrarium posées au zoom ; noms des continents) |
 | `frontend/Car/Computing/` | Adaptateurs client de l'API |
-| `frontend/public/` | Logo, icônes, manifeste, fichiers de validation ; `textures/` : images importées dans le projet, comme les nuages de la Terre et les couleurs de la Lune |
+| `frontend/public/` | Logo, icônes, manifeste, fichiers de validation ; `textures/` : images importées dans le projet, comme les nuages de la Terre |
 | `docs/` | Décisions prises au fil des lots |
 
 ## Commandes
@@ -50,7 +50,6 @@ Variables d'environnement (aucune clé dans le dépôt) :
 | `RENDER_GIT_COMMIT` | Commit déployé, fourni par Render : il sert de version du site | empreinte de la page |
 | `CACHE_ASTRES` | Dossier du cache disque des listings d'astres | `backend/cache` |
 | `HORIZONS_URL`, `USGS_URL` | Adresses des listings des orbites et des paramètres physiques ; les tests les remplacent par de fausses sources | API Horizons du JPL, table des rayons de l'USGS |
-| `DATABASE_URL` | Adresse de BP, la base Render du projet : relief des astres de NASA Trek, celui de la Lune préchargé | aucune : relief gardé en mémoire seulement |
 
 À chaque redéploiement, les pages déjà ouvertes se rechargent d'elles-mêmes.
 

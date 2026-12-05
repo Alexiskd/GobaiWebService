@@ -1,12 +1,10 @@
-import type { Mer, Source } from '@contrat/cartes';                       // source servie : adresses, niveaux, emprise, couleurs, teinte, pôles, lecture de la mer
+import type { Mer, Source } from '@contrat/cartes';                       // source servie : adresses, niveaux, emprise, couleurs, lecture de la mer
 import { type Ellipsoid, GeographicTilingScheme, ImageryLayer, Rectangle, type Request, Resource, UrlTemplateImageryProvider, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
 import { cadrageDeTuile, chargerTraits, tracerPays, type Reseau } from '../calques/traits.ts';   // pays, pour retirer la terre de la carte marine
 import { planifier } from '../planification.ts';                         // dessin par tranches, entre deux images
-import { carreau } from '../relief/terrarium.ts';                        // cadre d'une tuile de la grille géographique
 import { adoucir, adresseDuBord, GARDE, TAILLE } from './bord.ts';      // image du bord et absences de donnée
 import { classer, etendue, pixelsParKm, preparer, tracer, type Emprise } from './emprise.ts';   // place des tuiles et contour
 import { aDeLaMer, peindre, profondeursEtirees, profondeursPalette } from './mer.ts';   // profondeurs et peinture de la carte marine
-import { arretsAuxPoles, effaceeAuxPoles, regionDuMonde } from './retouche.ts';   // teinte et effacement vers les pôles
 
 /** Image d'une tuile, telle que CesiumJS la reçoit d'une source : image, toile ou ImageBitmap. */
 type ImageDeTuile = NonNullable<Awaited<ReturnType<UrlTemplateImageryProvider['requestImage']>>>;
@@ -35,11 +33,6 @@ VIDE.height = 1;                                                          // de 
 
 /** Une tuile manquée garde l'image de son parent, sans rien écrire en console (ENF-21) : CesiumJS n'écrit que si personne n'écoute. */
 function ignorer(): void {}
-
-/** Vrai pour une ImageBitmap de CesiumJS : décodée tête en bas, prête pour la carte graphique ; les images et les toiles sont à l'endroit. */
-function teteEnBas(image: ImageDeTuile): boolean {
-  return typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap;   // ImageBitmap seulement là où elle existe
-}
 
 /** Limiteur de débit : vrai si une image de plus peut partir maintenant, sans dépasser le nombre permis par seconde. */
 function limiteur(debit: number | null): () => boolean {
@@ -77,7 +70,7 @@ async function decouper(image: ImageDeTuile, emprise: Emprise, x: number, y: num
     adoucir(pixels.data, cote, garde);                                    // vide transparent, photos en fondu à son approche
     pinceau.putImageData(pixels, 0, 0);                                   // image adoucie
   }
-  const retournee = teteEnBas(image);                                     // CesiumJS décode ses ImageBitmap tête en bas, prêtes pour la carte graphique
+  const retournee = typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap;   // CesiumJS décode ses ImageBitmap tête en bas, prêtes pour la carte graphique
   if (retournee) contexte.setTransform(1, 0, 0, -1, 0, TAILLE);           // le contour se retourne avec elles
   contexte.beginPath();                                                   // contour de l'emprise
   tracer(emprise, x, y, niveau, TAILLE, marge, contexte);                 // anneaux proches de la tuile
@@ -125,81 +118,6 @@ class Imagerie extends UrlTemplateImageryProvider {
     const garde = bord ? GARDE : 0;                                       // l'image du bord déborde de la tuile ; une tuile, non
     const image: Promise<ImageDeTuile> | undefined = bord ? new Resource({ url: adresseDuBord(bord, x, y, niveau, garde), request: requete }).fetchImage({ preferImageBitmap: true, flipY: true }) : super.requestImage(x, y, niveau, requete);   // image du bord, décodée comme CesiumJS le fait
     return image?.then((recue) => decouper(recue, this.#emprise, x, y, niveau, marges[1], blanc ? garde : null));   // découpée au contour élargi, adoucie au bord des photos
-  }
-}
-
-/** Images du monde entier des teintes, chargées une fois pour toutes les couches qui s'en servent ; null si l'image manque. */
-const teintes = new Map<string, Promise<ImageBitmap | null>>();
-
-/** Image du monde entier d'une teinte, servie par le site et décodée à sa première demande. */
-function lireTeinte(adresse: string): Promise<ImageBitmap | null> {
-  const image = teintes.get(adresse) ?? fetch(adresse).then((reponse) => reponse.blob()).then((corps) => createImageBitmap(corps)).catch(() => null);   // déjà lue, ou lue maintenant ; manquée : les tuiles gardent leurs couleurs
-  teintes.set(adresse, image);                                            // gardée pour les autres tuiles
-  return image;                                                           // image à venir
-}
-
-/**
- * Retouche une tuile de la grille géographique (EF-402) : l'image du monde entier de sa teinte lui donne teinte et saturation en
- * gardant sa clarté ; ses trous restent transparents ; elle s'efface vers les pôles. Une tuile tête en bas garde son sens : la
- * teinte et le dégradé se retournent avec elle. Null sans dessin 2D.
- */
-function retoucher(image: ImageDeTuile, monde: ImageBitmap | null, cadre: readonly number[], poles: readonly [number, number] | null): HTMLCanvasElement | null {
-  const element = document.createElement('canvas');                       // tuile retouchée
-  element.width = TAILLE;                                                 // côté d'une tuile
-  element.height = TAILLE;                                                // de même en hauteur
-  const pinceau = element.getContext('2d');                               // dessin de la tuile
-  if (!pinceau) return null;                                              // pas de dessin 2D
-  const bas = teteEnBas(image);                                           // tuile reçue tête en bas
-  const sens = (): void => pinceau.setTransform(1, 0, 0, bas ? -1 : 1, 0, bas ? TAILLE : 0);   // repère de la tuile reçue
-  pinceau.drawImage(image, 0, 0, TAILLE, TAILLE);                         // tuile reçue, dans son sens
-  if (monde) {   // teinte chargée
-    sens();                                                               // la teinte se pose dans le sens de la tuile
-    pinceau.globalCompositeOperation = 'color';                           // teinte et saturation de l'image du monde, clarté de la tuile
-    const [x, y, largeur, hauteur] = regionDuMonde(cadre, monde.width, monde.height);   // région de l'image sous la tuile
-    pinceau.drawImage(monde, x, y, largeur, hauteur, 0, 0, TAILLE, TAILLE);   // teinte agrandie sur la tuile
-    pinceau.setTransform(1, 0, 0, 1, 0, 0);                               // repère de la toile
-    pinceau.globalCompositeOperation = 'destination-in';                  // la tuile retouchée ne reste que là où la tuile reçue existe
-    pinceau.drawImage(image, 0, 0, TAILLE, TAILLE);                       // ses trous redeviennent transparents
-  }
-  if (poles) {   // effacée vers les pôles
-    sens();                                                               // le dégradé se pose dans le sens de la tuile
-    pinceau.globalCompositeOperation = 'destination-in';                  // l'opacité du dégradé s'applique à la tuile
-    const degrade = pinceau.createLinearGradient(0, 0, 0, TAILLE);        // du nord au sud de la tuile
-    for (const [place, opacite] of arretsAuxPoles(cadre[3], cadre[1], poles)) degrade.addColorStop(place, `rgba(0, 0, 0, ${opacite})`);   // opacité de chaque arrêt
-    pinceau.fillStyle = degrade;                                          // pinceau du dégradé
-    pinceau.fillRect(0, 0, TAILLE, TAILLE);                               // posé sur toute la tuile
-  }
-  return element;                                                         // tuile retouchée, dans le sens de la tuile reçue
-}
-
-/**
- * Imagerie retouchée d'une source de la grille géographique (EF-402) : chaque tuile reçue prend les couleurs de sa teinte et
- * s'efface vers les pôles, laissant voir la source de dessous ; retouchée entre deux images. Une tuile tout entière au-delà de
- * l'effacement ne coûte aucune requête.
- */
-class Retouche extends UrlTemplateImageryProvider {
-  readonly #poles: readonly [number, number] | null;                      // effacement vers les pôles, ou aucun
-  readonly #teinte: Promise<ImageBitmap | null>;                          // image du monde entier de la teinte, ou rien
-
-  constructor(source: Source, decoupage: GeographicTilingScheme) {   // source et grille géographique
-    super({ url: source.tuiles, tilingScheme: decoupage, maximumLevel: source.niveaux[1], hasAlphaChannel: true });   // au-delà du dernier niveau, CesiumJS agrandit ce niveau
-    this.#poles = source.poles;                                           // effacement gardé
-    this.#teinte = source.teinte ? lireTeinte(source.teinte.image) : Promise.resolve(null);   // teinte chargée une fois
-  }
-
-  requestImage(x: number, y: number, niveau: number, requete?: Request): Promise<ImageDeTuile> | undefined {   // une tuile demandée par CesiumJS
-    const cadre = carreau(x, y, niveau);                                  // cadre de la tuile, en degrés
-    if (this.#poles && effaceeAuxPoles(cadre[3], cadre[1], this.#poles)) return Promise.resolve(VIDE);   // rien à dessiner, rien à demander
-    const image = super.requestImage(x, y, niveau, requete);              // tuile de la source
-    return image && this.#retoucher(image, cadre);                        // retouchée à son arrivée
-  }
-
-  /** Tuile reçue, retouchée entre deux images, puis rendue dans son sens : une ImageBitmap tête en bas reste une ImageBitmap. */
-  async #retoucher(image: Promise<ImageDeTuile>, cadre: readonly number[]): Promise<ImageDeTuile> {
-    const [recue, monde] = await Promise.all([image, this.#teinte]);     // tuile et teinte arrivées
-    const tuile = await planifier(() => retoucher(recue, monde, cadre, this.#poles));   // retouchée entre deux images
-    if (!tuile) return recue;                                             // pas de dessin 2D : telle quelle
-    return teteEnBas(recue) ? createImageBitmap(tuile) : tuile;           // même sens que la tuile reçue
   }
 }
 
@@ -278,19 +196,17 @@ class CarteMarine extends UrlTemplateImageryProvider {
 
 /**
  * Couche de CesiumJS pour une source (EF-301) : bornée à son emprise si elle en a une, peinte d'après ses profondeurs si elle
- * est une carte marine (EF-305), retouchée si elle a une teinte ou s'efface vers les pôles (EF-402), dessinée dans sa grille
- * (EF-401) à partir de son premier niveau, réglée sur la colorimétrie commune (EF-304, EF-308). Ses erreurs de tuiles restent
- * silencieuses. Le globe règle l'opacité des sources de pays selon l'altitude de la caméra.
+ * est une carte marine (EF-305), dessinée dans sa grille (EF-401) à partir de son premier niveau, réglée sur la colorimétrie
+ * commune (EF-304, EF-308). Ses erreurs de tuiles restent silencieuses. Le globe règle l'opacité des sources de pays selon
+ * l'altitude de la caméra.
  */
 export function creerCouche(source: Source, grilles: Grilles, traits: string | null): ImageryLayer {
-  const { couleurs, niveaux, emprise, mer, teinte, poles } = source;      // réglages servis
+  const { couleurs, niveaux, emprise, mer } = source;                     // réglages servis
   const fournisseur = mer   // d'où viennent les tuiles
     ? new CarteMarine(source, mer, grilles['web-mercator'], traits)       // carte marine, toujours en Web Mercator
     : emprise   // sinon, une photo
       ? new Imagerie(source, preparer(emprise), grilles['web-mercator'])  // source d'un pays, toujours en Web Mercator
-      : teinte || poles   // sinon, une mosaïque de l'astre entier
-        ? new Retouche(source, grilles.geographique)                      // retouchée, toujours en grille géographique
-        : new UrlTemplateImageryProvider({ url: source.tuiles, tilingScheme: grilles[source.grille], maximumLevel: niveaux[1] });   // telle quelle, dans sa grille : au-delà de son dernier niveau, CesiumJS agrandit ce niveau
+      : new UrlTemplateImageryProvider({ url: source.tuiles, tilingScheme: grilles[source.grille], maximumLevel: niveaux[1] });   // source de l'astre entier, dans sa grille : au-delà de son dernier niveau, CesiumJS agrandit ce niveau
   fournisseur.errorEvent.addEventListener(ignorer);                       // console vide, même sans réseau
   return new ImageryLayer(fournisseur, {   // couche réglée
     show: !emprise,                                                       // une source de pays attend que la caméra descende

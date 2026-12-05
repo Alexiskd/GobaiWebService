@@ -114,19 +114,6 @@ test('à la molette, la caméra descend jusqu’à 100 m du sol, où les tuiles 
   }
 });
 
-test('l’adresse /lune cadre la Lune, dont les tuiles prennent les couleurs du CGI Moon Kit ; la fenêtre Données cite Kaguya, LROC, la carte en couleurs et le relief LOLA ; console vide', { skip: sansChrome }, async () => {   // 4.1, EF-402, EF-403, EF-409, EF-303, ENF-21
-  const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
-  const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/lune' }, { attendre: 2000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // la Lune, écrite en dur, à l'ouverture, puis le lien d'attribution
-  assert.deepEqual(vu.messages, []);                                            // rien en console, CesiumJS compris (ENF-21)
-  const centre = medianeAutour(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);   // couleur du centre de l'écran, côté jour
-  const ecart = Math.max(...centre) - Math.min(...centre);                      // saturation apparente
-  assert.ok(Math.max(...centre) > 60 && ecart < 45, `au centre, ${centre.join(', ')} : la tuile d'essai, verte, n'y prend pas les couleurs de la Lune`);   // clarté de la tuile, teinte de la carte du CGI Moon Kit
-  const avant = JSON.parse(String(vu.lus[1])) as Attribution;                   // page avant le clic
-  assert.deepEqual([avant.lien, avant.chemin], ['Attribution des données', '/lune']);   // un globe est dessiné, à l'adresse de la Lune
-  const apres = JSON.parse(String(vu.lus[2])) as Attribution;                   // page après le clic
-  assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Kaguya TC – Mosaïque globale\s*JAXA\/SELENE – Kaguya Terrain Camera · Moon Trek, NASA Solar System Treks\s*LROC WAC – Mosaïque globale\s*NASA\/GSFC\/Arizona State University – LRO LROC WAC · Moon Trek, NASA Solar System Treks\s*CGI Moon Kit – Couleurs de la Lune\s*NASA's Scientific Visualization Studio – CGI Moon Kit\s*LRO LOLA – Modèle numérique de terrain\s*NASA\/GSFC – LRO LOLA · Moon Trek, NASA Solar System Treks/);   // les deux mosaïques, par ordre de priorité, leur teinte, puis le relief
-});
-
 test('l’adresse /mars cadre Mars, que CesiumJS dessine avec sa mosaïque de NASA Trek ; la fenêtre Données la cite ; console vide', { skip: sansChrome }, async () => {   // 4.1, EF-401, EF-409, EF-204, EF-303, ENF-21
   const sources = await lancerSources();                                          // Mars et les autres astres, décrits par de fausses sources
   const avecMars = await lancerServeur({ HORIZONS_URL: `${sources.url}/horizons.api`, USGS_URL: `${sources.url}/usgs.csv` });   // site qui sert Mars
