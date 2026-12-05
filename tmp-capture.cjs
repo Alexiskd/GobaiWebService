@@ -80,9 +80,6 @@ async function session(site, chemin, { heure = 0, tel = false, profond = false, 
     const texte = await (await fetch(site + '/api/v1/astres')).text(); const { astres } = JSON.parse(texte);
     for (const a of astres) if (a.atmosphere || a.couches.length) console.log('LISTING', a.id, JSON.stringify(a.rayons), a.couches.map((c) => c.sources.map((s) => `${s.id}:${s.niveaux}:${s.teinte ? 'teinte' : '-'}`).join('+')).join(' '), a.rotation ? 'rotation ' + a.rotation.vitesse : '-', 'atmosphere', JSON.stringify(a.atmosphere));
     for (const image of ['/textures/venus-couleurs.webp', '/textures/lune-couleurs.webp']) { const r = await fetch(site + image); console.log('TEXTURE', image, r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength); }
-    await session(site, '/venus', { relatives: [['1500', 0, false, 1500, 12000], ['400', 0, false, 400, 15000], ['terminateur', 90, false, 15000, 8000, true]], poses: [['beta-400', -77.2, 25.3, 400, 15000], ['beta-40', -77.2, 25.3, 40, 15000]] });
-    await session(site, '/', { relatives: [['8000', 0, false, 8000, 10000]] });
-    await session(site, '/mars', {});
-    await session(site, '/venus', { tel: true, nom: 'venus-tel' });
+    await session(site, '/venus', { relatives: [['400', 0, false, 400, 15000]], poses: [['beta-400', -77.2, 25.3, 400, 15000]] });
   } finally { serveur.kill(); }
 })();

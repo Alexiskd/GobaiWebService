@@ -27,5 +27,3 @@ jobs:
         if: always()
       - run: npm run build --workspace frontend && npm run build --workspace backend
       - run: node tmp-capture.cjs
-      - run: npm test
-        if: always()

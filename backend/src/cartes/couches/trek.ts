@@ -26,14 +26,17 @@ const COULEURS_DE_VENUS: Teinte = {
 };
 
 /**
- * Accords sur le radar à 75 m de Vénus, mesurés sur tout l'astre au niveau 2, sur les pixels communs : la mosaïque à 2 km, un quart
- * plus claire, ramenée à 0,8 × C3 ; la mosaïque colorisée, plus claire et deux fois plus contrastée, à 0,51 × couleurs + 0,175, que
- * CesiumJS écrit en luminosité 0,79 puis contraste 0,65. Leurs pièces, posées dans les bandes vides du radar, gardent sa clarté.
+ * Accord de la mosaïque radar à 2 km de Vénus sur celle à 75 m, mesuré sur tout l'astre au niveau 2, sur les pixels communs : un quart
+ * plus claire, elle est ramenée à 0,8 × C3, même clarté moyenne, contraste à 4 % près. Ses pièces, dans les bandes vides du radar à
+ * 75 m, en gardent la clarté.
  */
 const C3_SUR_RADAR: Couleurs = { gamma: 1, luminosite: 0.8, contraste: 1, saturation: 1 };
 
-/** Accord de la mosaïque colorisée de Vénus sur le radar à 75 m, mesuré comme celui de la mosaïque à 2 km. */
-const COULEURS_SUR_RADAR: Couleurs = { gamma: 1, luminosite: 0.79, contraste: 0.65, saturation: 1 };
+/**
+ * Accord de la mosaïque colorisée de Vénus sur le radar à 75 m, mesuré de même : 0,9 × couleurs, même clarté moyenne. Son contraste,
+ * deux fois plus fort, est gardé : CesiumJS le réduit en tirant chaque couleur vers le gris, ce qui délaverait ses pièces.
+ */
+const COULEURS_SUR_RADAR: Couleurs = { gamma: 1, luminosite: 0.9, contraste: 1, saturation: 1 };
 
 /**
  * Accord de LROC sur Kaguya, mesuré sur 24 tuiles du niveau 3 entre 45° nord et 45° sud (1,5 million de pixels) : même clarté
