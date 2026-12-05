@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';    // ca
 import { AmbientLight, BufferAttribute, BufferGeometry, Group, Line, LineBasicMaterial, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PointLight, Quaternion, Scene, SphereGeometry, Vector3 } from 'three/webgpu'; // briques de three.js
 import { axes, lireLesAstres, positions, trace, type Point } from '../../Computing/astres.ts';   // listing du serveur, interpolation et rotation
 import { avancer, ETAPES, terminer } from '../../Fairing/chargement/chargement.ts';   // barre de l'écran de chargement
+import { creerAtmosphere, type Coquille } from './atmosphere.ts';            // atmosphères des planètes solides (EF-406)
 import { creerGlobe, type Globe } from '../astre-solide/globe.ts';         // globe CesiumJS des astres solides
 import { creerNoms } from '../astre-solide/noms.ts';                      // noms des continents, posés sur le globe
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets et cadence
@@ -54,8 +55,8 @@ function rayonDans([a, b, c]: readonly number[], direction: Vector3): number {
  * Lance la scène du système solaire dans le conteneur : chaque astre à sa position de l'instant (EF-101), son orbite (EF-104),
  * son repère (EF-105), l'astre de l'adresse cadré à l'ouverture, la Terre à l'accueil (EF-108). Un astre solide cartographié est
  * dessiné par CesiumJS avec sa première couche (EF-204, EF-303, EF-401), dans son ombre, que le bouton Ombre retire en fondu sur
- * tous les astres (6.5, ENF-22), et la Terre avec les noms de ses continents (EF-312). Près de l'astre cadré, la caméra tourne avec
- * lui et descend jusqu'au sol. Rend la fonction qui arrête tout.
+ * tous les astres (6.5, ENF-22), et la Terre avec les noms de ses continents (EF-312). Vénus, la Terre et Mars ont leur atmosphère
+ * (EF-405, EF-406). Près de l'astre cadré, la caméra tourne avec lui et descend jusqu'au sol. Rend la fonction qui arrête tout.
  */
 export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void> {
   const astres = await lireLesAstres();                                   // listing lu une fois (7.4 : lu avant de dessiner)
@@ -88,11 +89,17 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   const theme = suivreLeTheme();                                          // changements de thème à venir
   const corps = new Map<string, Mesh>();                                  // sphère de chaque astre
   const orbites = new Map<string, Line>();                                // orbite de chaque astre, posée sur son parent
-  for (const { id, rayons, trajet } of astres) {   // ordre du catalogue
+  const enveloppes: [Mesh, Coquille][] = [];                              // atmosphère de chaque astre qui en a une, avec sa sphère
+  for (const { id, rayons, trajet, atmosphere } of astres) {   // ordre du catalogue
     const mesh = new Mesh(sphere, id === 'soleil' ? matieres.soleil : matieres.astre);   // sphère de l'astre
     mesh.scale.set(...rayons);                                            // ses trois demi-axes, en km
     espace.add(mesh);                                                     // dans la scène
     corps.set(id, mesh);                                                  // retrouvée à chaque image
+    if (atmosphere) {   // Vénus, la Terre et Mars
+      const coquille = creerAtmosphere(id, atmosphere, rayons, sphere);   // sa coquille, sur la même sphère unité
+      espace.add(coquille.mesh);                                          // dans la scène
+      enveloppes.push([mesh, coquille]);                                  // posée à chaque image sur son astre
+    }
     if (!trajet) continue;                                                // le Soleil n'a pas d'orbite
     const geometrie = new BufferGeometry().setAttribute('position', new BufferAttribute(trace(trajet, FINESSE), 3));   // tracé autour du parent
     const ligne = new Line(geometrie, matieres.orbite);                   // ligne refermée sur son départ
@@ -260,6 +267,8 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
       }
     }
     if (!dessine) continents?.cacher();                                   // globe absent : ses noms aussi
+    absolue.copy(camera.position).applyQuaternion(inverse);               // caméra dans le repère des orbites, après le geste
+    for (const [astre, coquille] of enveloppes) coquille.placer(astre, absolue, lumiere.position, ombre, renderQuality.atmosphere, echelle);   // atmosphères sur leur astre, dans sa lumière (EF-406)
     renderer.render(scene, camera);                                       // image dessinée
     premiere ??= instant;                                                 // la première image est dessinée
     if (!globe || !montre || globe.charge() || instant - premiere >= ATTENTE) terminer();   // l'écran de chargement s'efface quand le globe a toutes ses tuiles : leur chargement ne se voit pas (EF-308) ; sans effet ensuite
@@ -280,6 +289,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     for (const ligne of orbites.values()) ligne.geometry.dispose();       // tracés libérés
     sphere.dispose();                                                     // sphère libérée
     for (const matiere of Object.values(matieres)) matiere.dispose();     // matériaux libérés
+    for (const [, coquille] of enveloppes) coquille.liberer();            // atmosphères libérées
     renderer.dispose();                                                   // carte graphique libérée
     renderer.domElement.remove();                                         // toile retirée de la page
     globe?.retirer();                                                     // globe libéré

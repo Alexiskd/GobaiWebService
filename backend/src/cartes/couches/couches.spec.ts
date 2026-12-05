@@ -107,7 +107,7 @@ test('un astre sans carte n’a aucune couche ni aucun calque, et les tables ne 
 });
 
 test('chaque source dit sa grille : celles d’une couche partagent la leur, Web Mercator pour une emprise ou une carte marine, géographique pour une retouche', () => {   // EF-401, EF-402 ; carte du monde téléchargée (EF-207)
-  for (const id of ['terre', 'lune', 'mercure', 'mars', 'ceres']) {   // chaque astre cartographié
+  for (const id of ['terre', 'lune', 'mercure', 'venus', 'mars', 'ceres']) {   // chaque astre cartographié
     for (const { id: couche, sources: liste } of couchesDe(id)) {   // chaque couche
       assert.equal(new Set(liste.map((source) => source.grille)).size, 1, `${id} ${couche}`);   // une seule grille par couche
       for (const source of liste) if (source.emprise || source.mer) assert.equal(source.grille, 'web-mercator', source.id);   // contours et carte marine comptés en Web Mercator
@@ -151,4 +151,25 @@ test('la Lune : Kaguya, effacée vers les pôles, sur LROC accordée à elle, le
     assert.match(source.credit, /Moon Trek, NASA Solar System Treks$/, source.id);   // les équipes, puis le service
   }
   assert.ok(sources().every((source) => source.teinte === null && source.poles === null));   // la Terre garde ses couleurs jusqu'aux pôles
+});
+
+test('Vénus : le radar de Magellan à 75 m, puis à 2 km, en couleurs de la mosaïque colorisée placée dessous ; les deux dernières accordées au radar', () => {   // EF-405
+  const couches = couchesDe('venus');                                   // couches de Vénus
+  assert.deepEqual(couches.map((couche) => [couche.id, couche.noms.fr]), [['imagerie', 'Imagerie']]);   // un fond, nommé comme celui de la Terre
+  const [radar, c3, couleurs] = couches[0].sources;                     // par ordre de priorité
+  assert.deepEqual(couches[0].sources.map((source) => source.id), ['magellan-sar-75m', 'magellan-sar-2km', 'magellan-sar-couleurs']);   // le radar le plus fin dessus, la mosaïque colorisée dessous
+  for (const source of [radar, c3, couleurs]) {   // les trois mosaïques
+    assert.match(source.tuiles, /^https:\/\/trek\.nasa\.gov\/tiles\/Venus\/EQ\/Venus_Magellan_[\w-]+\/1\.0\.0\/default\/default028mm\/\{z\}\/\{y\}\/\{x\}\.png$/, source.id);   // WMTS de Trek, PNG, sans clé
+    assert.equal(source.poles, null, source.id);                        // jusqu'aux pôles
+    assert.match(source.credit, /^NASA\/JPL\/USGS – Magellan SAR.* · Venus Trek, NASA Solar System Treks$/, source.id);   // les équipes, puis le service
+  }
+  assert.equal(new Set([radar, c3, couleurs].map((source) => source.credit)).size, 3);   // chacune citée à part dans Données
+  assert.deepEqual([radar.niveaux, c3.niveaux, couleurs.niveaux], [[0, 10], [0, 5], [0, 4]]);   // niveaux servis par Trek
+  for (const source of [radar, c3]) assert.equal(source.teinte?.image, '/textures/venus-couleurs.webp', source.id);   // couleurs importées dans le projet (8.1)
+  assert.equal(radar.teinte?.credit, couleurs.credit);                  // tirées de la mosaïque colorisée, citée de même
+  assert.equal(couleurs.teinte, null);                                  // la mosaïque colorisée garde ses couleurs
+  const clarte = ({ luminosite, contraste }: { luminosite: number; contraste: number }, x: number) => 0.5 + (x * luminosite - 0.5) * contraste;   // clarté rendue par CesiumJS
+  assert.ok(Math.abs(clarte(radar.couleurs, 0.4055) - 0.4055) < 1e-9);  // le radar, tel qu'il est publié
+  assert.ok(Math.abs(clarte(c3.couleurs, 0.5078) - 0.4055) < 0.01);     // la mosaïque à 2 km ramenée à la clarté moyenne du radar
+  assert.ok(Math.abs(clarte(couleurs.couleurs, 0.4501) - 0.4055) < 0.01);   // la mosaïque colorisée aussi
 });

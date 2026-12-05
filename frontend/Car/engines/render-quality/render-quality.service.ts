@@ -47,6 +47,11 @@ export class RenderQuality {
     return budgetsDuProfil[this.profil].dessin * PAR_PALIER[this.palier.valeur];   // moins de dessin à chaque palier
   }
 
+  /** Pas du calcul des atmosphères le long d'un rayon de vue : ceux du profil, moins nombreux quand l'appareil chauffe, trois au moins. */
+  get atmosphere(): number {
+    return Math.max(3, Math.round(budgetsDuProfil[this.profil].atmosphere * PAR_PALIER[this.palier.valeur]));   // moins de pas à chaque palier
+  }
+
   /** Temps visé entre deux images (ms) : 60 par seconde sur ordinateur ; 30 en mouvement et 20 au repos sur téléphone. */
   intervalle(enMouvement: boolean): number {
     if (!this.telephone) return 1000 / 60;                               // ENF-01
