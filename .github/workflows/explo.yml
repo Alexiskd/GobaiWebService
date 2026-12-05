@@ -1,4 +1,4 @@
-# Flux temporaire : cartes des satellites, rotations de l'UAI, modèles de Phobos et Deimos.
+# Flux temporaire : angles, petits satellites de Saturne, orientation des modèles.
 name: Explo
 on:
   push:
