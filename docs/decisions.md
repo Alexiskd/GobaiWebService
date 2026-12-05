@@ -131,6 +131,12 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 5 déc. 2026 | 4 | « En noir et blanc » : les traits clairs portent un liseré, et les noms un halo, du noir de la palette (#05070D) ; les gris de la cartographie et la nacre entrent dans palette.js | EF-306 ; charte p. 6 et 10 |
 | 5 déc. 2026 | 4 | Les tuiles de la carte marine, des traits et des rues se dessinent par tranches entre deux images, dans le temps accordé par render-quality (8, 6 et 4 ms selon le profil, moins quand l'appareil chauffe) | ENF-01, ENF-02 |
 | 5 déc. 2026 | 4 | EF-312 (noms des continents, Souhaité) passe à la dernière PR du lot, avec EF-207 | Règle des exigences Souhaité |
+| 5 déc. 2026 | 4 | Relief de la Terre : Terrain Tiles d'AWS Open Data, altitudes du monde entier en tuiles Terrarium (le même encodage que le relief de la Lune, EF-403), ouvertes et sans clé, jusqu'au niveau 15. La copie européenne refuse les visiteurs : la copie publique de la région us-east-1 sert. L'attribution exigée, jeu de données par jeu de données, est citée dans Données | EF-307 ; chapitre 8 ; EF-303 |
+| 5 déc. 2026 | 4 | Relief réel, un seul niveau : les altitudes telles quelles, sans exagération. Il monte en fondu de 150 à 50 km d'altitude, comme les rues arrivent ; plus haut, le globe reste lisse et aucune tuile d'altitude n'est demandée (lues à partir du niveau 4, au pas des carreaux dessinés vers 150 km) | EF-307, EF-1204, ENF-22 ; 4.1 |
+| 5 déc. 2026 | 4 | La mer reste au niveau zéro : les altitudes négatives sont posées à zéro, et le fond se lit sur la carte marine. Les rares terres sous le niveau de la mer (mer Morte, polders) le sont aussi : le masque des pays de World Atlas, juste au kilomètre près, creuserait les côtes | EF-305, EF-307 |
+| 5 déc. 2026 | 4 | Le relief suit la grille géographique de CesiumJS avec la finesse du globe lisse : les tuiles d'imagerie restent celles d'avant. Chaque carreau porte 33 × 33 altitudes, lues en bilinéaire sur les tuiles Terrarium au pas de son maillage, un pixel par intervalle (deux niveaux sous le carreau) : plus fines, elles ne serviraient pas ; un carreau dont les tuiles ne sont pas arrivées est redemandé à l'image suivante, sans bloquer le dessin ; arrivées, il se lit aussitôt, avant les dessins de tuiles en attente. Une tuile de carte marine sans large reste à l'imagerie sans tracer les pays ni peindre : sur les terres, elle ne coûte plus que sa lecture | ENF-01, ENF-02, EF-309 |
+| 5 déc. 2026 | 4 | Le plancher de la caméra suit le relief : 100 m au-dessus du sol dessiné sous elle ; la vitesse du zoom et du glisser se règle sur cette hauteur | P3, EF-708 |
+| 5 déc. 2026 | 4 | « Relief réel » s'inscrit dans la fenêtre Informations, sous un filet, pour un astre qui a un relief : c'est le seul niveau (EF-1204). La ligne ne se clique pas, le relief venant seul au zoom (4.1) ; Caractéristiques et Fonds de carte la rejoindront avec leurs lots | EF-1204 ; charte p. 9 ; 4.1 |
 
 ## Valeurs provisoires
 
@@ -145,7 +151,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | Positions par trajet | 128 sur une révolution | À la vue des orbites dans la scène (lot 3) |
 | Seuils de gamme et de palier thermique | Voir les décisions du lot 3 | Sur l'iPhone 15 et des téléphones d'entrée de gamme |
 | Angle de la caméra à l'ouverture | 36° du Soleil, 19° au-dessus de l'écliptique | À la vue |
-| Altitude la plus basse de la caméra | 100 m au-dessus de l'ellipsoïde, jusqu'au relief | Le relief (lot 4, PR 4) |
+| Altitude la plus basse de la caméra | 100 m au-dessus du sol, relief compris | À la vue, en montagne |
 | Erreur tolérée des tuiles | 2, 3 et 4 px selon le profil | Sur l'iPhone 15 |
 | Pivot de l'image au changement de repère | 600 ms | À la vue |
 | Fondu des orthophotos nationales | De 30 à 12 km d'altitude ; tuiles servies à partir du niveau 9 | À la vue, sur ordinateur et iPhone |
@@ -156,6 +162,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | Carte marine | ETOPO jusqu'au niveau 5, GEBCO du niveau 6 au niveau 8 ; hauts-fonds jusqu'à 40 m, carte entière sous 80 m ; relief lissé sur 5 pixels, exagéré 10 fois, ombrage 0,7 sur les pentes douces, de 55 à 145 % de la rampe au plus ; rampe de 5 paliers | À la vue, de l'espace et près des côtes |
 | Calques | Littoraux retirés de 800 à 400 km, frontières de 300 à 120 km, rues montrées de 150 à 60 km ; niveaux, gris et largeurs des voies ; noms dès les niveaux 12 à 16 | À la vue, sur ordinateur et iPhone |
 | Dessin des tuiles | 8, 6 et 4 ms par tranche selon le profil | Sur l'iPhone 15 |
+| Relief | Fondu de 150 à 50 km d'altitude ; tuiles d'altitude lues du niveau 4 au niveau 15, au pas du maillage ; 33 × 33 altitudes par carreau ; 8 tuiles en route et 48 gardées au plus | À la vue, sur ordinateur et iPhone |
 
 ## Questions ouvertes
 

@@ -36,6 +36,13 @@ export function pixel(png: Buffer, x: number, y: number): [number, number, numbe
   return [precedente[debut], precedente[debut + 1], precedente[debut + 2]];   // rouge, vert, bleu
 }
 
+/** Couleur médiane, canal par canal, de 5 × 5 pixels espacés d'un pas autour d'un point : un trait fin posé sur l'image n'y change rien. */
+export function medianeAutour(png: Buffer, x: number, y: number, pas = 6): [number, number, number] {
+  const lus: [number, number, number][] = [];                 // pixels lus
+  for (let i = -2; i <= 2; i += 1) for (let j = -2; j <= 2; j += 1) lus.push(pixel(png, x + i * pas, y + j * pas));   // grille autour du point
+  return [0, 1, 2].map((canal) => lus.map((couleur) => couleur[canal]).sort((a, b) => a - b)[12]) as [number, number, number];   // valeur du milieu de chaque canal
+}
+
 /** Bloc d'un fichier PNG : longueur, type, données, puis somme de contrôle du type et des données. */
 function bloc(type: string, donnees: Buffer): Buffer {
   const corps = Buffer.concat([Buffer.from(type, 'latin1'), donnees]);   // type et données, couverts par la somme

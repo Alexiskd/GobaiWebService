@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';                                          // assertions strictes de Node
 import { after, before, test } from 'node:test';                                  // lanceur de tests de Node
 import { fuseauOuIlEst, observerPage, trouverChrome, TUILE } from './chrome';     // Chrome sans écran, piloté par le test ; couleur de la tuile d'essai
-import { pixel } from './png';                                                    // lecture d'une capture d'écran
+import { medianeAutour, pixel } from './png';                                     // lecture d'une capture d'écran
 import { lancerServeur, type Serveur } from './serveur';                          // serveur compilé, démarré pour le test
 
 const chrome = trouverChrome();                                                   // navigateur présent sur la machine, '' sinon
@@ -36,12 +36,13 @@ function teinteDeLaTuile([rouge, vert, bleu]: [number, number, number]): boolean
 interface Lecture {
   nom: string;          // astre de référence écrit dans la fenêtre
   distance: string;     // ligne de la distance
+  relief: string;       // ligne du relief, sous le filet
   reperes: string[];    // astres dont le repère est affiché
   chargement: string;   // affichage de l'écran de chargement : « none » une fois effacé
 }
 
-test('l’écran de chargement s’efface ; la fenêtre Informations donne la distance au centre de la Terre ; le Soleil et Vénus, hors de son périvolume, ne sont pas repérés', { skip: sansChrome }, async () => {   // EF-1503, EF-105, EF-106, EF-206
-  const lire = "JSON.stringify({ nom: document.querySelector('aside .t-h4')?.textContent ?? '', distance: document.querySelector('aside .t-body2')?.textContent ?? '', reperes: [...document.querySelectorAll('[data-astre]')].filter((repere) => !repere.hidden).map((repere) => repere.dataset.astre), chargement: getComputedStyle(document.querySelector('[role=progressbar]').parentElement.parentElement).display })"; // lecture de la page
+test('l’écran de chargement s’efface ; la fenêtre Informations donne la distance au centre de la Terre et son seul niveau de relief ; le Soleil et Vénus, hors de son périvolume, ne sont pas repérés', { skip: sansChrome }, async () => {   // EF-1503, EF-105, EF-106, EF-206, EF-1204
+  const lire = "JSON.stringify({ nom: document.querySelector('aside .t-h4')?.textContent ?? '', distance: document.querySelector('aside .t-body2')?.textContent ?? '', relief: document.querySelector('aside li')?.textContent ?? '', reperes: [...document.querySelectorAll('[data-astre]')].filter((repere) => !repere.hidden).map((repere) => repere.dataset.astre), chargement: getComputedStyle(document.querySelector('[role=progressbar]').parentElement.parentElement).display })"; // lecture de la page
   const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/informations' }, { lire }] });   // fenêtre ouverte dès l'arrivée
   assert.deepEqual(vu.messages, []);                                              // console vide
   const page = JSON.parse(String(vu.lus[0])) as Lecture;                          // lecture de la page
@@ -49,6 +50,7 @@ test('l’écran de chargement s’efface ; la fenêtre Informations donne la di
   assert.equal(page.nom, 'Terre');                                                // la caméra est dans l'influence de la Terre
   const kilometres = Number(/^Distance · ([\d\s\u202f\u00a0]+) km$/.exec(page.distance)?.[1].replace(/\D/g, ''));   // « Distance · 31 449 km »
   assert.ok(kilometres > 25_000 && kilometres < 40_000, page.distance);           // la Terre cadrée à environ cinq rayons de son centre
+  assert.equal(page.relief, 'Relief réel');                                       // un seul niveau de relief, le relief réel (EF-1204)
   assert.ok(page.reperes.every((id) => id === 'lune'), page.reperes.join(', '));  // seule la Lune peut être repérée : la Terre se voit, le Soleil et Vénus sont hors de la scène
 });
 
@@ -59,11 +61,11 @@ interface Attribution {
   chemin: string;       // adresse de la page
 }
 
-test('CesiumJS dessine la Terre avec sa couche fusionnée et ses calques ; le lien d’attribution ouvre la fenêtre Données, qui cite chaque source ; console vide', { skip: sansChrome }, async () => {   // EF-204, EF-301, EF-303, EF-305, EF-306, ENF-21
+test('CesiumJS dessine la Terre avec sa couche fusionnée, ses calques et son relief ; le lien d’attribution ouvre la fenêtre Données, qui cite chaque source ; console vide', { skip: sansChrome }, async () => {   // EF-204, EF-301, EF-303, EF-305, EF-306, EF-307, ENF-21
   const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
   const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, { attendre: 4000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // ouverture, tuiles, puis clic sur le lien
   assert.deepEqual(vu.messages, []);                                              // rien en console, CesiumJS compris (ENF-21)
-  const centre = pixel(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);       // pixel du centre de l'écran
+  const centre = medianeAutour(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);   // couleur du centre de l'écran, hors des traits des frontières et des littoraux
   assert.ok(teinteDeLaTuile(centre), `au centre, ${centre.join(', ')} : la couche de la Terre n'y est pas dessinée`);   // la tuile servie couvre le globe
   const avant = JSON.parse(String(vu.lus[1])) as Attribution;                     // page avant le clic
   assert.equal(avant.lien, 'Attribution des données');                            // lien visible, dans la langue de la visite
@@ -73,6 +75,7 @@ test('CesiumJS dessine la Terre avec sa couche fusionnée et ses calques ; le li
   assert.match(apres.fenetre, /© swisstopo.*CC-BY 4\.0 scne\.es.*CC BY 4\.0.*CC0/);       // les sources des pays voisins, dans l'ordre
   assert.match(apres.fenetre, /GEBCO_2026 Grid.*ETOPO 2022 15 Arc-Second.*Sentinel-2 cloudless 2016.*EOX IT Services GmbH/);   // la carte marine, de près puis de loin, puis la source du monde entier
   assert.match(apres.fenetre, /EOX IT Services GmbH.*Made with Natural Earth.*OpenFreeMap © OpenMapTiles Data from OpenStreetMap/);   // puis les calques : frontières et littoraux, une fois, puis les rues
+  assert.match(apres.fenetre, /OpenStreetMap.*Terrain Tiles – AWS Open Data.*ArcticDEM terrain data.*U\.S\. Geological Survey\./);   // puis le relief, avec chaque jeu de données exigé (EF-307)
 });
 
 test('à la molette, la caméra descend jusqu’à 100 m du sol, où les tuiles couvrent tout l’écran', { skip: sansChrome }, async () => {   // EF-301 ; zoom continu (P3)

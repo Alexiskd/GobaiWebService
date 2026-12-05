@@ -2,14 +2,14 @@ import { useSyncExternalStore } from 'react';                                   
 import { sAbonnerALaVue, vueEnCours } from '../../engines/systeme-solaire/vue.ts';     // couches dessinées par la scène
 
 /**
- * Contenu de la fenêtre Données (6.4) : les sources des couches et des calques dessinés à l'écran, chacune avec l'attribution
+ * Contenu de la fenêtre Données (6.4) : les sources des couches, des calques et du relief dessinés à l'écran, chacune avec l'attribution
  * demandée par sa licence et le lien de sa page (EF-303). Les téléchargements viendront en fin de lot (EF-207).
  */
 export function Donnees() {
-  const { couches, calques } = useSyncExternalStore(sAbonnerALaVue, vueEnCours);   // couches et calques dessinés à l'écran
-  const sources = [...new Map([...couches.flatMap((couche) => couche.sources), ...calques].map((source) => [source.credit, source])).values()];   // chaque source une fois : les sources du fond par ordre de priorité, puis celles des calques
+  const { couches, calques, relief } = useSyncExternalStore(sAbonnerALaVue, vueEnCours);   // couches, calques et relief dessinés à l'écran
+  const sources = [...new Map([...couches.flatMap((couche) => couche.sources), ...calques, ...(relief ? [relief] : [])].map((source) => [source.credit, source])).values()];   // chaque source une fois : les sources du fond par ordre de priorité, puis celles des calques, puis le relief
   return (
-    // une ligne par source, de la plus prioritaire à celle du monde entier, puis les calques
+    // une ligne par source, de la plus prioritaire à celle du monde entier, puis les calques et le relief
     <ul className="mt-3 flex flex-col gap-3">
       {/* chaque source servie */}
       {sources.map(({ nom, credit, lien }) => (
