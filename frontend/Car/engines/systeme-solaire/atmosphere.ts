@@ -1,5 +1,5 @@
 import type { Atmosphere } from '@contrat/astres';                         // atmosphère servie avec l'astre
-import { dot, exp, exp2, float, Fn, If, int, length, Loop, max, min, mix, normalize, positionLocal, pow, select, smoothstep, sqrt, uniform, vec3, vec4 } from 'three/tsl';   // langage des shaders de three.js
+import { abs, dot, exp, exp2, float, Fn, If, int, length, log, Loop, max, min, mix, normalize, positionLocal, pow, select, smoothstep, sqrt, uniform, vec3, vec4 } from 'three/tsl';   // langage des shaders de three.js
 import { BackSide, Color, CustomBlending, FrontSide, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, Quaternion, SRGBColorSpace, Vector3, type BufferGeometry, type Node, type Object3D } from 'three/webgpu';   // briques de three.js
 import type { Point } from '../../Computing/astres.ts';                  // vecteur de l'espace
 import { eclairage, opaciteAuZoom, parametres } from './diffusion.ts';    // paramètres, translucidité et direction de la lumière
@@ -20,8 +20,8 @@ const VOILE_LEGER = 0.15;
 /** Éclairement des nuages, repris de l'ancienne version : côté jour, une part fixe plus une part qui suit la hauteur du Soleil… */
 const JOUR: readonly [number, number] = [0.42, 0.7];
 
-/** … et côté nuit, presque noirs. */
-const NUIT: readonly [number, number, number] = [0.04, 0.036, 0.03];
+/** … et côté nuit, presque noirs comme la nuit des autres astres : 5 % une fois corrigés en gamma, là où les 0,04 de l'ancienne version donnaient 22 %. */
+const NUIT: readonly [number, number, number] = [0.004, 0.0036, 0.003];
 
 /** Cosinus de la hauteur du Soleil entre lesquels les nuages passent de la nuit au jour, en fondu. */
 const CREPUSCULE: readonly [number, number] = [-0.2, 0.3];
@@ -95,6 +95,12 @@ export function creerAtmosphere(id: string, atmosphere: Atmosphere, rayons: read
     const eclaire = teinte.mul(mix(vec3(...NUIT), vec3(max(mu, 0).mul(JOUR[1]).add(JOUR[0])), jour));   // jour et nuit
     return mix(teinte, eclaire, u.ombre);                                 // sans l'ombre, éclairés partout
   };
+  const mesurer = (point: Node<'vec3'>) => {   // verticale d'un point, rayon de la référence sous lui et altitude, en km
+    const r = length(point).toVar();                                      // distance au centre
+    const n = point.div(r).toVar();                                       // verticale
+    const sol = float(1).div(length(n.div(reference))).toVar();           // rayon de la référence sous le point
+    return { n, sol, h: max(r.sub(sol), 0).toVar() };                     // altitude au-dessus de la référence, jamais dessous
+  };
   const pixel = Fn(() => {   // couleur prémultipliée d'un pixel de la coquille
     const brute = u.camera;                                               // caméra, km
     const dessous = dot(brute.div(reference), brute.div(reference)).lessThan(1);   // caméra sous la référence
@@ -127,21 +133,33 @@ export function creerAtmosphere(id: string, atmosphere: Atmosphere, rayons: read
       const profondeur = vec3(0).toVar();                                 // épaisseur optique de la caméra au pas en cours
       const moleculaire = vec3(0).toVar();                                // lumière diffusée par les molécules, avant la phase
       const particulaire = vec3(0).toVar();                               // lumière diffusée par les particules, avant la phase
-      Loop({ start: int(0), end: u.pas, type: 'int', condition: '<' }, ({ i }) => {   // chaque pas du rayon
-        const point = o.add(d.mul(debut.add(pas.mul(float(i).add(0.5))))).toVar();   // milieu du pas
-        const r = length(point).toVar();                                  // distance au centre
-        const n = point.div(r).toVar();                                   // verticale
-        const sol = float(1).div(length(n.div(reference))).toVar();       // rayon de la référence sous le point
-        const h = max(r.sub(sol), 0).toVar();                             // altitude au-dessus de la référence, km
-        const densiteR = exp(h.negate().div(hR)).toVar();                 // densité relative des molécules
-        const densiteM = exp(h.negate().div(hM)).toVar();                 // densité relative des particules
-        const local = rayleigh.mul(densiteR).add(extinction.mul(densiteM)).mul(pas).toVar();   // épaisseur du pas
-        const mu = dot(n, u.lumiere).toVar();                             // hauteur de la lumière vue du point
-        const versSoleil = rayleigh.mul(chapman(sol.div(demiR), h.div(demiR), mu).mul(hR)).add(extinction.mul(chapman(sol.div(demiM), h.div(demiM), mu).mul(hM)));   // épaisseur jusqu'au Soleil
-        const attenuation = exp(profondeur.add(local.mul(0.5)).add(versSoleil).negate()).toVar();   // lumière qui arrive jusqu'à la caméra
-        moleculaire.addAssign(attenuation.mul(densiteR.mul(pas)));        // part des molécules
-        particulaire.addAssign(attenuation.mul(densiteM.mul(pas)));       // part des particules
-        profondeur.addAssign(local);                                      // le rayon avance
+      If(pas.greaterThan(0), () => {   // le rayon traverse de l'air
+        const avant = mesurer(o.add(d.mul(debut))).h.toVar();             // altitude au début du pas
+        const avantR = exp(avant.negate().div(hR)).toVar();               // densité relative des molécules au début du pas
+        const avantM = exp(avant.negate().div(hM)).toVar();               // densité relative des particules au début du pas
+        Loop({ start: int(0), end: u.pas, type: 'int', condition: '<' }, ({ i }) => {   // chaque pas du rayon
+          const bout = debut.add(pas.mul(float(i).add(1))).toVar();       // fin du pas, km le long du rayon
+          const apres = mesurer(o.add(d.mul(bout))).h.toVar();            // altitude à la fin du pas
+          const apresR = exp(apres.negate().div(hR)).toVar();             // densité relative des molécules à la fin du pas
+          const apresM = exp(apres.negate().div(hM)).toVar();             // densité relative des particules à la fin du pas
+          const montee = apres.sub(avant).toVar();                        // montée le long du pas, km
+          const plat = abs(montee).lessThan(1e-3);                        // pas presque à altitude constante
+          const colonneR = select(plat, avantR.add(apresR).mul(0.5), avantR.sub(apresR).mul(hR).div(montee)).mul(pas).toVar();   // molécules traversées, exactes quand l'altitude varie en ligne droite : la densité près du sol ne passe pas entre deux pas
+          const colonneM = select(plat, avantM.add(apresM).mul(0.5), avantM.sub(apresM).mul(hM).div(montee)).mul(pas).toVar();   // particules traversées, de même
+          const local = rayleigh.mul(colonneR).add(extinction.mul(colonneM)).toVar();   // épaisseur optique du pas
+          const milieu = mesurer(o.add(d.mul(bout.sub(pas.mul(0.5)))));    // milieu du pas
+          const mu = dot(milieu.n, u.lumiere).toVar();                    // hauteur de la lumière vue du pas
+          const hauteurR = max(log(max(colonneR.div(pas), 1e-30)).mul(hR).negate(), 0);   // altitude où la densité des molécules vaut sa moyenne sur le pas
+          const hauteurM = max(log(max(colonneM.div(pas), 1e-30)).mul(hM).negate(), 0);   // de même pour les particules
+          const versSoleil = rayleigh.mul(chapman(milieu.sol.div(demiR), hauteurR.div(demiR), mu).mul(hR)).add(extinction.mul(chapman(milieu.sol.div(demiM), hauteurM.div(demiM), mu).mul(hM)));   // épaisseur jusqu'au Soleil
+          const attenuation = exp(profondeur.add(local.mul(0.5)).add(versSoleil).negate()).toVar();   // lumière qui arrive jusqu'à la caméra
+          moleculaire.addAssign(attenuation.mul(colonneR));               // part des molécules
+          particulaire.addAssign(attenuation.mul(colonneM));              // part des particules
+          profondeur.addAssign(local);                                    // le rayon avance
+          avant.assign(apres);                                            // le pas suivant part d'ici
+          avantR.assign(apresR);                                          // avec ses densités
+          avantM.assign(apresM);                                          // …
+        });
       });
       const angle = dot(d, u.lumiere).toVar();                            // cosinus entre le rayon et la lumière
       const phaseR = angle.mul(angle).add(1).mul(3 / (16 * Math.PI));     // phase de Rayleigh

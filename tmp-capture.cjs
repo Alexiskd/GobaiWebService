@@ -80,10 +80,9 @@ async function session(site, chemin, { heure = 0, tel = false, profond = false, 
     const texte = await (await fetch(site + '/api/v1/astres')).text(); const { astres } = JSON.parse(texte);
     for (const a of astres) if (a.atmosphere || a.couches.length) console.log('LISTING', a.id, JSON.stringify(a.rayons), a.couches.map((c) => c.sources.map((s) => `${s.id}:${s.niveaux}:${s.teinte ? 'teinte' : '-'}`).join('+')).join(' '), a.rotation ? 'rotation ' + a.rotation.vitesse : '-', 'atmosphere', JSON.stringify(a.atmosphere));
     for (const image of ['/textures/venus-couleurs.webp', '/textures/lune-couleurs.webp']) { const r = await fetch(site + image); console.log('TEXTURE', image, r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength); }
-    await session(site, '/venus', { relatives: [['20000', 0, false, 20000, 8000], ['6000', 0, false, 6000, 8000], ['3000', 0, false, 3000, 10000], ['1500', 0, false, 1500, 12000], ['400', 0, false, 400, 15000], ['100', 0, false, 100, 15000], ['40', 0, false, 40, 15000], ['nuit', 180, true, 15000, 8000], ['terminateur', 90, false, 15000, 8000, true]] });
-    await session(site, '/', { relatives: [['8000', 0, false, 8000, 10000], ['1000', 0, false, 1000, 12000], ['120', 0, false, 120, 15000], ['30', 0, false, 30, 15000], ['nuit', 180, true, 12000, 8000], ['terminateur', 90, false, 12000, 8000, true]] });
-    await session(site, '/mars', { relatives: [['terminateur', 90, false, 8000, 10000], ['300', 0, false, 300, 15000]] });
-    await session(site, '/venus', { tel: true, nom: 'venus-tel', relatives: [['1000', 0, false, 1000, 12000]] });
-    await session(site, '/lune', {});
+    await session(site, '/venus', { relatives: [['20000', 0, false, 20000, 8000], ['3000', 0, false, 3000, 10000], ['1500', 0, false, 1500, 12000], ['terminateur', 90, false, 15000, 8000, true]], poses: [['beta-400', -77.2, 25.3, 400, 15000], ['beta-100', -77.2, 25.3, 100, 15000], ['beta-40', -77.2, 25.3, 40, 15000]] });
+    await session(site, '/', { relatives: [['8000', 0, false, 8000, 10000], ['1000', 0, false, 1000, 12000], ['120', 0, false, 120, 15000], ['terminateur', 90, false, 12000, 8000, true]] });
+    await session(site, '/mars', { relatives: [['300', 0, false, 300, 15000]] });
+    await session(site, '/venus', { tel: true, nom: 'venus-tel' });
   } finally { serveur.kill(); }
 })();

@@ -52,7 +52,7 @@ test('la sphère d’influence de la Lune mesure environ 66 000 km', () => {   /
 
 test('chaque astre sert des positions, jamais d’éléments d’orbite', () => {   // EF-102
   const [soleil, , terre] = assembler(new Map(), new Map(), MAINTENANT);   // Soleil, Vénus, Terre
-  assert.deepEqual(Object.keys(terre).sort(), ['calques', 'continents', 'couches', 'famille', 'gm', 'id', 'noms', 'ombre', 'parent', 'perivolume', 'rayons', 'relief', 'rotation', 'sens', 'trajet']); // champs du contrat
+  assert.deepEqual(Object.keys(terre).sort(), ['atmosphere', 'calques', 'continents', 'couches', 'famille', 'gm', 'id', 'noms', 'ombre', 'parent', 'perivolume', 'rayons', 'relief', 'rotation', 'sens', 'trajet']); // champs du contrat
   assert.equal(soleil.trajet, null);                            // le Soleil ne bouge pas
   assert.equal(terre.trajet?.debut, MAINTENANT);                // trajet calculé à partir de maintenant
   assert.equal(terre.trajet?.points.length, 3 * POINTS);        // une révolution en 128 positions

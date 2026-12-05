@@ -28,9 +28,9 @@ test('la scène cadre la Terre au centre de l’écran, de nuit comme de jour, c
   }
 });
 
-/** Vrai si le pixel a la teinte de la tuile d'essai, un vert franc, même assombri par la lumière du Soleil. */
+/** Vrai si le pixel a la teinte de la tuile d'essai, un vert franc, même assombri par la lumière du Soleil et voilé de bleu par l'atmosphère (EF-406). */
 function teinteDeLaTuile([rouge, vert, bleu]: [number, number, number]): boolean {
-  return vert > 80 && vert - rouge > 0.5 * (TUILE[1] - TUILE[0]) && vert - bleu > 0.5 * (TUILE[1] - TUILE[2]);   // le vert domine comme dans la tuile
+  return vert > 80 && vert - rouge > 0.5 * (TUILE[1] - TUILE[0]) && vert - bleu > 0.25 * (TUILE[1] - TUILE[2]);   // le vert domine comme dans la tuile ; le voile relève le bleu
 }
 
 /** Ce que le test lit dans la page : la fenêtre Informations et les repères affichés. */
@@ -125,6 +125,18 @@ test('l’adresse /lune cadre la Lune, dont les tuiles prennent les couleurs du 
   assert.deepEqual([avant.lien, avant.chemin], ['Attribution des données', '/lune']);   // un globe est dessiné, à l'adresse de la Lune
   const apres = JSON.parse(String(vu.lus[2])) as Attribution;                   // page après le clic
   assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Kaguya TC – Mosaïque globale\s*JAXA\/SELENE – Kaguya Terrain Camera · Moon Trek, NASA Solar System Treks\s*LROC WAC – Mosaïque globale\s*NASA\/GSFC\/Arizona State University – LRO LROC WAC · Moon Trek, NASA Solar System Treks\s*CGI Moon Kit – Couleurs de la Lune\s*NASA's Scientific Visualization Studio – CGI Moon Kit\s*LRO LOLA – Modèle numérique de terrain\s*NASA\/GSFC – LRO LOLA · Moon Trek, NASA Solar System Treks/);   // les deux mosaïques, par ordre de priorité, leur teinte, puis le relief
+});
+
+test('l’adresse /venus cadre Vénus, couverte de ses nuages blanc crème ; la fenêtre Données cite ses deux mosaïques de Magellan ; console vide', { skip: sansChrome }, async () => {   // EF-405, EF-406, EF-204, EF-303, ENF-21
+  const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
+  const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/venus' }, { attendre: 2000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // Vénus, écrite en dur, à l'ouverture, puis le lien d'attribution
+  assert.deepEqual(vu.messages, []);                                            // rien en console, CesiumJS et l'atmosphère compris (ENF-21)
+  const [rouge, vert, bleu] = medianeAutour(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);   // couleur du centre de l'écran, côté jour
+  assert.ok(rouge > 170 && vert > 160 && bleu > 120 && rouge > bleu && vert - rouge < 20, `au centre, ${rouge}, ${vert}, ${bleu} : les nuages de Vénus n'y cachent pas le sol`);   // blanc crème, et non la tuile d'essai, verte
+  const avant = JSON.parse(String(vu.lus[1])) as Attribution;                   // page avant le clic
+  assert.deepEqual([avant.lien, avant.chemin], ['Attribution des données', '/venus']);   // un globe est dessiné, à l'adresse de Vénus
+  const apres = JSON.parse(String(vu.lus[2])) as Attribution;                   // page après le clic
+  assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Magellan SAR – Mosaïque à 75 m\s*NASA\/JPL\/USGS – Magellan SAR · Venus Trek, NASA Solar System Treks\s*Magellan SAR – Mosaïque colorisée\s*NASA\/JPL\/USGS – Magellan SAR, mosaïque colorisée · Venus Trek, NASA Solar System Treks/);   // le radar, puis la mosaïque colorisée, qui donne aussi ses couleurs
 });
 
 test('l’adresse /mars cadre Mars, que CesiumJS dessine avec sa mosaïque de NASA Trek ; la fenêtre Données la cite ; console vide', { skip: sansChrome }, async () => {   // 4.1, EF-401, EF-409, EF-204, EF-303, ENF-21
