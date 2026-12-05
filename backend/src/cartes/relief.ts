@@ -27,7 +27,7 @@ const TERRE: Relief = {
   nom: 'Terrain Tiles – AWS Open Data',                                 // nom de la source
   tuiles: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',   // copie publique, ouverte au navigateur (CORS)
   encodage: 'terrarium',                                                // altitudes codées sur trois couleurs
-  niveaux: [7, 15],                                                     // lu à partir du niveau 7, déjà dessiné vers 150 km d'altitude ; le niveau 16 n'existe pas
+  niveaux: [4, 15],                                                     // lu à partir du niveau 4, au pas des carreaux dessinés vers 150 km d'altitude ; le niveau 16 n'existe pas
   apparition: [150_000, 50_000],                                        // relief absent au-dessus de 150 km, entier sous 50 km, comme les rues arrivent
   plancher: 0,                                                          // la mer au niveau zéro : son fond se lit sur la carte marine (EF-305)
   credit: CREDIT,                                                       // attribution exigée
