@@ -1,0 +1,21 @@
+# Flux temporaire : ajoute pg au serveur et écrit les changements du verrou de dépendances dans le journal.
+name: Verrou
+on:
+  push:
+    branches: ['tmp/verrou-lot-02']
+permissions:
+  contents: read
+jobs:
+  verrou:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - run: npm --version && node --version
+      - run: npm install pg@^8 --workspace backend --save --no-audit --no-fund
+      - run: npm install @types/pg@^8 --workspace backend --save-dev --no-audit --no-fund
+      - run: git diff --stat && echo "=====DEBUT-DIFF=====" && git diff -- package-lock.json backend/package.json | base64 -w 4000 && echo "=====FIN-DIFF====="
+      - run: npm ls pg @types/pg --workspace backend

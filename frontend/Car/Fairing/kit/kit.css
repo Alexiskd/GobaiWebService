@@ -1,0 +1,47 @@
+/*
+ * Kit du Fairing (charte graphique, p. 8) : des classes compilées, préfixe g-.
+ * Aucun style n'est calculé pendant le rendu ; chaque classe vaut dans les deux thèmes.
+ */
+
+@utility g-action {  /* états communs à tout ce qui se clique */
+  @apply cursor-pointer transition-[background-color,color,opacity,transform] duration-150 ease-[ease];   /* survol et appui : 150 ms, ease */
+  @apply hover:bg-hover;                                                                                  /* survol : voile bleu à 10 % */
+  @apply active:scale-[0.975];                                                                            /* appui : échelle 0,975 */
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;            /* focus au clavier seulement : contour de 2 px, bleu de la marque */
+  @apply motion-reduce:transition-none;                                                                   /* si l'appareil demande moins d'animations, tout est coupé */
+}
+
+@utility g-toolbar {  /* barre d'outils : 46 px de haut, rayon de 14 px, relevés sur le dessin de la charte */
+  @apply flex items-center gap-[6px] rounded-[14px] border border-edge bg-panel p-[5px] shadow-hud;       /* panneau fin, boutons espacés de 6 px */
+}
+
+@utility g-tool {  /* bouton de la barre d'outils : 34 px de haut, rayon de 9 px */
+  @apply t-button inline-flex h-[34px] min-w-[34px] items-center justify-center rounded-[9px] px-[10px] whitespace-nowrap;   /* libellé de bouton, sur une ligne */
+  @apply aria-pressed:bg-primary aria-pressed:text-on-primary aria-pressed:hover:bg-primary;                                 /* fenêtre ouverte : bouton plein, au bleu de la marque */
+  @apply data-popup-open:bg-hover;                                                                                           /* menu ouvert : le bouton garde son voile */
+}
+
+@utility g-icon-button {  /* bouton icône : 40 × 40 px, rayon de 10 px */
+  @apply inline-grid size-10 place-items-center rounded-[10px];   /* icône centrée */
+  @apply pointer-coarse:size-11;                                  /* sous le doigt : cible de 44 px */
+}
+
+@utility g-tile {  /* tuile de la feuille Menu du téléphone : 62 px de haut, rayon de 12 px, relevés sur le dessin de la charte */
+  @apply t-button flex h-[62px] items-center justify-center gap-[6px] rounded-[12px] bg-raised px-2;     /* libellé de bouton, centré sur le fond surélevé */
+  @apply aria-pressed:bg-primary aria-pressed:text-on-primary aria-pressed:hover:bg-primary;            /* fenêtre ouverte : tuile pleine, au bleu de la marque */
+}
+
+@utility g-text-button {  /* bouton texte, sans fond ni filet (charte p. 8, « Annuler ») : 32 px de haut, rayon de 8 px, au bleu de la marque */
+  @apply t-button inline-flex h-8 shrink-0 items-center rounded-[8px] px-[10px] text-primary;   /* libellé de bouton, sur une ligne */
+  @apply pointer-coarse:h-11;                                                                    /* sous le doigt : cible de 44 px */
+  @apply disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent;              /* désactivé : estompé, sans voile au survol */
+}
+
+@utility g-panel {  /* panneau : fenêtres et menus, rayon de 12 px */
+  @apply rounded-[12px] border border-edge bg-panel shadow-hud;   /* surface opaque, filet fin, ombre portée */
+}
+
+@utility g-menu-item {  /* ligne de menu : 32 px de haut, rayon de 8 px */
+  @apply t-body1 flex h-8 cursor-pointer items-center gap-2 rounded-[8px] px-[10px] outline-none select-none;   /* texte courant, aligné à gauche */
+  @apply data-highlighted:bg-hover;                                                                             /* ligne visée, à la souris ou au clavier : voile bleu */
+}
