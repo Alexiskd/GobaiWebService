@@ -30,3 +30,5 @@ jobs:
         if: always()
       - run: npm test
         if: always()
+      - run: cd backend && node --test dist-tests/test/scene.e2e.js
+        if: always()

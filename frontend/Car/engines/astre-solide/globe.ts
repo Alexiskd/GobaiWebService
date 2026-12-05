@@ -1,6 +1,6 @@
 import type { Astre } from '@contrat/astres';                            // astre dessiné, avec ses couches
 import { Cartesian3, Cartographic, CesiumWidget, Color, DirectionalLight, Ellipsoid, type ImageryLayer, PerspectiveFrustum } from 'cesium'; // briques de CesiumJS
-import type { Point } from '../../Computing/astres.ts';                 // vecteur de l'espace
+import { revolution, type Point } from '../../Computing/astres.ts';    // forme du globe et vecteur de l'espace
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets de rendu
 import { creerCalque } from './calques/calques.ts';                      // frontières, littoraux, rues et routes
 import { fondu, opaciteCalque } from './calques/fondus.ts';              // fondus selon l'altitude
@@ -48,7 +48,8 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques, r
   cadre.className = 'pointer-events-none absolute inset-0 [&_.cesium-widget]:size-full [&_canvas]:block [&_canvas]:size-full';   // plein écran ; les gestes vont à la scène ; la feuille de style de CesiumJS n'est pas chargée
   cadre.setAttribute('aria-hidden', 'true');                            // décor : l'astre se lit dans la fenêtre Informations
   conteneur.append(cadre);                                              // avant la toile de three.js : dessous
-  const ellipsoide = new Ellipsoid(rayons[0] * 1000, rayons[1] * 1000, rayons[2] * 1000);   // mêmes demi-axes que dans la scène three.js, en mètres
+  const [equateur, , pole] = revolution(rayons);                        // CesiumJS ne dessine que des ellipsoïdes de révolution
+  const ellipsoide = new Ellipsoid(equateur * 1000, equateur * 1000, pole * 1000);   // mêmes demi-axes que la sphère de la scène three.js, en mètres
   Ellipsoid.default = ellipsoide;                                       // ellipsoïde par défaut de CesiumJS : quand le relief revient à sa hauteur réelle, les volumes des carreaux sont recalculés sur lui ; resté WGS84, il les poserait à la taille de la Terre et le globe d'un autre astre disparaîtrait de près
   let widget: CesiumWidget;                                             // globe de CesiumJS
   try {   // CesiumJS refuse de démarrer sans WebGL
