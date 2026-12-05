@@ -40,10 +40,9 @@ test('les couleurs de GEBCO se lisent sur sa palette ; la terre en est loin', ()
   assert.ok(Math.abs(lirePalette(PALETTE, 202, 255, 237).profondeur + 50) < 1);   // entre deux paliers, interpolée
   assert.ok(lirePalette(PALETTE, 51, 204, 102).distance > 50);              // vert des plaines : hors de la palette de la mer
   const memoire = new Map<number, number>();                                // couleurs déjà lues
-  const sortie = new Float32Array(4);                                       // profondeurs lues
-  profondeursPalette(new Uint8ClampedArray([86, 226, 247, 255, 51, 204, 102, 255, 86, 226, 247, 255, 255, 255, 255, 255]), PALETTE, sortie, memoire);   // mer, terre, même mer, fond blanc du service
-  assert.deepEqual([...sortie.subarray(0, 3)], [-500, 0, -500]);            // la terre vaut 0
-  assert.ok(Number.isNaN(sortie[3]));                                       // le blanc est une absence de donnée
+  const sortie = new Float32Array(3);                                       // profondeurs lues
+  profondeursPalette(new Uint8ClampedArray([86, 226, 247, 255, 51, 204, 102, 255, 86, 226, 247, 255]), PALETTE, sortie, memoire);   // mer, terre, même mer
+  assert.deepEqual([...sortie], [-500, 0, -500]);                           // la terre vaut 0
   assert.equal(memoire.size, 2);                                            // chaque couleur cherchée une fois
 });
 

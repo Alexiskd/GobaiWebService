@@ -18,9 +18,6 @@ const PLAFOND = 0.45;
 /** Distance au-delà de laquelle une couleur n'est pas sur la palette de la mer du service : c'est la terre, en unités de couleur (0 à 255). */
 const HORS_PALETTE = 12;
 
-/** Blanc pur, sur les trois couleurs : le fond des images de GEBCO là où sa grille n'a pas de donnée, comme près de l'antiméridien. */
-const BLANC = 255;
-
 /** Lumière de l'ombrage, venue du nord-ouest à 45° au-dessus de l'horizon, dans le repère de l'image (x vers l'est, y vers le sud, z vers le haut). */
 const LUMIERE = [-0.5, -0.5, Math.SQRT1_2] as const;
 
@@ -60,14 +57,10 @@ export function lirePalette(palette: Mer['palette'], r: number, g: number, b: nu
   return meilleur;                                                        // profondeur lue
 }
 
-/**
- * Profondeurs lues sur la palette d'une source (GEBCO) : chaque couleur est cherchée une fois, puis gardée ; hors palette, c'est
- * la terre (0). Le transparent et le blanc pur sont une absence de donnée.
- */
+/** Profondeurs lues sur la palette d'une source (GEBCO) : chaque couleur est cherchée une fois, puis gardée ; hors palette, c'est la terre (0). */
 export function profondeursPalette(pixels: Uint8ClampedArray, palette: Mer['palette'], sortie: Float32Array, memoire: Map<number, number>): void {
   for (let p = 0, o = 0; p < sortie.length; p++, o += 4) {   // chaque pixel
-    const blanc = pixels[o] === BLANC && pixels[o + 1] === BLANC && pixels[o + 2] === BLANC;   // fond du service
-    if (pixels[o + 3] === 0 || blanc) { sortie[p] = Number.NaN; continue; }   // absence de donnée
+    if (pixels[o + 3] === 0) { sortie[p] = Number.NaN; continue; }   // absence de donnée
     const cle = (pixels[o] << 16) | (pixels[o + 1] << 8) | pixels[o + 2];   // couleur en un entier
     let profondeur = memoire.get(cle);                                    // déjà lue ?
     if (profondeur === undefined) {   // couleur nouvelle
@@ -104,7 +97,7 @@ const RAYON = 2;
 
 /**
  * Fond lissé : l'altitude du fond, la terre ramenée au niveau de la mer, moyennée sur un carré de 2 × RAYON + 1 pixels de côté.
- * Les absences de donnée restent hors de la moyenne : au-delà de l'antiméridien, la bande de garde est vide, et un fond mis à zéro
+ * Les absences de donnée restent hors de la moyenne : au bord du monde, l'image n'a pas de bande de garde, et un fond mis à zéro
  * y dresserait une falaise au bord de la tuile, un trait sombre sur la mer.
  */
 function lisser(profondeurs: Float32Array, cote: number): Float32Array {
