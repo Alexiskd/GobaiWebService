@@ -1,4 +1,4 @@
-# Flux temporaire : menu du thème dans la suite complète (diagnostic), et poids des tuiles par niveau (packs, V10).
+# Flux temporaire : la suite complète deux fois en parallèle, sur la branche des tests fiabilisés.
 name: Verrou
 on:
   push:
@@ -6,24 +6,18 @@ on:
 permissions:
   contents: read
 jobs:
-  interface:
+  verrou:
     strategy:
       fail-fast: false
       matrix:
-        essai: [1, 2, 3]
+        essai: [1, 2]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
       - run: npm ci --include=dev --no-audit --no-fund
-      - run: npm run build --workspace frontend && npm run build --workspace backend && cd backend && npx tsc -p tsconfig.json
-      - run: cd backend && node --test dist-tests/test/fairing.e2e.js 2>&1 | grep -E "✔|✖|Error|DIAG|introuvable"
-  mesure:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v5
-      - run: python3 tmp-mesure.py
+      - run: npm run build
+      - run: date -u && npm test

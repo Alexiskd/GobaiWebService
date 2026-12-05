@@ -160,7 +160,6 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     hauteurEcran = hauteur;                                               // gardée pour placer les repères
     renderer.setPixelRatio(renderQuality.resolution(devicePixelRatio));   // résolution accordée par render-quality
     renderer.setSize(largeur, hauteur);                                   // toile à la taille de l'écran
-    { const w = window as unknown as { __redim?: number[][] }; (w.__redim ??= []).push([Math.round(performance.now()), largeur, hauteur, renderer.getPixelRatio()]); }   // essai jetable
     camera.aspect = largeur / hauteur;                                    // proportions de l'image
     camera.updateProjectionMatrix();                                      // projection recalculée
     globe?.ajuster();                                                     // le globe suit, avec son budget de tuiles
@@ -302,7 +301,6 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     }
     for (const [astre, coquille] of enveloppes) coquille.placer(astre, absolue, lumiere.position, ombre, renderQuality.atmosphere, echelle);   // atmosphères sur leur astre, dans sa lumière (EF-406)
     renderer.render(scene, camera);                                       // image dessinée
-    (window as unknown as { __rendu?: number }).__rendu = Math.round(performance.now());   // essai jetable
     premiere ??= instant;                                                 // la première image est dessinée
     if (((!globe || !montre || globe.charge()) && modelePret) || instant - premiere >= ATTENTE) terminer();   // l'écran de chargement s'efface quand le globe a toutes ses tuiles et le modèle est arrivé : leur chargement ne se voit pas (EF-308) ; sans effet ensuite
     reperes.mettreAJour(camera, corps, montres, hauteurEcran);           // repères des astres trop petits pour se voir (EF-105)
