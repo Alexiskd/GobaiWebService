@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';                                          // assertions strictes de Node
 import { after, before, test } from 'node:test';                                  // lanceur de tests de Node
 import { fuseauOuIlEst, observerPage, trouverChrome, TUILE } from './chrome';     // Chrome sans écran, piloté par le test ; couleur de la tuile d'essai
-import { pixel } from './png';                                                    // lecture d'une capture d'écran
+import { medianeAutour, pixel } from './png';                                     // lecture d'une capture d'écran
 import { lancerServeur, type Serveur } from './serveur';                          // serveur compilé, démarré pour le test
 
 const chrome = trouverChrome();                                                   // navigateur présent sur la machine, '' sinon
@@ -65,7 +65,7 @@ test('CesiumJS dessine la Terre avec sa couche fusionnée, ses calques et son re
   const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
   const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, { attendre: 4000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // ouverture, tuiles, puis clic sur le lien
   assert.deepEqual(vu.messages, []);                                              // rien en console, CesiumJS compris (ENF-21)
-  const centre = pixel(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);       // pixel du centre de l'écran
+  const centre = medianeAutour(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);   // couleur du centre de l'écran, hors des traits des frontières et des littoraux
   assert.ok(teinteDeLaTuile(centre), `au centre, ${centre.join(', ')} : la couche de la Terre n'y est pas dessinée`);   // la tuile servie couvre le globe
   const avant = JSON.parse(String(vu.lus[1])) as Attribution;                     // page avant le clic
   assert.equal(avant.lien, 'Attribution des données');                            // lien visible, dans la langue de la visite
