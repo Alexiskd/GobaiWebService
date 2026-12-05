@@ -1,4 +1,4 @@
-# Flux temporaire : causes des tests instables (menu du thème, captures vides), sur l'arbre de main.
+# Flux temporaire : menu du thème dans la suite complète (diagnostic), et poids des tuiles par niveau (packs, V10).
 name: Verrou
 on:
   push:
@@ -6,9 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  verrou:
+  interface:
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -16,7 +20,10 @@ jobs:
           node-version-file: .node-version
       - run: npm ci --include=dev --no-audit --no-fund
       - run: npm run build --workspace frontend && npm run build --workspace backend && cd backend && npx tsc -p tsconfig.json
-      - run: cd backend && for i in 1 2 3 4 5 6; do echo "=== THEME $i"; node --test --test-name-pattern="thème choisi" dist-tests/test/fairing.e2e.js 2>&1 | grep -E "✔|✖|Error|DIAG" ; done
-        if: always()
-      - run: cd backend && for i in 1 2 3 4; do echo "=== SCENE $i"; node --test --test-name-pattern="adresse" dist-tests/test/scene.e2e.js 2>&1 | grep -E "✔|✖|Error|DIAG|AssertionError" ; done
-        if: always()
+      - run: cd backend && node --test dist-tests/test/fairing.e2e.js 2>&1 | grep -E "✔|✖|Error|DIAG|introuvable"
+  mesure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tmp-mesure.py
