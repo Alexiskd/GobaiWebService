@@ -35,7 +35,7 @@ const AU_RAS = 1.00001;
  * en hauteurs d'échelle au niveau de référence, la densité du point comprise. Quand le rayon vers le Soleil passe sous la
  * référence, le point est dans l'ombre de l'astre.
  */
-const chapman = Fn(([X, h, mu]: [Node, Node, Node]) => {
+const chapman = Fn(([X, h, mu]: [Node<'float'>, Node<'float'>, Node<'float'>]) => {
   const c = sqrt(X.add(h)).toVar();                                       // racine du rayon du point
   const resultat = float(0).toVar();                                      // épaisseur rendue
   If(mu.greaterThanEqual(0), () => {   // Soleil au-dessus de l'horizon du point
@@ -89,7 +89,7 @@ export function creerAtmosphere(id: string, atmosphere: Atmosphere, rayons: read
   const g = atmosphere.asymetrie;                                         // asymétrie des particules
   const phaseMie = (3 / (8 * Math.PI)) * ((1 - g * g) / (2 + g * g));     // facteur constant de la phase de Cornette-Shanks
   const voile = VOILE[id] ?? VOILE_LEGER;                                 // part du voile devant le sol
-  const nuages = (mu: Node): Node => {   // couleur des nuages sous un Soleil de hauteur donnée
+  const nuages = (mu: Node<'float'>): Node<'vec3'> => {   // couleur des nuages sous un Soleil de hauteur donnée
     const teinte = vec3(nuage?.r ?? 1, nuage?.g ?? 1, nuage?.b ?? 1);     // couleur vue à l'œil nu
     const jour = smoothstep(CREPUSCULE[0], CREPUSCULE[1], mu);            // part de jour
     const eclaire = teinte.mul(mix(vec3(...NUIT), vec3(max(mu, 0).mul(JOUR[1]).add(JOUR[0])), jour));   // jour et nuit
@@ -127,7 +127,7 @@ export function creerAtmosphere(id: string, atmosphere: Atmosphere, rayons: read
       const profondeur = vec3(0).toVar();                                 // épaisseur optique de la caméra au pas en cours
       const moleculaire = vec3(0).toVar();                                // lumière diffusée par les molécules, avant la phase
       const particulaire = vec3(0).toVar();                               // lumière diffusée par les particules, avant la phase
-      Loop({ start: int(0), end: u.pas, type: 'int', condition: '<' }, ({ i }: { i: Node }) => {   // chaque pas du rayon
+      Loop({ start: int(0), end: u.pas, type: 'int', condition: '<' }, ({ i }) => {   // chaque pas du rayon
         const point = o.add(d.mul(debut.add(pas.mul(float(i).add(0.5))))).toVar();   // milieu du pas
         const r = length(point).toVar();                                  // distance au centre
         const n = point.div(r).toVar();                                   // verticale

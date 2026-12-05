@@ -17,10 +17,13 @@ jobs:
       - run: npm ci --include=dev --no-audit --no-fund
       - run: |
           d=node_modules/@types/three/src
-          grep -n "version" node_modules/@types/three/package.json | head -2
-          for f in nodes/tsl/TSLCore.d.ts nodes/utils/LoopNode.d.ts nodes/core/UniformNode.d.ts nodes/math/ConditionalNode.d.ts; do echo "=== $f"; grep -n "export\|Fn\|If\b\|Loop\|select\|uniform\b" $d/$f | head -60; done
-          echo "=== Fn"; grep -n "Fn" -A 4 $d/nodes/tsl/TSLCore.d.ts | head -80
-          echo "=== Node methods"; grep -rn "greaterThanEqual\|addAssign" $d/nodes | head -10
+          echo "=== LoopNode"; cat $d/nodes/utils/LoopNode.d.ts
+          echo "=== StackNode"; grep -n "If\|Else\|ElseIf" $d/nodes/core/StackNode.d.ts | head -20
+          echo "=== Select"; sed -n 20,50p $d/nodes/math/ConditionalNode.d.ts
+          echo "=== Uniform"; sed -n 114,166p $d/nodes/core/UniformNode.d.ts
+          echo "=== assign"; grep -rn "assign:" $d/nodes | head -12
+          echo "=== Node"; grep -n "declare class Node\|interface NodeElements\|type Node<\|export default Node\|class NodeClass" $d/nodes/core/Node.d.ts | head
+          echo "=== colorNode"; grep -rn "colorNode" $d/materials/nodes/NodeMaterial.d.ts | head -4
         if: always()
       - run: npm run build --workspace frontend && npm run build --workspace backend
       - run: node tmp-capture.cjs
