@@ -52,21 +52,25 @@ test('la sphère d’influence de la Lune mesure environ 66 000 km', () => {   /
 
 test('chaque astre sert des positions, jamais d’éléments d’orbite', () => {   // EF-102
   const [soleil, , terre] = assembler(new Map(), new Map(), MAINTENANT);   // Soleil, Vénus, Terre
-  assert.deepEqual(Object.keys(terre).sort(), ['calques', 'couches', 'famille', 'gm', 'id', 'noms', 'parent', 'perivolume', 'rayons', 'relief', 'rotation', 'sens', 'trajet']); // champs du contrat
+  assert.deepEqual(Object.keys(terre).sort(), ['calques', 'continents', 'couches', 'famille', 'gm', 'id', 'noms', 'ombre', 'parent', 'perivolume', 'rayons', 'relief', 'rotation', 'sens', 'trajet']); // champs du contrat
   assert.equal(soleil.trajet, null);                            // le Soleil ne bouge pas
   assert.equal(terre.trajet?.debut, MAINTENANT);                // trajet calculé à partir de maintenant
   assert.equal(terre.trajet?.points.length, 3 * POINTS);        // une révolution en 128 positions
   assert.ok(Math.abs((terre.trajet?.periode ?? 0) / 86_400_000 - 365.26) < 0.01);   // année anomalistique
 });
 
-test('la Terre est servie avec sa rotation, son fond de carte, ses calques et son relief ; le Soleil, sans', () => {   // EF-204, EF-306, EF-307 ; lot 4
+test('la Terre est servie avec sa rotation, son fond de carte, ses calques, son relief, son ombre et ses continents ; le Soleil, sans', () => {   // EF-204, EF-306, EF-307, EF-310, EF-312 ; lot 4
   const [soleil, , terre] = assembler(new Map(), new Map(), MAINTENANT);   // Soleil, Vénus, Terre
   assert.equal(terre.rotation?.debut, MAINTENANT);              // méridien donné à l'instant de la demande
   assert.equal(terre.couches[0]?.id, 'imagerie');               // premier fond de carte : l'imagerie fusionnée
   assert.deepEqual(terre.calques.map((calque) => calque.id), ['littoraux', 'frontieres', 'rues']);   // traits posés sur le fond
   assert.equal(terre.relief?.encodage, 'terrarium');            // relief posé au zoom
+  assert.ok(terre.ombre?.lumieres && terre.ombre.nuages);      // ombre, lumières de la nuit et nuages
+  assert.equal(terre.continents?.lieux.length, 7);              // noms des continents
   assert.equal(soleil.rotation, null);                          // pas encore de rotation pour le Soleil
   assert.deepEqual(soleil.couches, []);                         // ni de carte
   assert.deepEqual(soleil.calques, []);                         // ni de calque
   assert.equal(soleil.relief, null);                            // ni de relief
+  assert.equal(soleil.ombre, null);                             // ni d'ombre
+  assert.equal(soleil.continents, null);                        // ni de continent
 });

@@ -31,6 +31,12 @@
   @apply aria-pressed:bg-primary aria-pressed:text-on-primary aria-pressed:hover:bg-primary;            /* fenêtre ouverte : tuile pleine, au bleu de la marque */
 }
 
+@utility g-text-button {  /* bouton texte, sans fond ni filet (charte p. 8, « Annuler ») : 32 px de haut, rayon de 8 px, au bleu de la marque */
+  @apply t-button inline-flex h-8 shrink-0 items-center rounded-[8px] px-[10px] text-primary;   /* libellé de bouton, sur une ligne */
+  @apply pointer-coarse:h-11;                                                                    /* sous le doigt : cible de 44 px */
+  @apply disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent;              /* désactivé : estompé, sans voile au survol */
+}
+
 @utility g-panel {  /* panneau : fenêtres et menus, rayon de 12 px */
   @apply rounded-[12px] border border-edge bg-panel shadow-hud;   /* surface opaque, filet fin, ombre portée */
 }

@@ -1,6 +1,7 @@
 import { Drawer } from '@base-ui/react/drawer';                                                              // feuille accessible de Base UI : elle monte du bas et se referme d'un glissement
 import { useState, useSyncExternalStore } from 'react';                                                      // état et abonnement de React
-import { basculer, fenetreOuverte, fenetres, sAbonner, type IdFenetre } from '../fenetres/fenetres.ts';      // fenêtres et fenêtre ouverte
+import { basculerOmbre, ombreActive, sAbonnerALOmbre } from '../../engines/systeme-solaire/ombre.ts';      // bouton Ombre
+import { basculer, fenetreOuverte, fenetresDeLaBarre, fenetresDuMenu, sAbonner, type IdFenetre } from '../fenetres/fenetres.ts';   // fenêtres et fenêtre ouverte
 import { IconeCoche, IconeMenu } from '../kit/Icone.tsx';                                                    // icônes du kit
 import { textes } from '../langues/langues.ts';                                                              // textes de l'interface dans la langue de la visite
 import { choisirTheme, choixEnCours, choixPossibles, sAbonnerAuChoix } from '../theme/theme.ts';             // choix du thème
@@ -8,12 +9,20 @@ import { choisirTheme, choixEnCours, choixPossibles, sAbonnerAuChoix } from '../
 /** Sur téléphone (charte p. 9) : un seul bouton ⋯, sous le bandeau, et la feuille « Menu » en tuiles qui monte du bas. */
 export function FeuilleMenu() {
   const ouverte = useSyncExternalStore(sAbonner, fenetreOuverte);       // fenêtre ouverte : sa tuile est pleine
+  const ombre = useSyncExternalStore(sAbonnerALOmbre, ombreActive);     // ombre des astres active : sa tuile est pleine
   const choix = useSyncExternalStore(sAbonnerAuChoix, choixEnCours);    // thème choisi : auto, jour ou nuit
   const [montee, monter] = useState(false);                             // la feuille est-elle à l'écran ?
   const aller = (fenetre: IdFenetre): void => {   // une tuile de fenêtre est touchée
     basculer(fenetre);                                                  // sa fenêtre s'ouvre, ou se ferme si elle était ouverte
     monter(false);                                                      // la feuille redescend
   };
+  const tuile = (fenetre: IdFenetre) => (   // tuile d'une fenêtre
+    // pleine tant que sa fenêtre est ouverte
+    <button key={fenetre} type="button" aria-pressed={ouverte === fenetre} onClick={() => aller(fenetre)} className="g-action g-tile">
+      {/* « Astres », « Trajet », « Infos »… */}
+      {textes.boutons[fenetre]}
+    </button>
+  );
   return (
     // racine de la feuille : Base UI gère l'ouverture, le glissement vers le bas, le clavier et le retour du focus
     <Drawer.Root open={montee} onOpenChange={monter}>
@@ -34,16 +43,17 @@ export function FeuilleMenu() {
             <Drawer.Content>
               {/* nom de la feuille, pour les lecteurs d'écran */}
               <Drawer.Title className="sr-only">{textes.menu}</Drawer.Title>
-              {/* tuiles des fenêtres, par trois : Astres, Trajet, Infos, puis Données, Node, Galerie */}
+              {/* tuiles par trois, dans l'ordre du dessin : Astres, Trajet, Infos, puis Ombre, Données, Node, puis Galerie */}
               <div className="grid grid-cols-3 gap-[9px]">
-                {/* une tuile par fenêtre */}
-                {fenetres.map((fenetre) => (
-                  // pleine tant que sa fenêtre est ouverte
-                  <button key={fenetre} type="button" aria-pressed={ouverte === fenetre} onClick={() => aller(fenetre)} className="g-action g-tile">
-                    {/* « Astres », « Trajet », « Infos »… */}
-                    {textes.boutons[fenetre]}
-                  </button>
-                ))}
+                {/* fenêtres de la barre d'outils */}
+                {fenetresDeLaBarre.map(tuile)}
+                {/* Ombre : pleine tant que l'ombre des astres est active ; la feuille reste montée, l'ombre change sous les yeux (6.5) */}
+                <button type="button" aria-pressed={ombre} onClick={() => basculerOmbre(performance.now())} className="g-action g-tile">
+                  {/* « Ombre » */}
+                  {textes.ombre}
+                </button>
+                {/* fenêtres du menu ⋯ */}
+                {fenetresDuMenu.map(tuile)}
               </div>
               {/* choix du thème : un seul à la fois */}
               <div role="radiogroup" aria-labelledby="titre-theme">

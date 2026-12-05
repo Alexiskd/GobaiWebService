@@ -7,6 +7,8 @@ export const fr = {
   fermer: 'Fermer',                         // nom du bouton qui ferme une fenêtre
   distance: 'Distance',                     // distance de la caméra au centre de l'astre de référence (EF-106)
   relief: 'Relief réel',                    // seul niveau de relief, dans la fenêtre Informations (EF-1204)
+  ombre: 'Ombre',                           // bouton d'état de la scène : active ou retire l'ombre des astres (6.5)
+  telecharger: 'Télécharger',               // bouton de chaque fond de carte, dans la fenêtre Données (EF-207)
   chargement: 'Chargement',                  // nom de la barre de l'écran de chargement, pour les lecteurs d'écran
   attribution: 'Attribution des données',   // lien vers les sources des couches dessinées (EF-303)
   boutons: {   // libellés des boutons et des tuiles qui ouvrent une fenêtre (charte p. 9)

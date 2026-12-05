@@ -61,9 +61,9 @@ interface Attribution {
   chemin: string;       // adresse de la page
 }
 
-test('CesiumJS dessine la Terre avec sa couche fusionnée, ses calques et son relief ; le lien d’attribution ouvre la fenêtre Données, qui cite chaque source ; console vide', { skip: sansChrome }, async () => {   // EF-204, EF-301, EF-303, EF-305, EF-306, EF-307, ENF-21
+test('CesiumJS dessine la Terre avec sa couche fusionnée, ses calques et son relief ; le lien d’attribution ouvre la fenêtre Données, qui télécharge le fond de carte et cite chaque source ; console vide', { skip: sansChrome }, async () => {   // EF-204, EF-207, EF-301, EF-303, EF-305, EF-306, EF-307, EF-310, EF-312, ENF-21
   const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
-  const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, { attendre: 4000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // ouverture, tuiles, puis clic sur le lien
+  const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, { molette: -100, fois: 40 }, { attendre: 4000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // descente sous les nuages, tuiles, puis clic sur le lien
   assert.deepEqual(vu.messages, []);                                              // rien en console, CesiumJS compris (ENF-21)
   const centre = medianeAutour(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);   // couleur du centre de l'écran, hors des traits des frontières et des littoraux
   assert.ok(teinteDeLaTuile(centre), `au centre, ${centre.join(', ')} : la couche de la Terre n'y est pas dessinée`);   // la tuile servie couvre le globe
@@ -71,11 +71,33 @@ test('CesiumJS dessine la Terre avec sa couche fusionnée, ses calques et son re
   assert.equal(avant.lien, 'Attribution des données');                            // lien visible, dans la langue de la visite
   const apres = JSON.parse(String(vu.lus[2])) as Attribution;                     // page après le clic
   assert.equal(apres.chemin, '/donnees');                                         // la fenêtre Données a son adresse
+  assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger/);               // le fond de carte de la Terre, avec son bouton de téléchargement (EF-207)
   assert.match(apres.fenetre, /IGN – Orthophotographies.*Licence Ouverte Etalab 2\.0/);   // la source la plus prioritaire et son attribution
   assert.match(apres.fenetre, /© swisstopo.*CC-BY 4\.0 scne\.es.*CC BY 4\.0.*CC0/);       // les sources des pays voisins, dans l'ordre
   assert.match(apres.fenetre, /GEBCO_2026 Grid.*ETOPO 2022 15 Arc-Second.*Sentinel-2 cloudless 2016.*EOX IT Services GmbH/);   // la carte marine, de près puis de loin, puis la source du monde entier
   assert.match(apres.fenetre, /EOX IT Services GmbH.*Made with Natural Earth.*OpenFreeMap © OpenMapTiles Data from OpenStreetMap/);   // puis les calques : frontières et littoraux, une fois, puis les rues
   assert.match(apres.fenetre, /OpenStreetMap.*Terrain Tiles – AWS Open Data.*ArcticDEM terrain data.*U\.S\. Geological Survey\./);   // puis le relief, avec chaque jeu de données exigé (EF-307)
+  assert.match(apres.fenetre, /U\.S\. Geological Survey\..*Global Imagery Browse Services.*Natural Earth III clouds.*Made with Natural Earth\./);   // puis les lumières de la nuit, les nuages et les noms des continents (EF-310, EF-312)
+});
+
+/** Nom de continent affiché : son texte et le centre de son cadre, en pixels. */
+interface NomAffiche {
+  texte: string;        // nom, tel qu'il est écrit dans la page
+  x: number;            // abscisse du centre
+  y: number;            // ordonnée du centre
+}
+
+test('les noms des continents se posent sur la Terre, au centre de leur continent, puis s’effacent quand la caméra descend', { skip: sansChrome }, async () => {   // EF-312
+  const lire = "JSON.stringify([...document.querySelectorAll('div[aria-hidden=\"true\"] > span.t-overline')].filter((nom) => !nom.hidden && Number(getComputedStyle(nom).opacity) > 0.5).map((nom) => { const cadre = nom.getBoundingClientRect(); return { texte: nom.textContent, x: cadre.left + cadre.width / 2, y: cadre.top + cadre.height / 2 }; }))";   // noms bien visibles
+  const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, { lire }, { molette: -1000, fois: 40 }, { attendre: 2000 }, { lire }] });   // à l'ouverture, puis au sol
+  assert.deepEqual(vu.messages, []);                                              // console vide
+  const loin = JSON.parse(String(vu.lus[0])) as NomAffiche[];                     // noms vus à l'ouverture
+  assert.ok(loin.length > 0, 'aucun nom de continent sur la Terre cadrée');       // la face visible porte au moins un continent
+  for (const { texte, x, y } of loin) {   // chaque nom affiché
+    assert.ok(['Afrique', 'Amérique du Nord', 'Amérique du Sud', 'Antarctique', 'Asie', 'Europe', 'Océanie'].includes(texte), texte);   // un continent, en français
+    assert.ok(Math.hypot(x - 640, y - 360) < 180, `${texte} en ${Math.round(x)}, ${Math.round(y)} : hors de la Terre`);   // sur la Terre, qui fait 180 px de rayon
+  }
+  assert.deepEqual(JSON.parse(String(vu.lus[1])), []);                            // au sol, plus aucun nom de continent
 });
 
 test('à la molette, la caméra descend jusqu’à 100 m du sol, où les tuiles couvrent tout l’écran', { skip: sansChrome }, async () => {   // EF-301 ; zoom continu (P3)

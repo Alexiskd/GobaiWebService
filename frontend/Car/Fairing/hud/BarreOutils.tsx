@@ -1,12 +1,14 @@
 import { Toolbar } from '@base-ui/react/toolbar';                                                    // barre d'outils accessible de Base UI
 import { useSyncExternalStore } from 'react';                                                        // abonnement de React
+import { basculerOmbre, ombreActive, sAbonnerALOmbre } from '../../engines/systeme-solaire/ombre.ts';  // bouton Ombre
 import { basculer, fenetreOuverte, fenetresDeLaBarre, sAbonner } from '../fenetres/fenetres.ts';     // fenêtres ouvertes par la barre
 import { textes } from '../langues/langues.ts';                                                      // textes de l'interface dans la langue de la visite
 import { MenuPlus } from './MenuPlus.tsx';                                                           // menu ⋯
 
-/** Barre d'outils de l'ordinateur (charte p. 9) : Astres, Trajet, Infos, puis le menu ⋯. Le bouton Ombre la rejoindra avec la scène. */
+/** Barre d'outils de l'ordinateur (charte p. 9) : Astres, Trajet, Infos, Ombre, puis le menu ⋯. */
 export function BarreOutils() {
   const ouverte = useSyncExternalStore(sAbonner, fenetreOuverte);   // fenêtre ouverte, ou aucune
+  const ombre = useSyncExternalStore(sAbonnerALOmbre, ombreActive); // ombre des astres active, ou non
   const effacee = ouverte === 'itineraire';                         // la barre s'efface tant que l'Itinéraire est ouvert (6.2)
   return (
     // en bas à gauche ; masquée sur téléphone, où le bouton ⋯ et la feuille Menu la remplacent ; effacée, elle ne reçoit ni clic ni focus
@@ -19,6 +21,11 @@ export function BarreOutils() {
           {textes.boutons[fenetre]}
         </Toolbar.Button>
       ))}
+      {/* Ombre : active ou retire l'ombre des astres, globe compris (6.5) ; enfoncé tant qu'elle est active */}
+      <Toolbar.Button aria-pressed={ombre} onClick={() => basculerOmbre(performance.now())} className="g-action g-tool">
+        {/* « Ombre » */}
+        {textes.ombre}
+      </Toolbar.Button>
       {/* bouton ⋯ et son menu */}
       <MenuPlus />
     </Toolbar.Root>
