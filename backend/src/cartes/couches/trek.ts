@@ -15,6 +15,17 @@ const COULEURS_DE_LA_LUNE: Teinte = {
 };
 
 /**
+ * Couleurs de Vénus (EF-405) : la mosaïque colorisée de Magellan servie par Venus Trek, ramenée à 1 024 × 512 pixels et importée
+ * dans le projet ; elle colore la mosaïque radar à 75 m, grise, comme la mosaïque colorisée qui la porte en dessous.
+ */
+const COULEURS_DE_VENUS: Teinte = {
+  nom: 'Magellan SAR – Mosaïque colorisée',                             // nom de la source
+  image: '/textures/venus-couleurs.webp',                               // image servie par le site
+  credit: 'NASA/JPL/USGS – Magellan SAR, mosaïque colorisée · Venus Trek, NASA Solar System Treks',   // équipes de la mission, puis le service
+  lien: 'https://trek.nasa.gov/venus/',                                 // portail de Vénus
+};
+
+/**
  * Accord de LROC sur Kaguya, mesuré sur 24 tuiles du niveau 3 entre 45° nord et 45° sud (1,5 million de pixels) : même clarté
  * moyenne et même contraste, soit 0,76 × LROC + 0,04, que CesiumJS écrit en luminosité 0,83 puis contraste 0,92.
  */
@@ -70,7 +81,8 @@ function imagerie(...sources: Source[]): Couche[] {
  * MESSENGER, fond par défaut de l'ancienne version ; Mars dans la mosaïque en couleurs de Viking ; Cérès dans la mosaïque de la
  * caméra de Dawn. La Lune (EF-402) : la mosaïque de la caméra TC de Kaguya, ses zones vides comblées par celle de LROC WAC,
  * placée dessous et accordée sur elle, Kaguya s'effaçant vers les pôles de 70° à 84°, où ses bandes d'orbites diffèrent ; les deux
- * en couleurs du CGI Moon Kit. Vénus et les satellites de Jupiter et de Saturne arrivent avec leurs PR du lot 5.
+ * en couleurs du CGI Moon Kit. Vénus (EF-405) : la mosaïque radar à 75 m de Magellan, en couleurs de sa mosaïque colorisée, placée
+ * dessous pour combler ses bandes vides. Les satellites de Jupiter et de Saturne arrivent avec leur PR du lot 5.
  */
 export const couchesTrek: Readonly<Record<string, readonly Couche[]>> = {
   mercure: imagerie(trek({ id: 'messenger-mdis-couleurs', nom: 'MESSENGER MDIS – Couleurs renforcées', corps: 'Mercury', produit: 'Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m', format: 'jpg', dernier: 7, equipes: 'NASA/JHUAPL/Carnegie Institution of Washington – MESSENGER MDIS', portail: 'mercury' })),   // 665 m par pixel, niveaux 0 à 7
@@ -79,5 +91,9 @@ export const couchesTrek: Readonly<Record<string, readonly Couche[]>> = {
   lune: imagerie(   // la Lune : Kaguya, puis LROC dessous
     trek({ id: 'kaguya-tc', nom: 'Kaguya TC – Mosaïque globale', corps: 'Moon', produit: 'Kaguya_TCortho_Mosaic_Global_4096ppd', format: 'png', dernier: 10, equipes: 'JAXA/SELENE – Kaguya Terrain Camera', portail: 'moon', teinte: COULEURS_DE_LA_LUNE, poles: [70, 84] }),   // 4 096 pixels par degré au plus fin, zones vides transparentes, niveaux 0 à 10
     trek({ id: 'lroc-wac', nom: 'LROC WAC – Mosaïque globale', corps: 'Moon', produit: 'LRO_WAC_Mosaic_Global_303ppd_v02', format: 'jpg', dernier: 8, equipes: 'NASA/GSFC/Arizona State University – LRO LROC WAC', portail: 'moon', couleurs: LROC_SUR_KAGUYA, teinte: COULEURS_DE_LA_LUNE }),   // 100 m par pixel, sans trou, niveaux 0 à 8
+  ),
+  venus: imagerie(   // Vénus : le radar à 75 m, puis la mosaïque colorisée dessous
+    trek({ id: 'magellan-sar-75m', nom: 'Magellan SAR – Mosaïque à 75 m', corps: 'Venus', produit: 'Venus_Magellan_LeftLook_mosaic_global_75m', format: 'png', dernier: 10, equipes: 'NASA/JPL/USGS – Magellan SAR', portail: 'venus', teinte: COULEURS_DE_VENUS }),   // 75 m par pixel, bandes vides transparentes, niveaux 0 à 10
+    trek({ id: 'magellan-sar-couleurs', nom: 'Magellan SAR – Mosaïque colorisée', corps: 'Venus', produit: 'Venus_Magellan_C3-MDIR_Colorized_Global_Mosaic_4641m', format: 'png', dernier: 4, equipes: 'NASA/JPL/USGS – Magellan SAR, mosaïque colorisée', portail: 'venus' }),   // 4 641 m par pixel, sans trou, niveaux 0 à 4
   ),
 };

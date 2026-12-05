@@ -3,6 +3,7 @@ import { continentsDe } from '../../cartes/continents';       // noms des contin
 import { ombreDe } from '../../cartes/ombre';                 // ombre de chaque astre
 import { reliefDe } from '../../cartes/relief';               // relief de chaque astre
 import type { Astre } from '../../contrat/astres';            // forme servie
+import { atmospheres } from '../catalogue/atmospheres';      // atmosphères des planètes solides
 import { catalogue } from '../catalogue/catalogue';          // astres connus, dans l'ordre du listing
 import { ecritsEnDur } from '../catalogue/ecrits-en-dur';    // Soleil, Terre, Vénus et Lune
 import { rotations } from '../catalogue/rotations';          // rotation des astres dessinés avec leurs cartes
@@ -48,6 +49,7 @@ export function assembler(orbites: ReadonlyMap<number, OrbiteLue>, physiques: Re
       relief: reliefDe(id),                                       // altitudes posées sur le globe au zoom
       ombre: ombreDe(id),                                         // jour et nuit, lumières de la nuit et nuages
       continents: continentsDe(id),                               // noms des continents, à leur centre
+      atmosphere: atmospheres[id] ?? null,                        // atmosphère dessinée sur le globe
     });
   }
   return astres;                                                  // listing complet

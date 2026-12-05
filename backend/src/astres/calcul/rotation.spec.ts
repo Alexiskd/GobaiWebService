@@ -46,8 +46,8 @@ test('le méridien de Greenwich suit l’angle de rotation de la Terre à moins 
   assert.ok(Math.abs(ecart) < 0.15, `${ecart}`);                          // une dizaine de kilomètres à l'équateur
 });
 
-test('à J2000, le pôle de Mars est à 317,68° d’ascension droite et 52,89° de déclinaison, celui de Cérès à 291,42° et 66,76°', () => {   // UAI 2009 et 2015
-  for (const [id, ascension, hauteur] of [['mars', 317.68143, 52.8865], ['ceres', 291.418, 66.764]] as const) {   // chaque astre et son pôle
+test('à J2000, le pôle de Mars est à 317,68° d’ascension droite et 52,89° de déclinaison, celui de Cérès à 291,42° et 66,76°, celui de Vénus à 272,76° et 67,16°', () => {   // UAI 2009 et 2015
+  for (const [id, ascension, hauteur] of [['mars', 317.68143, 52.8865], ['ceres', 291.418, 66.764], ['venus', 272.76, 67.16]] as const) {   // chaque astre et son pôle
     const { pole } = rotation(rotations[id], instantDu(2_451_545));       // 1er janvier 2000 à 12 h TT
     assert.ok(Math.abs(ascensionDroite(pole) - ascension) < 1e-9, id);    // ascension droite du pôle
     assert.ok(Math.abs(declinaison(pole) - hauteur) < 1e-9, id);          // déclinaison du pôle
@@ -59,6 +59,12 @@ test('Mercure fait un tour en 58,65 jours, Mars en 24 h 37 min, Cérès en 9 h 4
   assert.ok(Math.abs(periode('mercure') - 58.646) < 0.001);              // résonance 3:2 avec son année
   assert.ok(Math.abs(periode('mars') * 24 * 60 - (24 * 60 + 37.4)) < 0.1);   // jour sidéral martien
   assert.ok(Math.abs(periode('ceres') * 24 * 60 - (9 * 60 + 4.5)) < 0.1);    // 9,074 h
+});
+
+test('Vénus tourne à rebours, un tour en 243,02 jours', () => {   // UAI 2015 : pôle nord du côté nord de l'écliptique, méridien qui recule
+  const periode = 360 / rotations.venus.w[1];                             // jours par tour, négatif à rebours
+  assert.ok(periode < 0);                                                 // rotation rétrograde
+  assert.ok(Math.abs(-periode - 243.0185) < 0.001);                       // jour sidéral de Vénus
 });
 
 test('à J2000, les termes périodiques placent le pôle de la Lune à 266,857° d’ascension droite et 65,641° de déclinaison', () => {   // UAI 2015, valeur connue

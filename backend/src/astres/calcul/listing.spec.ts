@@ -90,6 +90,26 @@ test('Mercure, Mars et Cérès sont servis avec leur rotation et leur mosaïque,
   for (const astre of astres) if (astre.couches.length > 0) assert.ok(astre.rotation, astre.id);   // une carte se pose sur un astre qui tourne
 });
 
+test('Vénus est servie avec sa rotation, sa mosaïque et son atmosphère ; la Terre et Mars ont la leur, sans nuages opaques ; ni le Soleil, ni Mercure, ni la Lune', () => {   // EF-405, EF-406
+  const astres = assembler(                                     // Mercure et Mars, avec les astres écrits en dur
+    new Map([[199, lue(5.79e7, GM_SOLEIL + 22_031.86)], [499, lue(2.28e8, GM_SOLEIL + 42_828.37)]]),   // orbites lues
+    new Map([[199, BOULE], [499, BOULE]]),                      // deux tailles
+    MAINTENANT,                                                 // instant des positions
+  );
+  const astre = (id: string) => astres.find((candidat) => candidat.id === id);   // astre servi
+  const venus = astre('venus');                                 // Vénus, écrite en dur
+  assert.equal(venus?.rotation?.debut, MAINTENANT);             // méridien donné à l'instant de la demande
+  assert.equal(venus?.couches[0]?.id, 'imagerie');              // fond de carte : la mosaïque de Magellan
+  assert.equal(venus?.atmosphere?.nuages?.sommet, 70);          // nuages opaques, sommet vers 70 km
+  assert.ok(venus?.atmosphere?.translucide);                    // translucide au zoom
+  for (const id of ['terre', 'mars']) {   // les deux autres planètes solides qui ont une atmosphère
+    assert.ok(astre(id)?.atmosphere, id);                       // dessinée sur leur globe
+    assert.equal(astre(id)?.atmosphere?.nuages, null, id);      // sans couche opaque
+    assert.equal(astre(id)?.atmosphere?.translucide, null, id); // entière à toute altitude
+  }
+  for (const id of ['soleil', 'mercure', 'lune']) assert.equal(astre(id)?.atmosphere, null, id);   // pas d'atmosphère dessinée
+});
+
 test('la Lune montre toujours la même face à la Terre, à la libration près, tout au long d’un mois', () => {   // EF-409 : rotation et orbite d'accord
   for (let jour = 0; jour < 30; jour += 2) {   // un jour sur deux
     const instant = MAINTENANT + jour * 86_400_000;                  // instant de l'essai
