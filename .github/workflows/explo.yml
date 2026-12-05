@@ -1,0 +1,14 @@
+# Flux temporaire : cartes des satellites, rotations de l'UAI, modèles de Phobos et Deimos.
+name: Explo
+on:
+  push:
+    branches: ['tmp/verrou-lot-02']
+permissions:
+  contents: read
+jobs:
+  explo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install --quiet pillow numpy && python3 explo.py
