@@ -36,6 +36,7 @@ async function session(site, chemin, { heure = 0, tel = false, profond = false, 
     };
     const cliquer = async (selecteur) => { const c = await evaluer(`(() => { const r = document.querySelector(${JSON.stringify(selecteur)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`); await envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', ...c }); await envoyer('Input.dispatchMouseEvent', { type: 'mousePressed', ...c, button: 'left', clickCount: 1 }); await envoyer('Input.dispatchMouseEvent', { type: 'mouseReleased', ...c, button: 'left', clickCount: 1 }); };
     const molette = async (fois, delta) => { for (let k = 0; k < fois; k += 1) { await envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 360, deltaX: 0, deltaY: delta }); await pause(60); } };
+    for (const ms of [0, 500, 1000, 2000, 4000]) { await pause(ms); console.log('ETAT', ms, await evaluer("JSON.stringify({ cesium: !!window.__cesium, erreurs: window.__erreurs ?? [], lien: document.querySelector('a[href=\"/donnees\"]')?.hidden === false })"), await evaluer(DIAG)); }
     await pause(9000); const ouverture = await evaluer(DIAG); console.log('DIAG', nom, 'ouverture', ouverture); console.log('INFOS', nom, await evaluer(INFOS)); await capturer(`${nom}${tel ? '-tel' : ''}-ouverture`);
     if (profond) {
       const { lon, lat, rayon } = JSON.parse(ouverture);
@@ -57,17 +58,16 @@ async function session(site, chemin, { heure = 0, tel = false, profond = false, 
 }
 (async () => {
   fs.mkdirSync('/tmp/telechargements', { recursive: true });
-  const serveur = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, PORT: '4321' }, stdio: 'inherit' });
-  const site = 'http://127.0.0.1:4321';
+  const { lancerSources } = require('./backend/dist-tests/test/sources.js');
+  const sources = await lancerSources();
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'cache-'));
+  const serveur = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, PORT: '4322', HORIZONS_URL: `${sources.url}/horizons.api`, USGS_URL: `${sources.url}/usgs.csv`, CACHE_ASTRES: cache }, stdio: 'inherit' });
+  const site = 'http://127.0.0.1:4322';
   try {
     for (let i = 0; i < 50; i += 1) { try { if ((await fetch(site + '/api/v1/health')).ok) break; } catch {} await pause(200); }
-    await pause(5000);
+    await pause(3000);
     const texte = await (await fetch(site + '/api/v1/astres')).text(); const { astres } = JSON.parse(texte);
-    for (const a of astres) if (a.couches.length || a.rotation) console.log('LISTING', a.id, JSON.stringify(a.rayons), a.couches.map((c) => c.sources.map((s) => `${s.id}:${s.grille}:${s.niveaux}`).join('+')).join(' '), a.rotation ? 'rotation ' + a.rotation.vitesse : '-', 'ombre', a.ombre ? 'oui' : 'non');
-    await session(site, '/mars', { profond: true, telecharger: true });
-    await session(site, '/mercure', { profond: true, telecharger: true });
-    await session(site, '/ceres', { profond: true });
-    await session(site, '/', {});
-    await session(site, '/mars', { heure: 12, tel: true });
-  } finally { serveur.kill(); }
+    for (const a of astres) if (a.couches.length || a.rotation) console.log('LISTING', a.id, JSON.stringify(a.rayons), a.couches.length, a.rotation ? 'rotation' : '-', a.perivolume);
+    await session(site, '/mars', {});
+  } finally { serveur.kill(); await sources.arreter(); }
 })();
