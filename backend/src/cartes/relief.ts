@@ -1,4 +1,5 @@
 import type { Relief } from '../contrat/cartes';                      // forme servie
+import { sourcesDAltitudes } from './altitudes/sources';               // derniers niveaux servis par le serveur
 
 /**
  * Attribution exigée par les données de Terrain Tiles (tilezen/joerd, docs/attribution.md, « Required attribution »),
@@ -25,6 +26,7 @@ const CREDIT = [   // une ligne par jeu de données
  */
 const TERRE: Relief = {
   nom: 'Terrain Tiles – AWS Open Data',                                 // nom de la source
+  grille: 'web-mercator',                                               // tuiles Web Mercator
   tuiles: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',   // copie publique, ouverte au navigateur (CORS)
   encodage: 'terrarium',                                                // altitudes codées sur trois couleurs
   niveaux: [4, 15],                                                     // lu à partir du niveau 4, au pas des carreaux dessinés vers 150 km d'altitude ; le niveau 16 n'existe pas
@@ -34,7 +36,34 @@ const TERRE: Relief = {
   lien: 'https://registry.opendata.aws/terrain-tiles/',                 // page de la source
 };
 
-/** Relief servi avec un astre : la Terre seule au lot 4 ; la Lune, Mars et Mercure viendront au lot 5 (EF-403). */
+/**
+ * Relief d'un astre de NASA Trek (EF-403) : ses altitudes, réencodées par le serveur en tuiles Terrarium de la grille géographique,
+ * lues entre les niveaux qu'il sert, et montées en fondu comme sur la Terre.
+ */
+function trek(astre: string, nom: string, credit: string, lien: string): Relief {
+  const { premier, dernier } = sourcesDAltitudes[astre];               // niveaux servis
+  return {   // relief servi
+    nom,                                                                // nom de la source
+    grille: 'geographique',                                             // deux tuiles au premier niveau
+    tuiles: `/api/v1/cartes/relief/${astre}/{z}/{x}/{y}`,               // route du serveur, sur la même origine
+    encodage: 'terrarium',                                              // altitudes codées sur trois couleurs
+    niveaux: [premier, dernier],                                        // à partir des carreaux dessinés vers 150 km, jusqu'au dernier niveau servi
+    apparition: TERRE.apparition,                                       // même fondu que la Terre
+    plancher: null,                                                     // pas de mer
+    credit,                                                             // équipes de la mission, puis le service
+    lien,                                                               // portail de l'astre
+  };
+}
+
+/** Reliefs servis avec les astres : la Terre, puis les astres de NASA Trek. */
+const RELIEFS: Readonly<Record<string, Relief>> = {
+  terre: TERRE,                                                         // Terrain Tiles
+  lune: trek('lune', 'LRO LOLA – Modèle numérique de terrain', 'NASA/GSFC – LRO LOLA · Moon Trek, NASA Solar System Treks', 'https://trek.nasa.gov/moon/'),   // 1 737 km de rayon
+  mars: trek('mars', 'MOLA et HRSC – Modèle numérique de terrain', 'NASA/JPL/GSFC – MGS MOLA ; ESA/DLR/FU Berlin – Mars Express HRSC · Mars Trek, NASA Solar System Treks', 'https://trek.nasa.gov/mars/'),   // 3 396 km
+  mercure: trek('mercure', 'MESSENGER – Modèle numérique de terrain de l’USGS', 'NASA/JHUAPL/Carnegie Institution of Washington – MESSENGER ; USGS · Mercury Trek, NASA Solar System Treks', 'https://trek.nasa.gov/mercury/'),   // 2 440 km
+};
+
+/** Relief servi avec un astre (EF-307, EF-403) ; aucun pour un astre sans altitudes. */
 export function reliefDe(id: string): Relief | null {
-  return id === 'terre' ? TERRE : null;                                 // les autres astres restent lisses
+  return RELIEFS[id] ?? null;                                           // les autres astres restent lisses
 }

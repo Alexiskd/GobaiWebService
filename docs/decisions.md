@@ -153,6 +153,10 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 5 déc. 2026 | 5 | Nuit des autres astres solides : noire à toute altitude, comme celle de leur sphère three.js éclairée par le seul Soleil ; sans couche noire, CesiumJS y laisse 0,3 de la lumière du jour. Le fondu de l'ombre au zoom, les lumières de la nuit et les nuages restent propres à la Terre (5.3) ; le bouton Ombre agit sur tous les astres | EF-409 ; EF-310 et EF-311 (5.3) ; 6.5 |
 | 5 déc. 2026 | 5 | Carte du monde téléchargée d'un astre de NASA Trek : tuiles du niveau 3 (16 × 8), déjà équirectangulaires, pôles compris, en 4 096 × 2 048 pixels comme pour la Terre | EF-207 |
 | 5 déc. 2026 | 5, 6 | EF-203 passe au lot 6, avec les couches des géantes : appliqué au lot 5, il retirerait de la scène le Soleil, les géantes et tout astre encore sans carte | Décision du lot 4 précisée |
+| 5 déc. 2026 | 5 | EF-404 (Souhaité) passe à la dernière PR du lot 5 : la fenêtre Caractéristiques n'existe pas encore | Plan du lot 5 |
+| 5 déc. 2026 | 5 | Lune (EF-402) : la mosaïque de la caméra TC de Kaguya (Moon Trek, PNG, niveaux 0 à 10), ses zones vides transparentes, sur celle de LROC WAC (JPEG, niveaux 0 à 8), qui les comble ; LROC est accordée à Kaguya en clarté moyenne et en contraste, mesurés sur 24 tuiles du niveau 3 entre 45° N et 45° S. Les deux prennent les couleurs SVS : la carte en couleurs du CGI Moon Kit (Scientific Visualization Studio de la NASA, 2025), tirée de LROC, importée dans le projet en 2 048 × 1 024 pixels ; chaque tuile garde sa clarté et en prend la teinte et la saturation. Kaguya s'efface vers les pôles, où ses bandes d'orbites diffèrent, laissant LROC aux pôles : « pôles fondus avec Kaguya » | EF-402 ; 8.1 |
+| 5 déc. 2026 | 5 | Relief (EF-403) : les altitudes LOLA de la Lune, MOLA et HRSC de Mars, MESSENGER de Mercure, lues sur les ImageServer de NASA Trek par le serveur et réencodées en tuiles Terrarium de la grille géographique, servies sous `/api/v1/cartes/relief/<astre>/<z>/<x>/<y>`. Seules les tuiles des carreaux dessinés quand le relief commence à monter sont servies : à partir de 22,5° pour la Lune, dont LOLA fait les plus grandes en près d'une minute sans qu'elles se voient, de 45° pour Mars et Mercure. Les niveaux 3 à 5 de la Lune sont préchargés dans BP au démarrage, sans retarder l'ouverture ; Mars et Mercure sont faits à leur première demande et gardés aussi dans BP, comme dans l'ancienne version (« même moteur »). BP reprend les tables de l'ancienne version (`moon_relief_tiles`, `body_relief_tiles`), à l'adresse `DATABASE_URL` ; sans elle, le relief n'est gardé qu'en mémoire. Une source muette laisse l'endroit plat, sans erreur | EF-403 ; 8.2 ; annexe C (BP : données gardées) ; ancienne version |
+| 5 déc. 2026 | 5 | Rotation de la Lune : éléments de l'UAI 2015 avec leurs treize termes périodiques, qui déplacent son pôle de près de 4° ; sa face visible reste tournée vers la Terre, à la libration près | EF-409 ; EF-103 |
 
 ## Valeurs provisoires
 
@@ -183,6 +187,8 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | Noms des continents | Entiers au-dessus de 3 000 km, effacés sous 1 500 km ; entiers sur un globe de plus de 150 px de rayon à l'écran, effacés sous 100 px ; effacés vers l'horizon, du cosinus 0,5 au cosinus 0,25 | À la vue, sur téléphone surtout |
 | Nuages | 2 048 × 1 024 pixels, WebP gris de 334 ko | À la vue, de l'espace |
 | Carte du monde téléchargée | Niveau 4 : 4 096 × 2 048 pixels, en PNG | À l'usage |
+| Couleurs de la Lune | Kaguya effacée de 70° à 84° de latitude ; LROC en luminosité 0,83 puis contraste 0,92 ; carte SVS en WebP de 188 ko | À la vue, aux pôles et sur les mers |
+| Relief des astres de NASA Trek | Même fondu que la Terre ; lu à partir du niveau 3 pour la Lune, 2 pour Mars et Mercure ; derniers niveaux 8 (Lune, Mars) et 6 (Mercure) ; Lune préchargée du niveau 3 au niveau 5 ; 64 Mo de tuiles en mémoire au serveur, 2 téléchargements à la fois pour le préchargement ; une minute au plus pour une tuile de NASA Trek | À la vue, et à la durée du premier préchargement |
 
 ## Questions ouvertes
 
@@ -207,7 +213,7 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 - **Lot 2** : tranché, voir les décisions ; restent les valeurs claire et sombre du bleu en thème jour, absentes de la charte : elles seront fixées avec le premier bouton plein.
 - **Lot 3** : V5 et le secours des sources sont tranchés (voir les décisions) ; restent : vidéo Artemis II à fournir (l'écran de chargement l'attend) ; « 54 px avec l'astre visé » (charte p. 3) ; sons (« le son est toujours actif », 6.7, sans qu'aucun son soit décrit).
 - **Lot 4** : V4, V6, la licence de Sentinel-2 et la liste des sources par pays sont tranchés (voir les décisions) ; reste l'essai sur iPhone en WebGPU (ENF-13).
-- **Lot 5** : V10 et lieu d'hébergement des packs ; BP en schéma neuf ou données gardées ; Phobos et Deimos affichés par défaut.
+- **Lot 5** : V10 et lieu d'hébergement des packs ; Phobos et Deimos affichés par défaut. BP : données gardées, voir les décisions du lot 5 ; aucune base Postgres n'existe aujourd'hui sur le compte Render : le préchargement du relief de la Lune commence quand `DATABASE_URL` est réglée sur le service.
 - **Lot 7** : V3, V7 ; aspect de la navball, absente de la charte.
 - **Lot 8** : moteur d'itinéraire et recherche d'adresses (aucune source au chapitre 8) ; identifiants des partenaires de réservation.
 - **Lot 10** : image du Mème à fournir.

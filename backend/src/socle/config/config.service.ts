@@ -29,4 +29,7 @@ export class ConfigService {   // service partagé par tout le serveur
 
   /** Dossier du cache disque des listings d'astres, rempli au démarrage (8.2). */
   readonly dossierCache = process.env.CACHE_ASTRES ?? join(process.cwd(), 'backend', 'cache');
+
+  /** Adresse de BP, la base Render du projet (8.2), donnée par Render ; sans elle, le relief des autres astres n'est gardé qu'en mémoire. */
+  readonly base = process.env.DATABASE_URL?.trim() || null;
 }
