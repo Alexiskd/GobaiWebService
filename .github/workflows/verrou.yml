@@ -1,4 +1,4 @@
-# Flux temporaire : build, compilation des tests, puis captures de la scène avec de fausses sources.
+# Flux temporaire : build, compilation des tests, puis le test /mars rejoué avec ses captures.
 name: Verrou
 on:
   push:
@@ -16,5 +16,5 @@ jobs:
           node-version-file: .node-version
       - run: npm run build
       - run: cd backend && npx tsc -p tsconfig.json
-      - run: node tmp-capture.cjs
+      - run: node tmp-e2e.cjs
         if: always()
