@@ -6,7 +6,7 @@ import { affiches, cache, desencombrer, reference } from './visibilite.ts';   //
 
 /** Astre d'essai, réduit à ce que les règles lisent. */
 function astre(id: string, parent: string | null, perivolume: number | null): Astre {
-  return { id, parent, perivolume, noms: { fr: id, en: id }, famille: 'satellite', rayons: [1, 1, 1], sens: 'direct', gm: null, trajet: null, rotation: null, couches: [], calques: [], relief: null, ombre: null, continents: null, atmosphere: null }; // le reste ne sert pas ici
+  return { id, parent, perivolume, noms: { fr: id, en: id }, famille: 'satellite', rayons: [1, 1, 1], sens: 'direct', gm: null, trajet: null, rotation: null, couches: [], calques: [], relief: null, ombre: null, continents: null, atmosphere: null, modele: null }; // le reste ne sert pas ici
 }
 
 /** Le Soleil au centre, la Terre à 150 millions de km, la Lune à 384 400 km de la Terre, Vénus à 108 millions de km. */

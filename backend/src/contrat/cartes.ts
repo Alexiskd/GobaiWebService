@@ -44,7 +44,7 @@ export interface Source {
   id: string;                     // identifiant stable : « ign-orthophotos »
   nom: string;                    // nom de la source, le même dans toutes les langues
   grille: Grille;                 // découpage de ses tuiles ; Web Mercator pour une source qui a une emprise ou une carte marine
-  tuiles: string;                 // adresse d'une tuile, avec {z}, {x} et {y} ; pour la carte marine, son cadre {ouest}, {sud}, {est}, {nord} en mètres Web Mercator et son côté {cote} en pixels
+  tuiles: string;                 // adresse d'une tuile, avec {z}, {x} et {y}, ou pour un WMS de la grille géographique son cadre {westDegrees}, {southDegrees}, {eastDegrees}, {northDegrees}, que CesiumJS remplit ; pour la carte marine, son cadre {ouest}, {sud}, {est}, {nord} en mètres Web Mercator et son côté {cote} en pixels
   bord: string | null;            // adresse d'une image du bord de l'emprise, avec son cadre {ouest}, {sud}, {est}, {nord} en mètres Web Mercator et son côté {cote} en pixels ; null : les tuiles servent aussi au bord
   debit: number | null;           // images du bord demandées par seconde, au plus, sous la limite du service ; null : sans limite
   blanc: boolean;                 // le blanc pur marque l'absence de donnée dans les images du bord : il devient transparent

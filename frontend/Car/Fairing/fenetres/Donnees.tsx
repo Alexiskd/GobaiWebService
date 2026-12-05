@@ -30,15 +30,15 @@ function Telecharger({ astre, couche }: { astre: Astre; couche: Couche }) {
  * Contenu de la fenêtre Données (6.4) : les fonds de carte du globe dessiné, chacun avec son bouton de téléchargement (EF-207),
  * puis, sous un filet, les sources de ses couches, les teintes posées sur elles, puis les sources de ses calques, de son relief, de
  * ses lumières de la nuit, de ses nuages et des noms de ses continents, chacune avec l'attribution demandée par sa licence et le
- * lien de sa page (EF-303).
+ * lien de sa page (EF-303). Un astre dessiné par son modèle 3D cite le modèle (EF-202).
  */
 export function Donnees() {
   const { globe } = useSyncExternalStore(sAbonnerALaVue, vueEnCours);   // astre dont le globe est dessiné, ou aucun
   if (!globe) return null;                                              // aucun globe : rien à citer
-  const { couches, calques, relief, ombre, continents } = globe;        // ce que le globe dessine
+  const { couches, calques, relief, ombre, continents, modele } = globe; // ce que le globe dessine, ou le modèle 3D qui en tient lieu
   const fonds = couches.flatMap((couche) => couche.sources);            // sources du fond, par ordre de priorité
   const teintes = fonds.flatMap(({ teinte }) => (teinte ? [teinte] : [])); // couleurs posées sur leurs tuiles
-  const sources = [...new Map([...fonds, ...teintes, ...calques, ...(relief ? [relief] : []), ...(ombre?.lumieres ? [ombre.lumieres] : []), ...(ombre?.nuages ? [ombre.nuages] : []), ...(continents ? [continents] : [])].map((source) => [source.credit, source])).values()];   // chaque source une fois : celles du fond, leurs teintes, puis les calques, le relief, les lumières, les nuages et les continents
+  const sources = [...new Map([...fonds, ...teintes, ...calques, ...(relief ? [relief] : []), ...(ombre?.lumieres ? [ombre.lumieres] : []), ...(ombre?.nuages ? [ombre.nuages] : []), ...(continents ? [continents] : []), ...(modele ? [modele] : [])].map((source) => [source.credit, source])).values()];   // chaque source une fois : celles du fond, leurs teintes, puis les calques, le relief, les lumières, les nuages, les continents et le modèle 3D
   return (
     // fonds de carte, puis sources
     <div className="mt-3">

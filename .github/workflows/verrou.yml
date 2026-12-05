@@ -1,0 +1,32 @@
+# Flux temporaire : types de TSL, build, captures de la scène avec les vraies sources, puis tests.
+name: Verrou
+on:
+  push:
+    branches: ['tmp/verrou-lot-02']
+permissions:
+  contents: read
+jobs:
+  verrou:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: |
+          d=node_modules/@types/three/src
+          echo "=== LoopNode"; cat $d/nodes/utils/LoopNode.d.ts
+          echo "=== StackNode"; grep -n "If\|Else\|ElseIf" $d/nodes/core/StackNode.d.ts | head -20
+          echo "=== Select"; sed -n 20,50p $d/nodes/math/ConditionalNode.d.ts
+          echo "=== Uniform"; sed -n 114,166p $d/nodes/core/UniformNode.d.ts
+          echo "=== assign"; grep -rn "assign:" $d/nodes | head -12
+          echo "=== Node"; grep -n "declare class Node\|interface NodeElements\|type Node<\|export default Node\|class NodeClass" $d/nodes/core/Node.d.ts | head
+          echo "=== colorNode"; grep -rn "colorNode" $d/materials/nodes/NodeMaterial.d.ts | head -4
+        if: always()
+      - run: npm run build --workspace frontend && npm run build --workspace backend
+      - run: node tmp-capture.cjs
+        if: always()
+      - run: npm test
+        if: always()

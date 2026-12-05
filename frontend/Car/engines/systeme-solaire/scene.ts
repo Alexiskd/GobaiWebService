@@ -1,9 +1,10 @@
-import type { Astre } from '@contrat/astres';                            // astre servi, dont le globe est dessiné
+import type { Astre, Rotation } from '@contrat/astres';                  // astre servi, dont le globe ou le modèle est dessiné ; sa rotation
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';    // caméra de base : tourner et zoomer autour de l'astre cadré
 import { AmbientLight, BufferAttribute, BufferGeometry, Group, Line, LineBasicMaterial, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PointLight, Quaternion, Scene, SphereGeometry, Vector3 } from 'three/webgpu'; // briques de three.js
 import { axes, lireLesAstres, positions, trace, type Point } from '../../Computing/astres.ts';   // listing du serveur, interpolation et rotation
 import { avancer, ETAPES, terminer } from '../../Fairing/chargement/chargement.ts';   // barre de l'écran de chargement
 import { creerAtmosphere, type Coquille } from './atmosphere.ts';            // atmosphères des planètes solides (EF-406)
+import { chargerModele, type ModeleCharge } from './modele.ts';             // modèles 3D des astres de forme irrégulière (EF-202)
 import { creerGlobe, type Globe } from '../astre-solide/globe.ts';         // globe CesiumJS des astres solides
 import { creerNoms } from '../astre-solide/noms.ts';                      // noms des continents, posés sur le globe
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets et cadence
@@ -56,7 +57,8 @@ function rayonDans([a, b, c]: readonly number[], direction: Vector3): number {
  * son repère (EF-105), l'astre de l'adresse cadré à l'ouverture, la Terre à l'accueil (EF-108). Un astre solide cartographié est
  * dessiné par CesiumJS avec sa première couche (EF-204, EF-303, EF-401), dans son ombre, que le bouton Ombre retire en fondu sur
  * tous les astres (6.5, ENF-22), et la Terre avec les noms de ses continents (EF-312). Vénus, la Terre et Mars ont leur atmosphère
- * (EF-405, EF-406). Près de l'astre cadré, la caméra tourne avec lui et descend jusqu'au sol. Rend la fonction qui arrête tout.
+ * (EF-405, EF-406). Chaque astre qui a une rotation tourne sur lui-même ; Phobos et Deimos sont dessinés par leur modèle 3D (EF-202).
+ * Près de l'astre cadré, la caméra tourne avec lui et descend jusqu'au sol. Rend la fonction qui arrête tout.
  */
 export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void> {
   const astres = await lireLesAstres();                                   // listing lu une fois (7.4 : lu avant de dessiner)
@@ -117,10 +119,28 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     boule.material = matieres.globe;                                      // la sphère ne garde que sa profondeur
     boule.renderOrder = -1;                                               // dessinée la première : elle cache ce qui passe derrière le globe
   }
+  const modeles = new Map<string, ModeleCharge>();                        // modèles 3D chargés, par astre
+  let arretee = false;                                                    // la scène est arrêtée : un modèle arrivé ensuite est libéré
+  const modelise = Boolean(cadre?.modele);                                // l'astre cadré est dessiné par son modèle 3D, en route ou chargé
+  let modelePret = !modelise;                                             // l'écran de chargement attend ce modèle
+  for (const { id, modele } of astres) {   // chaque astre de forme irrégulière
+    if (!modele) continue;                                                // les autres gardent leur sphère
+    void chargerModele(modele.adresse).then((charge) => {   // chargé sans retenir la première image
+      if (id === vise) modelePret = true;                                 // arrivé ou manquant : l'écran de chargement peut s'effacer
+      const mesh = corps.get(id);                                         // sa sphère
+      if (!charge || !mesh || arretee) return charge?.liberer();          // manquant, ou arrivé après l'arrêt de la scène : la sphère reste
+      mesh.geometry = charge.geometrie;                                   // le modèle remplace la sphère…
+      mesh.material = charge.matiere;                                     // … avec sa texture
+      mesh.scale.setScalar(1);                                            // en km, comme les demi-axes
+      modeles.set(id, charge);                                            // gardé pour la caméra, l'attribution et la libération
+    });
+  }
+  const tours = new Map<string, Rotation>(astres.flatMap(({ id, rotation: tour }) => (tour ? [[id, tour] as const] : [])));   // rotation de chaque astre qui en a une
   const controles = new OrbitControls(camera, renderer.domElement);       // tourner au glisser, zoomer à la molette ou à deux doigts
   controles.enablePan = false;                                            // l'astre cadré reste au centre
   controles.enableDamping = true;                                         // gestes amortis, sans à-coup
   controles.maxDistance = 2e10;                                           // tout le système solaire
+  Object.assign(window, { __poser: (lon: number, lat: number, km: number) => { const p = (lat * Math.PI) / 180; const l = (lon * Math.PI) / 180; const r = rayons[0] + km; camera.position.set(r * Math.cos(p) * Math.cos(l), r * Math.cos(p) * Math.sin(l), r * Math.sin(p)); controles.update(); }, __poserAstre: (lon: number, lat: number, km: number) => { const p = (lat * Math.PI) / 180; const l = (lon * Math.PI) / 180; const r = Math.max(...rayons) + km; camera.position.set(r * Math.cos(p) * Math.cos(l), r * Math.cos(p) * Math.sin(l), r * Math.sin(p)).applyQuaternion(orientation).applyQuaternion(repere); controles.update(); }, __atmos: enveloppes });   // essai jetable
   let touche = false;                                                     // un geste est en cours
   let finDuGeste = -Infinity;                                             // instant de la fin du dernier geste
   controles.addEventListener('start', () => {   // début d'un geste
@@ -150,10 +170,12 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   const orientation = new Quaternion();                                   // de l'astre cadré fixe vers l'écliptique, à l'instant de l'image
   const vers = [new Vector3(), new Vector3(), new Vector3()] as const;    // axes de l'astre cadré, réutilisés
   const base = new Matrix4();                                             // matrice de ces axes, réutilisée
+  const tourner = (tour: Rotation, instant: number, cible: Quaternion): void => {   // orientation d'un astre à l'instant donné, de son repère vers l'écliptique
+    const [x, y, z] = axes(tour, instant);                                // méridien d'origine, est et pôle
+    cible.setFromRotationMatrix(base.makeBasis(vers[0].set(...x), vers[1].set(...y), vers[2].set(...z)));   // les axes en colonnes
+  };
   const orienter = (instant: number): void => {   // orientation de l'astre cadré à l'instant donné
-    if (!rotation) return;                                                // sans rotation servie, l'astre reste dans le repère écliptique
-    const [x, y, z] = axes(rotation, instant);                            // méridien d'origine, est et pôle
-    orientation.setFromRotationMatrix(base.makeBasis(vers[0].set(...x), vers[1].set(...y), vers[2].set(...z)));   // les axes en colonnes
+    if (rotation) tourner(rotation, instant, orientation);                // sans rotation servie, l'astre reste dans le repère écliptique
   };
   const depart = positions(astres, Date.now());                           // positions de l'ouverture
   orienter(Date.now());                                                   // orientation de l'ouverture
@@ -162,7 +184,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   const distance = rayons[0] / Math.sin(Math.atan(PART * Math.tan(demiOuverture)));   // l'astre occupe la moitié du côté le plus court
   const repere = new Quaternion();                                        // de l'écliptique vers le repère de la caméra
   const inverse = new Quaternion();                                       // du repère de la caméra vers l'écliptique
-  let suivi = globe !== null;                                             // la caméra tourne avec l'astre cadré : à l'ouverture, elle est dans son périvolume (EF-706)
+  let suivi = globe !== null || modelise;                                 // la caméra tourne avec l'astre cadré : à l'ouverture, elle est dans son périvolume (EF-706)
   if (suivi) repere.copy(orientation).invert();                           // repère de l'astre fixe
   camera.position.copy(soleil.applyAxisAngle(new Vector3(0, 0, 1), Math.PI / 5).setZ(0.35).normalize().multiplyScalar(distance)).applyQuaternion(repere); // côté jour, de biais et un peu au-dessus de l'écliptique
   const observateur = new ResizeObserver(ajuster);                        // écran tourné, fenêtre redimensionnée
@@ -198,7 +220,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     absolue.copy(camera.position).applyQuaternion(inverse);               // caméra dans le repère des orbites
     const oeil: Point = [centre[0] + absolue.x, centre[1] + absolue.y, centre[2] + absolue.z];   // caméra dans le repère du Soleil
     const referent = reference(astres, places, oeil);                     // astre le plus lourd le plus proche (EF-106)
-    const voulu = globe !== null && referent?.id === vise;                // dans le périvolume de l'astre cadré, la caméra tourne avec lui
+    const voulu = (globe !== null || modelise) && referent?.id === vise;  // dans le périvolume de l'astre cadré, dessiné par son globe ou son modèle, la caméra tourne avec lui
     if (voulu !== suivi) {   // la caméra entre dans ce périvolume, ou en sort
       hautAvant.set(0, 1, 0).applyQuaternion(camera.quaternion).applyQuaternion(inverse);   // haut de l'image, dans le repère des orbites
       suivi = voulu;                                                      // nouveau repère
@@ -213,7 +235,8 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     espace.quaternion.copy(repere);                                       // astres et orbites vus du repère de la caméra
     fixe.copy(orientation).invert();                                      // de l'écliptique vers l'astre fixe
     passage.copy(fixe).multiply(inverse);                                 // du repère de la caméra vers l'astre fixe
-    const sous = rayonDans(rayons, dansLAstre.copy(camera.position).applyQuaternion(passage));   // rayon de l'astre sous la caméra
+    dansLAstre.copy(camera.position).applyQuaternion(passage);            // caméra dans l'astre fixe
+    const sous = modeles.get(vise)?.rayon ?? rayonDans(rayons, dansLAstre);   // rayon de l'astre sous la caméra : son ellipsoïde, ou le point le plus éloigné de son modèle
     dansLAstre.toArray(ici);                                              // caméra dans l'astre fixe, en tableau
     const sol = globe ? globe.hauteurDuSol(ici) : 0;                      // relief dessiné sous la caméra, à la hauteur de son fondu
     const altitude = Math.max(camera.position.length() - sous - sol, PLANCHER);   // hauteur au-dessus du sol
@@ -234,8 +257,9 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     for (const [id, mesh] of corps) {   // chaque astre
       mesh.position.set(...relative(places.get(id)));                     // à sa place
       mesh.visible = montres.has(id);                                     // hors du périvolume : ni dessiné ni repéré
+      const tour = tours.get(id);                                         // sa rotation, quand le serveur la donne
+      if (mesh.visible && tour) tourner(tour, maintenant, mesh.quaternion);   // il tourne sur lui-même, avec son globe, son ellipsoïde ou son modèle
     }
-    if (rotation) boule?.quaternion.copy(orientation);                    // l'astre cadré tourne sur lui-même
     for (const [id, ligne] of orbites) {   // chaque orbite
       ligne.position.set(...relative(places.get(parents.get(id) ?? '')));   // autour de son parent
       ligne.visible = montres.has(id);                                    // avec son astre seulement
@@ -245,7 +269,8 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     lumiere.intensity = Math.PI * ombre;                                  // le Soleil dessine le jour et la nuit…
     ambiante.intensity = Math.PI * (1 - ombre);                           // … ou la lumière ambiante éclaire les astres en entier
     const echelle = hauteurEcran / 2 / TANGENTE;                          // pixels par unité de tangente
-    const montre = globe !== null && montres.has(vise) && (Math.max(...rayons) / loin) * echelle >= VISIBLE;   // l'astre cadré se voit : son globe est dessiné
+    const voit = montres.has(vise) && (Math.max(...rayons) / loin) * echelle >= VISIBLE;   // l'astre cadré se voit lui-même, comme pour son repère
+    const montre = globe !== null && voit;                                // son globe est dessiné
     globe?.montrer(montre);                                               // sinon son repère la désigne
     let dessine: Astre | null = null;                                     // astre dont le globe est dessiné à cette image
     if (globe && montre && cadre) {   // globe à dessiner
@@ -266,12 +291,13 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
         if (boule) boule.material = matieres.astre;                       // la sphère se dessine de nouveau
       }
     }
+    if (!dessine && cadre && voit && modeles.has(vise)) dessine = cadre;   // son modèle se voit : sa source s'affiche (EF-303)
     if (!dessine) continents?.cacher();                                   // globe absent : ses noms aussi
     absolue.copy(camera.position).applyQuaternion(inverse);               // caméra dans le repère des orbites, après le geste
     for (const [astre, coquille] of enveloppes) coquille.placer(astre, absolue, lumiere.position, ombre, renderQuality.atmosphere, echelle);   // atmosphères sur leur astre, dans sa lumière (EF-406)
     renderer.render(scene, camera);                                       // image dessinée
     premiere ??= instant;                                                 // la première image est dessinée
-    if (!globe || !montre || globe.charge() || instant - premiere >= ATTENTE) terminer();   // l'écran de chargement s'efface quand le globe a toutes ses tuiles : leur chargement ne se voit pas (EF-308) ; sans effet ensuite
+    if (((!globe || !montre || globe.charge()) && modelePret) || instant - premiere >= ATTENTE) terminer();   // l'écran de chargement s'efface quand le globe a toutes ses tuiles et le modèle est arrivé : leur chargement ne se voit pas (EF-308) ; sans effet ensuite
     reperes.mettreAJour(camera, corps, montres, hauteurEcran);           // repères des astres trop petits pour se voir (EF-105)
     if (referent && referentPlace) publierLaVue({ noms: referent.noms, distance: Math.round(Math.hypot(oeil[0] - referentPlace[0], oeil[1] - referentPlace[1], oeil[2] - referentPlace[2])), globe: dessine }); // distance au kilomètre (EF-106)
     renderQuality.dessinee(instant, enMouvement);                         // mesure de la cadence
@@ -288,6 +314,8 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     controles.dispose();                                                  // gestes détachés de la toile
     for (const ligne of orbites.values()) ligne.geometry.dispose();       // tracés libérés
     sphere.dispose();                                                     // sphère libérée
+    arretee = true;                                                       // un modèle encore en route sera libéré à son arrivée
+    for (const charge of modeles.values()) charge.liberer();              // modèles libérés
     for (const matiere of Object.values(matieres)) matiere.dispose();     // matériaux libérés
     for (const [, coquille] of enveloppes) coquille.liberer();            // atmosphères libérées
     renderer.dispose();                                                   // carte graphique libérée

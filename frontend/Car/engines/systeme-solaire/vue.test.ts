@@ -18,7 +18,7 @@ test('la vue ne prévient que lorsqu’elle change', () => {   // l'interface ne
 
 test('le globe dessiné fait partie de la vue : son arrivée prévient l’interface, qui lit ses données', () => {   // EF-303, EF-307 : Données les cite, Informations nomme le relief
   const noms = { fr: 'Terre', en: 'Earth' };                              // astre de référence
-  const terre: Astre = { id: 'terre', parent: 'soleil', noms, famille: 'planete-solide', rayons: [6378, 6378, 6357], sens: 'direct', gm: null, perivolume: null, trajet: null, rotation: null, couches: [], calques: [], relief: null, ombre: null, continents: null, atmosphere: null };   // astre servi
+  const terre: Astre = { id: 'terre', parent: 'soleil', noms, famille: 'planete-solide', rayons: [6378, 6378, 6357], sens: 'direct', gm: null, perivolume: null, trajet: null, rotation: null, couches: [], calques: [], relief: null, ombre: null, continents: null, atmosphere: null, modele: null };   // astre servi
   publierLaVue({ noms, distance: 6_500, globe: null });                   // globe pas encore dessiné
   let alertes = 0;                                                        // changements reçus
   const desabonner = sAbonnerALaVue(() => (alertes += 1));                // abonné comme la fenêtre Données
