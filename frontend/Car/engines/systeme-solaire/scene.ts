@@ -8,7 +8,7 @@ import { lireTeintes, suivreLeTheme } from './couleurs.ts';                 // c
 import { creerReperes, VISIBLE } from './reperes.ts';                      // point et nom des astres trop petits pour se voir
 import { creerRendu } from './rendu.ts';                                    // WebGPU, ou WebGL 2
 import { affiches, reference } from './visibilite.ts';                     // astre de référence et astres affichés
-import { publierLaVue, SANS_COUCHE } from './vue.ts';                       // distance et couches lues par l'interface
+import { publierLaVue, SANS_CALQUE, SANS_COUCHE } from './vue.ts';          // distance, couches et calques lus par l'interface
 
 /** Astre cadré à l'ouverture (EF-108). */
 const CADRE = 'terre';
@@ -229,6 +229,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     const montre = globe !== null && montres.has(CADRE) && (Math.max(...rayons) / loin) * echelle >= VISIBLE;   // la Terre se voit : son globe est dessiné
     globe?.montrer(montre);                                               // sinon son repère la désigne
     let couches = SANS_COUCHE;                                            // couches dessinées à cette image
+    let calques = SANS_CALQUE;                                            // de même pour les calques
     if (globe && montre && cadre) {   // globe à dessiner
       const pose = {   // pose de la caméra, recopiée dans le repère de la Terre fixe
         position: dansLaTerre.copy(camera.position).applyQuaternion(passage).toArray() as Point,   // place de la caméra
@@ -238,8 +239,10 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
         proportions: camera.aspect,                                       // largeur sur hauteur
       };
       const versSoleil = direction.set(...relative(places.get('soleil'))).normalize().applyQuaternion(fixe).toArray() as Point; // Soleil vu de la Terre fixe
-      if (globe.dessiner(pose, versSoleil)) couches = cadre.couches;      // l'attribution de ses couches s'affiche (EF-303)
-      else {   // globe arrêté par une erreur
+      if (globe.dessiner(pose, versSoleil)) {   // globe dessiné
+        couches = cadre.couches;                                          // l'attribution de ses couches s'affiche (EF-303)
+        calques = cadre.calques;                                          // et celle de ses calques
+      } else {   // globe arrêté par une erreur
         globe.retirer();                                                  // libéré, sans message
         globe = null;                                                     // la scène reprend la main
         if (terre) terre.material = matieres.astre;                       // la sphère se dessine de nouveau
@@ -249,7 +252,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     premiere ??= instant;                                                 // la première image est dessinée
     if (!globe || !montre || globe.charge() || instant - premiere >= ATTENTE) terminer();   // l'écran de chargement s'efface quand le globe a toutes ses tuiles : leur chargement ne se voit pas (EF-308) ; sans effet ensuite
     reperes.mettreAJour(camera, corps, montres, hauteurEcran);           // repères des astres trop petits pour se voir (EF-105)
-    if (referent && referentPlace) publierLaVue({ noms: referent.noms, distance: Math.round(Math.hypot(oeil[0] - referentPlace[0], oeil[1] - referentPlace[1], oeil[2] - referentPlace[2])), couches }); // distance au kilomètre (EF-106)
+    if (referent && referentPlace) publierLaVue({ noms: referent.noms, distance: Math.round(Math.hypot(oeil[0] - referentPlace[0], oeil[1] - referentPlace[1], oeil[2] - referentPlace[2])), couches, calques }); // distance au kilomètre (EF-106)
     renderQuality.dessinee(instant, enMouvement);                         // mesure de la cadence
     if (webgpu && instant - mesureGpu > MESURE_GPU) {   // une mesure du GPU par seconde
       mesureGpu = instant;                                                // prochaine mesure dans une seconde

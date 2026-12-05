@@ -1,4 +1,4 @@
-import { couchesDe } from '../../cartes/couches';             // couches de carte de chaque astre
+import { calquesDe, couchesDe } from '../../cartes/couches';  // couches de carte et calques de chaque astre
 import type { Astre } from '../../contrat/astres';            // forme servie
 import { catalogue } from '../catalogue/catalogue';          // astres connus, dans l'ordre du listing
 import { ecritsEnDur } from '../catalogue/ecrits-en-dur';    // Soleil, Terre, Vénus et Lune
@@ -40,6 +40,7 @@ export function assembler(orbites: ReadonlyMap<number, OrbiteLue>, physiques: Re
       trajet: orbite ? trajet(orbite, maintenant, POINTS) : null, // positions sur une révolution
       rotation: enDur?.rotation ? rotation(enDur.rotation, maintenant) : null,   // pôle et méridien à l'instant, pour la Terre seulement au lot 4
       couches: couchesDe(id),                                     // couches de carte, la première étant le fond par défaut
+      calques: calquesDe(id),                                     // traits posés sur le fond, montrés selon l'altitude
     });
   }
   return astres;                                                  // listing complet

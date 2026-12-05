@@ -2,19 +2,19 @@ import { useSyncExternalStore } from 'react';                                   
 import { sAbonnerALaVue, vueEnCours } from '../../engines/systeme-solaire/vue.ts';     // couches dessinées par la scène
 
 /**
- * Contenu de la fenêtre Données (6.4) : les sources des couches dessinées à l'écran, chacune avec l'attribution
+ * Contenu de la fenêtre Données (6.4) : les sources des couches et des calques dessinés à l'écran, chacune avec l'attribution
  * demandée par sa licence et le lien de sa page (EF-303). Les téléchargements viendront en fin de lot (EF-207).
  */
 export function Donnees() {
-  const { couches } = useSyncExternalStore(sAbonnerALaVue, vueEnCours);   // couches dessinées à l'écran
-  const sources = [...new Map(couches.flatMap((couche) => couche.sources).map((source) => [source.id, source])).values()];   // chaque source une fois, dans l'ordre de priorité
+  const { couches, calques } = useSyncExternalStore(sAbonnerALaVue, vueEnCours);   // couches et calques dessinés à l'écran
+  const sources = [...new Map([...couches.flatMap((couche) => couche.sources), ...calques].map((source) => [source.credit, source])).values()];   // chaque source une fois : les sources du fond par ordre de priorité, puis celles des calques
   return (
-    // une ligne par source, de la plus prioritaire à celle du monde entier
+    // une ligne par source, de la plus prioritaire à celle du monde entier, puis les calques
     <ul className="mt-3 flex flex-col gap-3">
       {/* chaque source servie */}
-      {sources.map(({ id, nom, credit, lien }) => (
+      {sources.map(({ nom, credit, lien }) => (
         // nom de la source, puis son attribution, qui mène à sa page
-        <li key={id}>
+        <li key={credit}>
           {/* « IGN – Orthophotographies » */}
           <p className="t-body1">{nom}</p>
           {/* texte exigé par la licence, lien vers la source */}

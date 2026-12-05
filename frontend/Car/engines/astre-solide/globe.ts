@@ -2,19 +2,15 @@ import type { Astre } from '@contrat/astres';                            // astr
 import { Cartesian3, Cartographic, CesiumWidget, Color, DirectionalLight, Ellipsoid, type ImageryLayer, PerspectiveFrustum, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
 import type { Point } from '../../Computing/astres.ts';                 // vecteur de l'espace
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets de rendu
-import { creerCouche } from './sources.ts';                                // une couche de CesiumJS par source
+import { creerCalque } from './calques/calques.ts';                      // frontières, littoraux, rues et routes
+import { fondu, opaciteCalque } from './calques/fondus.ts';              // fondus selon l'altitude
+import { creerCouche } from './imagerie/sources.ts';                      // une couche de CesiumJS par source
 
 /** Distance au-delà de laquelle CesiumJS ne dessine plus rien, en mètres : plus loin que le périvolume de la Terre (environ 925 000 km). */
 const LOIN = 1e10;
 
 /** Altitudes du fondu des sources de pays, en mètres : invisibles au-dessus de la première, entières sous la seconde (EF-301, EF-308). */
 const FONDU: readonly [number, number] = [30_000, 12_000];
-
-/** Opacité des sources de pays à une altitude donnée : un fondu régulier, le même pour toutes les tuiles à l'écran, quel que soit leur niveau. */
-function opacite(altitude: number): number {
-  const t = Math.min(1, Math.max(0, (FONDU[0] - altitude) / (FONDU[0] - FONDU[1])));   // part du fondu parcourue
-  return t * t * (3 - 2 * t);                                           // départ et arrivée en douceur
-}
 
 /** Pose de la caméra dans le repère de l'astre (axes du méridien d'origine, de l'est et du pôle), en km. */
 export interface Pose {
@@ -37,11 +33,12 @@ export interface Globe {
 
 /**
  * Crée le globe d'un astre solide (7.1, engines/astre-solide) : CesiumJS dessine l'ellipsoïde de l'astre et sa première couche,
- * le fond par défaut (EF-204), fusion de ses sources par ordre de priorité (EF-301), sans aucun service Cesium ion (EF-303).
+ * le fond par défaut (EF-204), fusion de ses sources par ordre de priorité (EF-301), sans aucun service Cesium ion (EF-303),
+ * puis ses calques : frontières, littoraux, rues et routes (EF-306).
  * La caméra et la lumière viennent de la scène three.js, seule source de vérité (chapitre 15). Rend null si CesiumJS ne peut
  * pas démarrer : la scène garde alors sa sphère.
  */
-export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): Globe | null {
+export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques }: Astre): Globe | null {
   const cadre = document.createElement('div');                          // place du globe, sous la toile de three.js
   cadre.className = 'pointer-events-none absolute inset-0 [&_.cesium-widget]:size-full [&_canvas]:block [&_canvas]:size-full';   // plein écran ; les gestes vont à la scène ; la feuille de style de CesiumJS n'est pas chargée
   cadre.setAttribute('aria-hidden', 'true');                            // décor : l'astre se lit dans la fenêtre Informations
@@ -86,11 +83,17 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): 
   const [fond] = couches;                                               // fond par défaut : la première couche servie (EF-204)
   const decoupage = new WebMercatorTilingScheme({ ellipsoid: ellipsoide });   // grille Web Mercator, posée sur l'astre, commune à toutes les sources
   const pays: ImageryLayer[] = [];                                      // couches des sources de pays, en fondu selon l'altitude
+  const traits = calques.find((calque) => calque.id !== 'rues')?.adresse ?? null;   // frontières et littoraux : leurs pays retirent la terre de la carte marine
   for (const source of [...(fond?.sources ?? [])].reverse()) {   // de la moins prioritaire, dessous, à la plus prioritaire, dessus : une seule couche à l'écran
-    const couche = creerCouche(source, decoupage);                      // couche réglée
+    const couche = creerCouche(source, decoupage, traits);              // couche réglée
     widget.imageryLayers.add(couche);                                   // posée sur les précédentes
     if (source.emprise) pays.push(couche);                              // source d'un pays
   }
+  const poses = calques.map((calque) => {   // calques, de dessous à dessus, sur le fond (EF-306)
+    const couche = creerCalque(calque, decoupage);                      // couche du calque, cachée d'abord
+    widget.imageryLayers.add(couche);                                   // posée sur le fond et les calques précédents
+    return { calque, couche };                                          // gardés ensemble pour le fondu
+  });
   const sol = new Cartographic();                                       // point du sol sous la caméra, réutilisé
   const globe: Globe = {   // globe prêt
     dessiner({ position, regard, haut, ouverture, proportions }, soleil) {   // une image
@@ -101,10 +104,15 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): 
       Cartesian3.cross(camera.direction, camera.up, camera.right);      // droite de l'image
       frustum.fov = proportions > 1 ? 2 * Math.atan(Math.tan(ouverture / 2) * proportions) : ouverture;   // CesiumJS règle l'ouverture du plus grand côté
       Cartesian3.fromElements(-soleil[0], -soleil[1], -soleil[2], lumiere.direction);   // la lumière part du Soleil vers l'astre
-      const alpha = opacite(ellipsoide.cartesianToCartographic(camera.position, sol)?.height ?? 0);   // opacité des sources de pays à cette altitude
+      const altitude = ellipsoide.cartesianToCartographic(camera.position, sol)?.height ?? 0;   // altitude de la caméra au-dessus du sol
+      const alpha = fondu(altitude, FONDU);                             // opacité des sources de pays à cette altitude
       for (const couche of pays) {   // chaque source de pays
         couche.alpha = alpha;                                           // fondu
         couche.show = alpha > 0;                                        // invisible : aucune tuile demandée
+      }
+      for (const { calque, couche } of poses) {   // chaque calque (4.1 : l'altitude seule décide)
+        couche.alpha = opaciteCalque(calque, altitude);                 // apparition ou disparition en fondu
+        couche.show = couche.alpha > 0;                                 // invisible : aucune tuile demandée
       }
       widget.render();                                                  // image dessinée ; une erreur passe par renderError
       return !arrete;                                                   // faux si cette image a échoué

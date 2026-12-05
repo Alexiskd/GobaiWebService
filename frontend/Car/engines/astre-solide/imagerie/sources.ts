@@ -1,7 +1,10 @@
-import type { Source } from '@contrat/cartes';                            // source servie : adresses, niveaux, emprise, couleurs
+import type { Mer, Source } from '@contrat/cartes';                       // source servie : adresses, niveaux, emprise, couleurs, lecture de la mer
 import { ImageryLayer, Rectangle, type Request, Resource, UrlTemplateImageryProvider, type WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import { cadrageDeTuile, chargerTraits, tracerPays, type Reseau } from '../calques/traits.ts';   // pays, pour retirer la terre de la carte marine
+import { planifier } from '../planification.ts';                         // dessin par tranches, entre deux images
 import { adoucir, adresseDuBord, GARDE, TAILLE } from './bord.ts';      // image du bord et absences de donnée
 import { classer, etendue, pixelsParKm, preparer, tracer, type Emprise } from './emprise.ts';   // place des tuiles et contour
+import { peindre, profondeursEtirees, profondeursPalette } from './mer.ts';   // profondeurs et peinture de la carte marine
 
 /** Image d'une tuile, telle que CesiumJS la reçoit d'une source : image, toile ou ImageBitmap. */
 type ImageDeTuile = NonNullable<Awaited<ReturnType<UrlTemplateImageryProvider['requestImage']>>>;
@@ -107,16 +110,88 @@ class Imagerie extends UrlTemplateImageryProvider {
   }
 }
 
+/** Bande de garde des images de la carte marine, en pixels : l'ombrage lisse sur deux pixels autour de chacun et regarde ses deux voisins. */
+const GARDE_MER = 4;
+
+/** Circonférence de la projection Web Mercator (EPSG:3857), en mètres. */
+const TOUR = 2 * Math.PI * 6_378_137;
+
+/** Toile de travail d'un côté donné, avec son pinceau ; la lecture des pixels reste rapide. */
+function toile(cote: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const element = document.createElement('canvas');                       // toile
+  element.width = cote;                                                   // largeur
+  element.height = cote;                                                  // hauteur
+  const pinceau = element.getContext('2d', { willReadFrequently: true });   // dessin en mémoire, lu pixel à pixel
+  if (!pinceau) throw new Error('dessin 2D indisponible');                // la tuile garde l'image de son parent
+  return [element, pinceau];                                              // toile prête
+}
+
 /**
- * Couche de CesiumJS pour une source (EF-301) : bornée à son emprise si elle en a une, dessinée à partir de son premier niveau,
- * réglée sur la colorimétrie commune (EF-304, EF-308). Ses erreurs de tuiles restent silencieuses. Le globe règle l'opacité
- * des sources de pays selon l'altitude de la caméra.
+ * Carte marine d'une source (EF-305) : chaque image, prise avec une bande de garde, donne la profondeur de ses pixels ;
+ * la tuile est peinte avec la rampe servie, ombrée par le relief du fond. La terre en reste vide, même sous le niveau de la mer :
+ * les pays de World Atlas la couvrent (mer Morte, dépression de Qattara, polders).
  */
-export function creerCouche(source: Source, decoupage: WebMercatorTilingScheme): ImageryLayer {
-  const { couleurs, niveaux, emprise } = source;                          // réglages servis
-  const fournisseur = emprise   // d'où viennent les tuiles
-    ? new Imagerie(source, preparer(emprise), decoupage)                  // source d'un pays
-    : new UrlTemplateImageryProvider({ url: source.tuiles, tilingScheme: decoupage, maximumLevel: niveaux[1] });   // source du monde entier : au-delà de son dernier niveau, CesiumJS agrandit ce niveau
+class CarteMarine extends UrlTemplateImageryProvider {
+  readonly #source: Source;                                               // source servie
+  readonly #mer: Mer;                                                     // lecture de ses images
+  readonly #terres: Promise<Reseau | null>;                               // pays de World Atlas, ou rien s'ils manquent
+  readonly #partir: () => boolean;                                        // débit permis par le service
+  readonly #memoire = new Map<number, number>();                          // couleurs de la palette déjà lues
+
+  constructor(source: Source, mer: Mer, decoupage: WebMercatorTilingScheme, traits: string | null) {   // source, lecture, grille et adresse des traits
+    super({ url: source.tuiles, tilingScheme: decoupage, maximumLevel: source.niveaux[1], hasAlphaChannel: true });   // au-delà du dernier niveau, CesiumJS agrandit ce niveau
+    this.#source = source;                                                // source gardée
+    this.#mer = mer;                                                      // lecture gardée
+    this.#terres = traits ? chargerTraits(traits).catch(() => null) : Promise.resolve(null);   // sans traits, la terre se lit sur les profondeurs seules
+    this.#partir = limiteur(source.debit);                                // débit permis
+  }
+
+  requestImage(x: number, y: number, niveau: number, requete?: Request): Promise<ImageDeTuile> | undefined {   // une tuile demandée par CesiumJS
+    if (niveau < this.#source.niveaux[0]) return Promise.resolve(VIDE);   // avant son premier niveau, la source laisse la place
+    if (!this.#partir()) return undefined;                                // débit atteint : CesiumJS redemandera
+    const image = new Resource({ url: adresseDuBord(this.#source.tuiles, x, y, niveau, GARDE_MER), request: requete }).fetchImage({ preferImageBitmap: false });   // image élargie de sa bande de garde, dans son sens
+    return image && Promise.all([image, this.#terres]).then(([recue, terres]) => planifier(() => this.#peindre(recue, terres, x, y, niveau)));   // peinte entre deux images
+  }
+
+  /** Peint une tuile à partir de son image : profondeurs, terre, puis couleurs ombrées. */
+  #peindre(image: ImageDeTuile, terres: Reseau | null, x: number, y: number, niveau: number): HTMLCanvasElement {
+    const cote = TAILLE + 2 * GARDE_MER;                                  // côté de l'image élargie
+    const [, pinceau] = toile(cote);                                      // toile de lecture
+    pinceau.drawImage(image, 0, 0, cote, cote);                           // image reçue
+    const profondeurs = new Float32Array(cote * cote);                    // profondeur de chaque pixel
+    const pixels = pinceau.getImageData(0, 0, cote, cote).data;           // couleurs de l'image
+    if (this.#mer.lecture === 'etirements') profondeursEtirees(pixels, this.#mer.etirements, profondeurs);   // trois bandes étirées
+    else profondeursPalette(pixels, this.#mer.palette, profondeurs, this.#memoire);   // palette du service
+    const terre = new Uint8Array(cote * cote);                            // 1 sur la terre des pays
+    if (terres) {   // pays connus
+      pinceau.clearRect(0, 0, cote, cote);                                // toile vidée
+      pinceau.beginPath();                                                // chemin neuf
+      tracerPays(pinceau, terres, cadrageDeTuile(x, y, niveau, TAILLE, GARDE_MER));   // pays de l'image élargie
+      pinceau.fill();                                                     // terre remplie ; les enclaves remplissent les trous de leur voisin
+      const masque = pinceau.getImageData(0, 0, cote, cote).data;         // terre dessinée
+      for (let p = 0; p < terre.length; p++) terre[p] = masque[p * 4 + 3] > 127 ? 1 : 0;   // terre là où la toile est couverte
+    }
+    const latitude = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / 2 ** niveau)));   // latitude du milieu de la tuile, en radians
+    const [sortie, contexte] = toile(TAILLE);                             // tuile peinte
+    const peinture = contexte.createImageData(TAILLE, TAILLE);            // pixels de la tuile
+    peindre(profondeurs, terre, cote, GARDE_MER, (TOUR / 2 ** niveau / TAILLE) * Math.cos(latitude), this.#mer.rampe, peinture.data);   // couleurs ombrées
+    contexte.putImageData(peinture, 0, 0);                                // posées sur la toile
+    return sortie;                                                        // dans son sens : CesiumJS retourne les toiles
+  }
+}
+
+/**
+ * Couche de CesiumJS pour une source (EF-301) : bornée à son emprise si elle en a une, peinte d'après ses profondeurs si elle
+ * est une carte marine (EF-305), dessinée à partir de son premier niveau, réglée sur la colorimétrie commune (EF-304, EF-308).
+ * Ses erreurs de tuiles restent silencieuses. Le globe règle l'opacité des sources de pays selon l'altitude de la caméra.
+ */
+export function creerCouche(source: Source, decoupage: WebMercatorTilingScheme, traits: string | null): ImageryLayer {
+  const { couleurs, niveaux, emprise, mer } = source;                     // réglages servis
+  const fournisseur = mer   // d'où viennent les tuiles
+    ? new CarteMarine(source, mer, decoupage, traits)                     // carte marine
+    : emprise   // sinon, une photo
+      ? new Imagerie(source, preparer(emprise), decoupage)                // source d'un pays
+      : new UrlTemplateImageryProvider({ url: source.tuiles, tilingScheme: decoupage, maximumLevel: niveaux[1] });   // source du monde entier : au-delà de son dernier niveau, CesiumJS agrandit ce niveau
   fournisseur.errorEvent.addEventListener(ignorer);                       // console vide, même sans réseau
   return new ImageryLayer(fournisseur, {   // couche réglée
     show: !emprise,                                                       // une source de pays attend que la caméra descende

@@ -3,7 +3,7 @@
  * Tout le calcul képlérien reste au serveur (EF-102) : l'interface ne reçoit que des positions.
  */
 
-import type { Couche } from './cartes';   // couches de carte d'un astre
+import type { Calque, Couche } from './cartes';   // couches de carte et calques d'un astre
 
 /** Famille d'un astre : l'étoile, puis les quatre familles du catalogue (EF-201). */
 export type Famille =
@@ -42,6 +42,7 @@ export interface Astre {
   trajet: Trajet | null;              // null pour le Soleil, immobile au centre du repère
   rotation: Rotation | null;          // orientation sur lui-même ; null tant que le serveur ne la connaît pas
   couches: Couche[];                  // couches de carte, la première étant le fond par défaut (EF-204) ; aucune pour un astre sans carte
+  calques: Calque[];                  // traits posés sur le fond (EF-306), montrés selon l'altitude ; aucun pour un astre sans carte
 }
 
 /** Réponse de GET /api/v1/astres. */
