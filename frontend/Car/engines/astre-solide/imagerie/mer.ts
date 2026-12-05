@@ -97,7 +97,7 @@ const RAYON = 2;
 
 /**
  * Fond lissé : l'altitude du fond, la terre ramenée au niveau de la mer, moyennée sur un carré de 2 × RAYON + 1 pixels de côté.
- * Les absences de donnée restent hors de la moyenne : au-delà de l'antiméridien, la bande de garde est vide, et un fond mis à zéro
+ * Les absences de donnée restent hors de la moyenne : au bord du monde, l'image n'a pas de bande de garde, et un fond mis à zéro
  * y dresserait une falaise au bord de la tuile, un trait sombre sur la mer.
  */
 function lisser(profondeurs: Float32Array, cote: number): Float32Array {

@@ -149,24 +149,21 @@ class CarteMarine extends UrlTemplateImageryProvider {
   requestImage(x: number, y: number, niveau: number, requete?: Request): Promise<ImageDeTuile> | undefined {   // une tuile demandée par CesiumJS
     if (niveau < this.#source.niveaux[0]) return Promise.resolve(VIDE);   // avant son premier niveau, la source laisse la place
     if (!this.#partir()) return undefined;                                // débit atteint : CesiumJS redemandera
-    const image = new Resource({ url: adresseDuBord(this.#source.tuiles, x, y, niveau, GARDE_MER), request: requete }).fetchImage({ preferImageBitmap: false });   // image élargie de sa bande de garde, dans son sens
-    return image && Promise.all([image, this.#terres]).then(([recue, terres]) => planifier(() => this.#peindre(recue, terres, x, y, niveau)));   // peinte entre deux images
+    const dernier = 2 ** niveau - 1;                                      // dernière colonne, et dernière rangée, de tuiles
+    const garde = x === 0 || y === 0 || x === dernier || y === dernier ? 0 : GARDE_MER;   // au bord du monde, l'image n'en déborde pas : passé l'antiméridien, GEBCO rend des pavés
+    const image = new Resource({ url: adresseDuBord(this.#source.tuiles, x, y, niveau, garde), request: requete }).fetchImage({ preferImageBitmap: false });   // image élargie de sa bande de garde, dans son sens
+    return image && Promise.all([image, this.#terres]).then(([recue, terres]) => planifier(() => this.#peindre(recue, garde, terres, x, y, niveau)));   // peinte entre deux images
   }
 
-  /** Peint une tuile à partir de son image : profondeurs, terre, puis couleurs ombrées. */
-  #peindre(image: ImageDeTuile, terres: Reseau | null, x: number, y: number, niveau: number): HTMLCanvasElement {
+  /** Peint une tuile à partir de son image : profondeurs, terre, puis couleurs ombrées. Une bande de garde absente reste vide. */
+  #peindre(image: ImageDeTuile, garde: number, terres: Reseau | null, x: number, y: number, niveau: number): HTMLCanvasElement {
     const cote = TAILLE + 2 * GARDE_MER;                                  // côté de l'image élargie
     const [, pinceau] = toile(cote);                                      // toile de lecture
-    pinceau.drawImage(image, 0, 0, cote, cote);                           // image reçue
+    pinceau.drawImage(image, GARDE_MER - garde, GARDE_MER - garde, TAILLE + 2 * garde, TAILLE + 2 * garde);   // image reçue, à sa place ; sans bande de garde, le tour reste transparent : sans donnée
     const profondeurs = new Float32Array(cote * cote);                    // profondeur de chaque pixel
     const pixels = pinceau.getImageData(0, 0, cote, cote).data;           // couleurs de l'image
     if (this.#mer.lecture === 'etirements') profondeursEtirees(pixels, this.#mer.etirements, profondeurs);   // trois bandes étirées
     else profondeursPalette(pixels, this.#mer.palette, profondeurs, this.#memoire);   // palette du service
-    const dernier = 2 ** niveau - 1;                                      // dernière colonne de tuiles, à l'est
-    for (let rang = 0; rang < cote; rang++) {   // chaque rangée de l'image élargie : le service ne fait pas le tour du monde
-      if (x === 0) profondeurs.fill(Number.NaN, rang * cote, rang * cote + GARDE_MER);   // à l'ouest de −180°, la bande de garde est sans donnée
-      if (x === dernier) profondeurs.fill(Number.NaN, (rang + 1) * cote - GARDE_MER, (rang + 1) * cote);   // à l'est de 180°, de même
-    }
     const terre = new Uint8Array(cote * cote);                            // 1 sur la terre des pays
     if (terres) {   // pays connus
       pinceau.clearRect(0, 0, cote, cote);                                // toile vidée
