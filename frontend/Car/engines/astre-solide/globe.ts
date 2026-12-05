@@ -1,14 +1,14 @@
 import type { Astre } from '@contrat/astres';                            // astre dessiné, avec ses couches
-import { Cartesian3, Cartographic, CesiumWidget, Color, DirectionalLight, Ellipsoid, type ImageryLayer, PerspectiveFrustum, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import { Cartesian3, Cartographic, CesiumWidget, Color, DirectionalLight, Ellipsoid, type ImageryLayer, PerspectiveFrustum } from 'cesium'; // briques de CesiumJS
 import type { Point } from '../../Computing/astres.ts';                 // vecteur de l'espace
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets de rendu
 import { creerCalque } from './calques/calques.ts';                      // frontières, littoraux, rues et routes
 import { fondu, opaciteCalque } from './calques/fondus.ts';              // fondus selon l'altitude
-import { creerCouche } from './imagerie/sources.ts';                      // une couche de CesiumJS par source
-import { creerLumieres, creerNuages, NUAGES_DE_NUIT } from './imagerie/voiles.ts';   // lumières de la nuit et nuages
+import { creerCouche, creerGrilles } from './imagerie/sources.ts';        // une couche de CesiumJS par source, dans sa grille
+import { creerLumieres, creerNuages, creerNuit, NUAGES_DE_NUIT } from './imagerie/voiles.ts';   // lumières de la nuit ou nuit noire, et nuages
 import { creerRelief } from './relief/relief.ts';                        // relief posé au zoom
 
-/** Distance au-delà de laquelle CesiumJS ne dessine plus rien, en mètres : plus loin que le périvolume de la Terre (environ 925 000 km). */
+/** Distance au-delà de laquelle CesiumJS ne dessine plus rien, en mètres : plus loin que le périvolume de tout astre solide (celui de la Terre, le plus grand, fait environ 925 000 km). */
 const LOIN = 1e10;
 
 /** Altitudes du fondu des sources de pays, en mètres : invisibles au-dessus de la première, entières sous la seconde (EF-301, EF-308). */
@@ -35,12 +35,13 @@ export interface Globe {
 }
 
 /**
- * Crée le globe d'un astre solide (7.1, engines/astre-solide) : CesiumJS dessine l'ellipsoïde de l'astre et sa première couche,
- * le fond par défaut (EF-204), fusion de ses sources par ordre de priorité (EF-301), sans aucun service Cesium ion (EF-303),
- * puis ses lumières de la nuit et ses nuages (EF-310), ses calques : frontières, littoraux, rues et routes (EF-306), et son relief,
- * qui monte en fondu au zoom (EF-307, ENF-22). L'ombre, les lumières et les nuages s'effacent en fondu en descendant (EF-311).
- * La caméra et la lumière viennent de la scène three.js, seule source de vérité (chapitre 15). Rend null si CesiumJS ne peut
- * pas démarrer : la scène garde alors sa sphère.
+ * Crée le globe d'un astre solide (7.1, engines/astre-solide), le même pour tous (EF-401) : CesiumJS dessine l'ellipsoïde de
+ * l'astre et sa première couche, le fond par défaut (EF-204), fusion de ses sources par ordre de priorité, chacune dans sa grille
+ * (EF-301), sans aucun service Cesium ion (EF-303), puis ses lumières de la nuit, ou à défaut une nuit noire comme celle de sa
+ * sphère three.js (EF-409), et ses nuages (EF-310), ses calques : frontières, littoraux, rues et routes (EF-306), et son relief,
+ * qui monte en fondu au zoom (EF-307, ENF-22). Ce qui manque à l'astre n'est pas dessiné. L'ombre, les lumières et les nuages
+ * s'effacent en fondu en descendant quand l'astre le demande (EF-311). La caméra et la lumière viennent de la scène three.js,
+ * seule source de vérité (chapitre 15). Rend null si CesiumJS ne peut pas démarrer : la scène garde alors sa sphère.
  */
 export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques, relief, ombre }: Astre): Globe | null {
   const cadre = document.createElement('div');                          // place du globe, sous la toile de three.js
@@ -84,21 +85,21 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques, r
   const camera = scene.camera;                                          // caméra de CesiumJS, recopiée de celle de three.js
   const frustum = camera.frustum instanceof PerspectiveFrustum ? camera.frustum : new PerspectiveFrustum();   // projection en perspective
   camera.frustum = frustum;                                             // toujours en perspective
-  frustum.far = LOIN;                                                   // la Terre reste dessinée jusqu'au bord de son périvolume
+  frustum.far = LOIN;                                                   // l'astre reste dessiné jusqu'au bord de son périvolume
   const [fond] = couches;                                               // fond par défaut : la première couche servie (EF-204)
-  const decoupage = new WebMercatorTilingScheme({ ellipsoid: ellipsoide });   // grille Web Mercator, posée sur l'astre, commune à toutes les sources
+  const grilles = creerGrilles(ellipsoide);                             // grilles des tuiles, posées sur l'astre
   const pays: ImageryLayer[] = [];                                      // couches des sources de pays, en fondu selon l'altitude
   const traits = calques.find((calque) => calque.id !== 'rues')?.adresse ?? null;   // frontières et littoraux : leurs pays retirent la terre de la carte marine
   for (const source of [...(fond?.sources ?? [])].reverse()) {   // de la moins prioritaire, dessous, à la plus prioritaire, dessus : une seule couche à l'écran
-    const couche = creerCouche(source, decoupage, traits);              // couche réglée
+    const couche = creerCouche(source, grilles, traits);                // couche réglée, dans sa grille
     widget.imageryLayers.add(couche);                                   // posée sur les précédentes
     if (source.emprise) pays.push(couche);                              // source d'un pays
   }
-  const lumieres = ombre?.lumieres ? creerLumieres(ombre.lumieres, decoupage) : null;   // lumières de la nuit, sur le fond
-  const nuages = ombre?.nuages ? creerNuages(ombre.nuages, ellipsoide) : null;          // nuages fixes, sur les lumières
-  for (const voile of [lumieres, nuages]) if (voile) widget.imageryLayers.add(voile);  // sous les calques, qui restent lisibles
+  const nuit = ombre?.lumieres ? creerLumieres(ombre.lumieres, grilles['web-mercator']) : creerNuit(ellipsoide);   // lumières de la nuit sur le fond ; sans elles, une nuit noire
+  const nuages = ombre?.nuages ? creerNuages(ombre.nuages, ellipsoide) : null;          // nuages fixes, sur la nuit
+  for (const voile of [nuit, nuages]) if (voile) widget.imageryLayers.add(voile);      // sous les calques, qui restent lisibles
   const poses = calques.map((calque) => {   // calques, de dessous à dessus, sur le fond (EF-306)
-    const couche = creerCalque(calque, decoupage);                      // couche du calque, cachée d'abord
+    const couche = creerCalque(calque, grilles['web-mercator']);        // couche du calque, cachée d'abord
     widget.imageryLayers.add(couche);                                   // posée sur le fond et les calques précédents
     return { calque, couche };                                          // gardés ensemble pour le fondu
   });
@@ -122,10 +123,8 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques, r
       const centre = Cartesian3.magnitude(camera.position);             // distance de la caméra au centre, mesurée comme CesiumJS mesure son fondu
       scene.globe.lightingFadeOutDistance = centre * (1 - sombre);      // bornes du fondu de l'éclairage posées autour de la caméra :
       scene.globe.lightingFadeInDistance = centre * (2 - sombre);       // CesiumJS ombre le globe de cette part exactement
-      if (lumieres) {   // lumières de la nuit
-        lumieres.alpha = sombre;                                        // avec l'ombre, jamais sans elle
-        lumieres.show = sombre > 0;                                     // invisibles : aucune tuile demandée
-      }
+      nuit.alpha = sombre;                                              // lumières ou nuit noire : avec l'ombre, jamais sans elle
+      nuit.show = sombre > 0;                                           // invisible : aucune tuile demandée
       if (nuages) {   // nuages fixes
         nuages.alpha = loin;                                            // effacés en descendant ; le bouton Ombre les garde
         nuages.show = loin > 0;                                         // invisibles : rien à dessiner

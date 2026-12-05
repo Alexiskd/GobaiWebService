@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';                     // assertions strictes de Node
 import { test } from 'node:test';                            // lanceur de tests de Node
-import { ecritsEnDur } from '../catalogue/ecrits-en-dur';    // éléments de rotation de la Terre
+import { rotations } from '../catalogue/rotations';          // éléments de rotation des astres cartographiés
 import { rotation } from './rotation';                       // fonction testée
 import { instantDu } from './temps';                         // instant d'un jour julien
 
@@ -13,8 +13,13 @@ function ascensionDroite([x, y, z]: number[]): number {
   return ((Math.atan2(yEquateur, x) * 180) / Math.PI + 360) % 360;       // angle compté depuis l'équinoxe
 }
 
-/** Éléments de rotation de la Terre écrits en dur. */
-const TERRE = ecritsEnDur.terre.rotation;
+/** Déclinaison, en degrés, d'un vecteur unité donné dans le repère écliptique J2000. */
+function declinaison([, y, z]: number[]): number {
+  return (Math.asin(Math.sin(OBLIQUITE) * y + Math.cos(OBLIQUITE) * z) * 180) / Math.PI;   // hauteur au-dessus de l'équateur céleste
+}
+
+/** Éléments de rotation de la Terre. */
+const TERRE = rotations.terre;
 
 test('à J2000, le pôle de la Terre est incliné de l’obliquité et son méridien d’origine est à 280,147° d’ascension droite', () => {   // UAI 2015
   assert.ok(TERRE);                                                       // la Terre a ses éléments de rotation
@@ -39,4 +44,19 @@ test('le méridien de Greenwich suit l’angle de rotation de la Terre à moins 
   const angle = (360 * (0.779_057_273_264 + 1.002_737_811_911_354_48 * jours)) % 360;   // angle de rotation de la Terre
   const ecart = ((ascensionDroite(rotation(TERRE, instant).meridien) - angle + 540) % 360) - 180;   // écart signé, en degrés
   assert.ok(Math.abs(ecart) < 0.15, `${ecart}`);                          // une dizaine de kilomètres à l'équateur
+});
+
+test('à J2000, le pôle de Mars est à 317,68° d’ascension droite et 52,89° de déclinaison, celui de Cérès à 291,42° et 66,76°', () => {   // UAI 2009 et 2015
+  for (const [id, ascension, hauteur] of [['mars', 317.68143, 52.8865], ['ceres', 291.418, 66.764]] as const) {   // chaque astre et son pôle
+    const { pole } = rotation(rotations[id], instantDu(2_451_545));       // 1er janvier 2000 à 12 h TT
+    assert.ok(Math.abs(ascensionDroite(pole) - ascension) < 1e-9, id);    // ascension droite du pôle
+    assert.ok(Math.abs(declinaison(pole) - hauteur) < 1e-9, id);          // déclinaison du pôle
+  }
+});
+
+test('Mercure fait un tour en 58,65 jours, Mars en 24 h 37 min, Cérès en 9 h 4 min', () => {   // périodes sidérales connues
+  const periode = (id: string) => 360 / rotations[id].w[1];               // jours par tour
+  assert.ok(Math.abs(periode('mercure') - 58.646) < 0.001);              // résonance 3:2 avec son année
+  assert.ok(Math.abs(periode('mars') * 24 * 60 - (24 * 60 + 37.4)) < 0.1);   // jour sidéral martien
+  assert.ok(Math.abs(periode('ceres') * 24 * 60 - (9 * 60 + 4.5)) < 0.1);    // 9,074 h
 });

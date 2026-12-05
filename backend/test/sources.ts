@@ -14,11 +14,15 @@ export interface Sources {
   arreter(): Promise<void>;       // ferme le serveur
 }
 
-/** Réponse Horizons d'une orbite presque circulaire, au jour julien demandé : chaque parent pèse 1 000, chaque astre 1. */
-function horizons(centre: string, jour: string): string {
+/**
+ * Réponse Horizons d'une orbite presque circulaire, au jour julien demandé : chaque parent pèse 1 000, chaque astre 1. Chaque astre
+ * a sa place sur l'orbite, tirée de son code : deux astres ne se confondent jamais.
+ */
+function horizons(centre: string, jour: string, commande: string): string {
   const soleil = centre === '500@10';                         // orbite autour du Soleil
+  const anomalie = (Number.parseInt(commande, 10) * 47) % 360;   // anomalie moyenne propre à l'astre, en degrés
   const colonnes = 'JDTDB, Calendar Date (TDB), EC, QR, IN, OM, W, Tp, N, MA, TA, A, AD, PR,';   // mêmes noms que Horizons
-  const valeurs = `${jour}, A.D. 2026-Dec-05 00:00:00.0000, 0.01, 0, 1, 2, 3, 0, ${360 / 86_400}, 10, 0, ${soleil ? 1e8 : 1e5}, 0, 86400,`; // un tour par jour
+  const valeurs = `${jour}, A.D. 2026-Dec-05 00:00:00.0000, 0.01, 0, 1, 2, 3, 0, ${360 / 86_400}, ${anomalie}, 0, ${soleil ? 1e8 : 1e5}, 0, 86400,`; // un tour par jour
   const kgm = soleil ? GM_SOLEIL + 1000 : 1001;               // GM du parent plus celui de l'astre
   return JSON.stringify({ result: [`Keplerian GM    : ${kgm} km^3/s^2`, colonnes, '*****', '$$SOE', valeurs, '$$EOE'].join('\n') }); // enveloppe JSON
 }
@@ -34,7 +38,7 @@ export function lancerSources(): Promise<Sources> {
   const serveur = createServer((requete, reponse) => {        // une réponse par requête
     const adresse = new URL(requete.url ?? '/', 'http://local');   // chemin et paramètres
     const sans = (nom: string) => (adresse.searchParams.get(nom) ?? '').replaceAll("'", '');   // valeur sans apostrophes
-    if (adresse.pathname === '/horizons.api') reponse.end(horizons(sans('CENTER'), sans('TLIST')));   // éléments demandés
+    if (adresse.pathname === '/horizons.api') reponse.end(horizons(sans('CENTER'), sans('TLIST'), sans('COMMAND')));   // éléments demandés
     else if (adresse.pathname === '/usgs.csv') reponse.end(usgs());   // table des tailles
     else reponse.writeHead(404).end();                        // toute autre adresse
   });

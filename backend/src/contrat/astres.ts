@@ -44,7 +44,7 @@ export interface Astre {
   couches: Couche[];                  // couches de carte, la première étant le fond par défaut (EF-204) ; aucune pour un astre sans carte
   calques: Calque[];                  // traits posés sur le fond (EF-306), montrés selon l'altitude ; aucun pour un astre sans carte
   relief: Relief | null;              // altitudes posées sur le globe au zoom (EF-307) ; null : globe lisse
-  ombre: Ombre | null;                // jour et nuit, lumières de la nuit et nuages, dessinés par CesiumJS (EF-310) ; null : aucune
+  ombre: Ombre | null;                // fondu de l'ombre au zoom, lumières de la nuit et nuages, dessinés par CesiumJS (EF-310, EF-311) ; null : aucun, la nuit du globe reste noire à toute altitude, comme celle de sa sphère (EF-409)
   continents: Continents | null;      // noms des continents, à leur centre (EF-312) ; null : aucun
 }
 

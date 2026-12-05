@@ -105,3 +105,29 @@ test('un astre sans carte n’a aucune couche ni aucun calque, et les tables ne 
   assert.equal(couchesDe('terre').length, 1); // la table reste entière
   assert.equal(calquesDe('terre').length, 3); // de même pour les calques
 });
+
+test('chaque source dit sa grille : celles d’une couche partagent la leur, Web Mercator pour une emprise ou une carte marine', () => {   // EF-401 ; carte du monde téléchargée (EF-207)
+  for (const id of ['terre', 'mercure', 'mars', 'ceres']) {   // chaque astre cartographié
+    for (const { id: couche, sources: liste } of couchesDe(id)) {   // chaque couche
+      assert.equal(new Set(liste.map((source) => source.grille)).size, 1, `${id} ${couche}`);   // une seule grille par couche
+      for (const source of liste) if (source.emprise || source.mer) assert.equal(source.grille, 'web-mercator', source.id);   // contours et carte marine comptés en Web Mercator
+    }
+  }
+  assert.ok(sources().every((source) => source.grille === 'web-mercator'));   // la Terre entière en Web Mercator
+});
+
+test('Mercure, Mars et Cérès ont chacun leur mosaïque de NASA Trek, entière, ouverte et sans clé', () => {   // EF-401, EF-204 ; chapitre 8
+  for (const id of ['mercure', 'mars', 'ceres']) {   // chaque astre cartographié par Trek
+    const couches = couchesDe(id);                                     // ses couches
+    assert.deepEqual(couches.map((couche) => [couche.id, couche.noms.fr, couche.noms.en]), [['imagerie', 'Imagerie', 'Imagery']], id);   // un fond, nommé comme celui de la Terre
+    const [source] = couches[0].sources;                               // sa seule source
+    assert.equal(couches[0].sources.length, 1, id);                    // une mosaïque
+    assert.equal(source.grille, 'geographique', id);                   // deux tuiles au premier niveau
+    assert.match(source.tuiles, /^https:\/\/trek\.nasa\.gov\/tiles\/\w+\/EQ\/\w+\/1\.0\.0\/default\/default028mm\/\{z\}\/\{y\}\/\{x\}\.jpg$/, id);   // WMTS de Trek, sans clé
+    assert.deepEqual([source.niveaux[0], source.emprise, source.bord, source.mer], [0, null, null, null], id);   // tout l'astre, dès la vue de l'espace
+    assert.deepEqual(source.couleurs, { gamma: 1, luminosite: 1, contraste: 1, saturation: 1 }, id);   // telle quelle
+    assert.match(source.credit, /NASA Solar System Treks$/, id);       // le service cité après les équipes
+    assert.match(source.lien, /^https:\/\/trek\.nasa\.gov\/\w+\/$/, id);   // portail de l'astre
+  }
+  assert.deepEqual(couchesDe('jupiter'), []);                           // une géante n'a pas de carte au lot 5
+});

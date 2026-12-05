@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test';                                
 import { fuseauOuIlEst, observerPage, trouverChrome, TUILE } from './chrome';     // Chrome sans écran, piloté par le test ; couleur de la tuile d'essai
 import { medianeAutour, pixel } from './png';                                     // lecture d'une capture d'écran
 import { lancerServeur, type Serveur } from './serveur';                          // serveur compilé, démarré pour le test
+import { lancerSources } from './sources';                                         // fausses sources Horizons et USGS
 
 const chrome = trouverChrome();                                                   // navigateur présent sur la machine, '' sinon
 const sansChrome = chrome ? false : 'Google Chrome est absent de cette machine';  // la CI en a un ; ailleurs ces tests sont sautés
@@ -110,5 +111,24 @@ test('à la molette, la caméra descend jusqu’à 100 m du sol, où les tuiles 
   for (const [x, y] of [[40, 360], [640, 360], [1240, 360]]) {   // bord gauche, centre, bord droit
     const couleur = pixel(image, x, y);                                           // pixel lu
     assert.ok(teinteDeLaTuile(couleur), `en ${x}, ${y} : ${couleur.join(', ')}`); // la couche remplit l'écran, sans trou
+  }
+});
+
+test('l’adresse /mars cadre Mars, que CesiumJS dessine avec sa mosaïque de NASA Trek ; la fenêtre Données la cite ; console vide', { skip: sansChrome }, async () => {   // 4.1, EF-401, EF-409, EF-204, EF-303, ENF-21
+  const sources = await lancerSources();                                          // Mars et les autres astres, décrits par de fausses sources
+  const avecMars = await lancerServeur({ HORIZONS_URL: `${sources.url}/horizons.api`, USGS_URL: `${sources.url}/usgs.csv` });   // site qui sert Mars
+  try {   // le site et les sources sont arrêtés dans tous les cas
+    const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
+    const vu = await observerPage(chrome, avecMars.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/mars' }, { attendre: 2000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // Mars à l'ouverture, puis le lien d'attribution
+    assert.deepEqual(vu.messages, []);                                            // rien en console, CesiumJS compris (ENF-21)
+    const centre = medianeAutour(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);   // couleur du centre de l'écran, côté jour
+    assert.ok(teinteDeLaTuile(centre), `au centre, ${centre.join(', ')} : la mosaïque de Mars n'y est pas dessinée`);   // la tuile servie couvre le globe de Mars
+    const avant = JSON.parse(String(vu.lus[1])) as Attribution;                   // page avant le clic
+    assert.deepEqual([avant.lien, avant.chemin], ['Attribution des données', '/mars']);   // un globe est dessiné, à l'adresse de Mars
+    const apres = JSON.parse(String(vu.lus[2])) as Attribution;                   // page après le clic
+    assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Viking MDIM 2\.1 – Couleurs\s*NASA\/JPL-Caltech\/USGS – Viking MDIM 2\.1 · Mars Trek, NASA Solar System Treks/);   // le fond de Mars, sa seule source et son attribution
+  } finally {   // dans tous les cas
+    await avecMars.arreter();                                                     // aucun processus ne reste
+    await sources.arreter();                                                      // ferme les fausses sources
   }
 });

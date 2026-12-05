@@ -28,10 +28,14 @@ export interface Mer {
   rampe: [number, number, number, number][];       // [profondeur en m, rouge, vert, bleu] de la carte marine, de la plus profonde à la moins profonde
 }
 
-/** Une source d'imagerie, en projection Web Mercator. */
+/** Grille des tuiles d'une source : Web Mercator (EPSG:3857), une tuile au premier niveau ; ou géographique, longitude et latitude à pas égaux, deux tuiles au premier niveau, comme NASA Trek. */
+export type Grille = 'web-mercator' | 'geographique';
+
+/** Une source d'imagerie, en tuiles de 256 pixels. */
 export interface Source {
   id: string;                     // identifiant stable : « ign-orthophotos »
   nom: string;                    // nom de la source, le même dans toutes les langues
+  grille: Grille;                 // découpage de ses tuiles ; Web Mercator pour une source qui a une emprise ou une carte marine
   tuiles: string;                 // adresse d'une tuile, avec {z}, {x} et {y} ; pour la carte marine, son cadre {ouest}, {sud}, {est}, {nord} en mètres Web Mercator et son côté {cote} en pixels
   bord: string | null;            // adresse d'une image du bord de l'emprise, avec son cadre {ouest}, {sud}, {est}, {nord} en mètres Web Mercator et son côté {cote} en pixels ; null : les tuiles servent aussi au bord
   debit: number | null;           // images du bord demandées par seconde, au plus, sous la limite du service ; null : sans limite
@@ -49,7 +53,7 @@ export interface Source {
 export interface Couche {
   id: string;                     // identifiant stable : « imagerie »
   noms: { fr: string; en: string };   // nom affiché dans la fenêtre Données, selon la langue
-  sources: Source[];              // de la plus prioritaire à la moins prioritaire ; la dernière couvre le monde entier
+  sources: Source[];              // de la plus prioritaire à la moins prioritaire, toutes dans la même grille ; la dernière couvre le monde entier
 }
 
 /**
@@ -105,7 +109,7 @@ export interface Nuages {
  */
 export interface Ombre {
   disparition: [number, number];  // altitudes de la caméra en m : entière au-dessus de la première, effacée sous la seconde
-  lumieres: Lumieres | null;      // lumières de la nuit, visibles sur la face de nuit seulement ; null : aucune
+  lumieres: Lumieres | null;      // lumières de la nuit, visibles sur la face de nuit seulement ; null : une nuit noire
   nuages: Nuages | null;          // nuages fixes ; null : aucun
 }
 
