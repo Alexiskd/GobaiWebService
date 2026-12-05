@@ -203,9 +203,10 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
     fixe.copy(orientation).invert();                                      // de l'écliptique vers la Terre fixe
     passage.copy(fixe).multiply(inverse);                                 // du repère de la caméra vers la Terre fixe
     const sous = rayonDans(rayons, dansLaTerre.copy(camera.position).applyQuaternion(passage));   // rayon de la Terre sous la caméra
-    const relief = globe ? globe.hauteurDuSol(dansLaTerre.toArray(ici)) : 0;   // relief dessiné sous la caméra, à la hauteur de son fondu
-    const altitude = Math.max(camera.position.length() - sous - relief, PLANCHER);   // hauteur au-dessus du sol
-    controles.minDistance = sous + relief + PLANCHER;                     // jamais sous le plancher : il suit le relief
+    dansLaTerre.toArray(ici);                                             // caméra dans la Terre fixe, en tableau
+    const sol = globe ? globe.hauteurDuSol(ici) : 0;                      // relief dessiné sous la caméra, à la hauteur de son fondu
+    const altitude = Math.max(camera.position.length() - sous - sol, PLANCHER);   // hauteur au-dessus du sol
+    controles.minDistance = sous + sol + PLANCHER;                        // jamais sous le plancher : il suit le relief
     controles.zoomSpeed = altitude / (sous + altitude);                   // chaque cran de molette change l'altitude d'une même part, de l'espace jusqu'au sol
     controles.rotateSpeed = Math.min(1, (TANGENTE * altitude) / (Math.PI * sous));   // le sol suit le doigt, à toute altitude
     controles.update();                                                   // amorti de la caméra
