@@ -9,7 +9,7 @@ const OBLIQUITE = 84_381.448 / 3600;
 
 /** Un terme périodique du modèle de l'UAI : son argument E, et ce qu'il ajoute au pôle et au méridien. */
 export interface TermePeriodique {
-  argument: [number, number];   // E : degrés à J2000, puis degrés par jour
+  argument: readonly number[];  // E : degrés à J2000, puis degrés par jour, puis degrés par jour au carré s'il y a lieu
   alpha: number;                // ajout à l'ascension droite du pôle, en degrés, fois sin E
   delta: number;                // ajout à la déclinaison du pôle, en degrés, fois cos E
   w: number;                    // ajout au méridien d'origine, en degrés, fois sin E
@@ -19,8 +19,13 @@ export interface TermePeriodique {
 export interface ElementsDeRotation {
   alpha: [number, number];      // ascension droite du pôle nord : degrés, puis degrés par siècle
   delta: [number, number];      // déclinaison du pôle nord : degrés, puis degrés par siècle
-  w: [number, number];          // méridien d'origine W : degrés, puis degrés par jour
+  w: readonly number[];         // méridien d'origine W : degrés, puis degrés par jour, puis degrés par jour au carré s'il y a lieu (Phobos)
   periodiques?: readonly TermePeriodique[];   // termes périodiques, calculés à l'instant servi
+}
+
+/** Valeur d'un polynôme de coefficients donnés, du terme constant au plus haut degré. */
+function polynome(coefficients: readonly number[], x: number): number {
+  return coefficients.reduceRight((somme, coefficient) => somme * x + coefficient, 0);   // méthode de Horner
 }
 
 /** Degrés en radians. */
@@ -51,17 +56,17 @@ export function rotation({ alpha, delta, w, periodiques = [] }: ElementsDeRotati
   const jours = T * 36_525;                                       // jours depuis J2000
   const ajout = { alpha: 0, delta: 0, w: 0 };                     // somme des termes périodiques, en degrés
   for (const terme of periodiques) {   // chaque terme
-    const E = radians(terme.argument[0] + terme.argument[1] * jours);   // argument à l'instant
+    const E = radians(polynome(terme.argument, jours));            // argument à l'instant
     ajout.alpha += terme.alpha * Math.sin(E);                     // pôle, en ascension droite
     ajout.delta += terme.delta * Math.cos(E);                     // pôle, en déclinaison
     ajout.w += terme.w * Math.sin(E);                             // méridien
   }
   const a = radians(alpha[0] + alpha[1] * T + ajout.alpha);       // ascension droite du pôle
   const d = radians(delta[0] + delta[1] * T + ajout.delta);       // déclinaison du pôle
-  const W = radians((w[0] + w[1] * jours + ajout.w) % 360);       // méridien d'origine
+  const W = radians((polynome(w, jours) + ajout.w) % 360);        // méridien d'origine
   const pole: Vecteur = [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)];   // pôle nord, repère équatorial
   const noeud: Vecteur = [-Math.sin(a), Math.cos(a), 0];          // nœud ascendant, à α + 90° sur l'équateur céleste
   const est = croix(pole, noeud);                                 // 90° plus à l'est sur l'équateur de l'astre
   const meridien = noeud.map((n, k) => n * Math.cos(W) + est[k] * Math.sin(W)) as Vecteur;   // méridien d'origine à l'instant
-  return { debut: instant, pole: versEcliptique(pole), meridien: versEcliptique(meridien), vitesse: w[1] };   // dans le repère des orbites
+  return { debut: instant, pole: versEcliptique(pole), meridien: versEcliptique(meridien), vitesse: w[1] + 2 * (w[2] ?? 0) * jours };   // dans le repère des orbites, vitesse du méridien à l'instant
 }

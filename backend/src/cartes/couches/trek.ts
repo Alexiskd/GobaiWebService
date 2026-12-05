@@ -1,7 +1,7 @@
 import type { Couche, Couleurs, Source, Teinte } from '../../contrat/cartes';   // formes servies
 
-/** Réglage neutre des couleurs : une mosaïque de NASA Trek montrée telle qu'elle est publiée. */
-const NEUTRE: Couleurs = { gamma: 1, luminosite: 1, contraste: 1, saturation: 1 };
+/** Réglage neutre des couleurs : une mosaïque montrée telle qu'elle est publiée. */
+export const NEUTRE: Couleurs = { gamma: 1, luminosite: 1, contraste: 1, saturation: 1 };
 
 /**
  * Couleurs de la Lune du CGI Moon Kit (EF-402) : la carte en couleurs de 2025 du Scientific Visualization Studio de la NASA, tirée
@@ -53,7 +53,7 @@ interface Mosaique {
   format: 'jpg' | 'png';          // format de ses tuiles ; le PNG porte la transparence des zones vides
   dernier: number;                // dernier niveau servi, lu dans ses capacités WMTS
   equipes: string;                // mission et équipes à citer
-  portail: string;                // portail Trek de l'astre : « mars »
+  portail: string | null;         // portail Trek de l'astre : « mars » ; null : l'astre n'en a pas, ses tuiles seules sont servies
   couleurs?: Couleurs;            // réglage, neutre par défaut
   teinte?: Teinte;                // couleurs posées sur ses tuiles grises
   poles?: [number, number];       // effacement vers les pôles
@@ -79,13 +79,13 @@ function trek({ id, nom, corps, produit, format, dernier, equipes, portail, coul
     teinte: teinte ?? null,                                     // couleurs posées, ou les siennes
     poles: poles ?? null,                                       // effacée vers les pôles, ou entière
     mer: null,                                                  // une image
-    credit: `${equipes} · ${corps} Trek, NASA Solar System Treks`,   // équipes de la mission, puis le service
-    lien: `https://trek.nasa.gov/${portail}/`,                  // portail de l'astre
+    credit: `${equipes} · ${portail ? `${corps} Trek, ` : ''}NASA Solar System Treks`,   // équipes de la mission, puis le service et son portail
+    lien: `https://trek.nasa.gov/${portail ? `${portail}/` : ''}`,   // portail de l'astre, ou celui du service
   };
 }
 
-/** Couche unique d'un astre cartographié par NASA Trek : son imagerie, nommée comme celle de la Terre, ses sources par ordre de priorité. */
-function imagerie(...sources: Source[]): Couche[] {
+/** Couche unique d'un astre cartographié par NASA Trek ou l'USGS : son imagerie, nommée comme celle de la Terre, ses sources par ordre de priorité. */
+export function imagerie(...sources: Source[]): Couche[] {
   return [{ id: 'imagerie', noms: { fr: 'Imagerie', en: 'Imagery' }, sources }];   // fond de carte par défaut (EF-204)
 }
 
@@ -96,7 +96,8 @@ function imagerie(...sources: Source[]): Couche[] {
  * placée dessous et accordée sur elle, Kaguya s'effaçant vers les pôles de 70° à 84°, où ses bandes d'orbites diffèrent ; les deux
  * en couleurs du CGI Moon Kit. Vénus (EF-405) : la mosaïque radar à 75 m de Magellan, puis celle à 2 km, qui comble la moitié de ses
  * bandes vides, les deux en couleurs de la mosaïque colorisée, placée sous elles pour le reste ; les deux dernières sont accordées au
- * radar. Les satellites de Jupiter et de Saturne arrivent avec leur PR du lot 5.
+ * radar. Les satellites de Jupiter (EF-407), dans les mosaïques de Galileo et de Voyager, celle de Ganymède en couleurs ; Encelade
+ * et Titan dans celles de Cassini. Callisto n'a pas de portail : ses tuiles seules sont servies par Trek.
  */
 export const couchesTrek: Readonly<Record<string, readonly Couche[]>> = {
   mercure: imagerie(trek({ id: 'messenger-mdis-couleurs', nom: 'MESSENGER MDIS – Couleurs renforcées', corps: 'Mercury', produit: 'Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m', format: 'jpg', dernier: 7, equipes: 'NASA/JHUAPL/Carnegie Institution of Washington – MESSENGER MDIS', portail: 'mercury' })),   // 665 m par pixel, niveaux 0 à 7
@@ -106,6 +107,12 @@ export const couchesTrek: Readonly<Record<string, readonly Couche[]>> = {
     trek({ id: 'kaguya-tc', nom: 'Kaguya TC – Mosaïque globale', corps: 'Moon', produit: 'Kaguya_TCortho_Mosaic_Global_4096ppd', format: 'png', dernier: 10, equipes: 'JAXA/SELENE – Kaguya Terrain Camera', portail: 'moon', teinte: COULEURS_DE_LA_LUNE, poles: [70, 84] }),   // 4 096 pixels par degré au plus fin, zones vides transparentes, niveaux 0 à 10
     trek({ id: 'lroc-wac', nom: 'LROC WAC – Mosaïque globale', corps: 'Moon', produit: 'LRO_WAC_Mosaic_Global_303ppd_v02', format: 'jpg', dernier: 8, equipes: 'NASA/GSFC/Arizona State University – LRO LROC WAC', portail: 'moon', couleurs: LROC_SUR_KAGUYA, teinte: COULEURS_DE_LA_LUNE }),   // 100 m par pixel, sans trou, niveaux 0 à 8
   ),
+  io: imagerie(trek({ id: 'galileo-voyager-io', nom: 'Galileo SSI et Voyager – Mosaïque globale', corps: 'Io', produit: 'Io_GalileoSSI_Voyager_Global_Mosaic_1km', format: 'png', dernier: 4, equipes: 'NASA/JPL/USGS – Galileo SSI et Voyager', portail: 'io' })),   // 1 km par pixel, niveaux 0 à 4
+  europe: imagerie(trek({ id: 'galileo-voyager-europe', nom: 'Galileo SSI et Voyager – Mosaïque globale', corps: 'Europa', produit: 'Europa_Voyager_GalileoSSI_global_mosaic_500m', format: 'png', dernier: 5, equipes: 'NASA/JPL/USGS – Galileo SSI et Voyager', portail: 'europa' })),   // 500 m par pixel, niveaux 0 à 5
+  ganymede: imagerie(trek({ id: 'galileo-voyager-ganymede', nom: 'Galileo SSI et Voyager – Mosaïque en couleurs', corps: 'Ganymede', produit: 'Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m', format: 'png', dernier: 4, equipes: 'NASA/JPL/USGS – Galileo SSI et Voyager', portail: 'ganymede' })),   // 1 435 m par pixel, niveaux 0 à 4
+  callisto: imagerie(trek({ id: 'galileo-voyager-callisto', nom: 'Galileo SSI et Voyager – Mosaïque globale', corps: 'Callisto', produit: 'Callisto_Voyager_GalileoSSI_global_mosaic_1km', format: 'png', dernier: 5, equipes: 'NASA/JPL/USGS – Galileo SSI et Voyager', portail: null })),   // 1 km par pixel, niveaux 0 à 5
+  encelade: imagerie(trek({ id: 'cassini-iss-encelade', nom: 'Cassini ISS – Mosaïque globale', corps: 'Enceladus', produit: 'Enceladus_Cassini_ISS_Global_Mosaic_100m_HPF', format: 'png', dernier: 5, equipes: 'NASA/JPL/Space Science Institute – Cassini ISS', portail: 'enceladus' })),   // 100 m par pixel, relief accentué, niveaux 0 à 5
+  titan: imagerie(trek({ id: 'cassini-iss-titan', nom: 'Cassini ISS – Mosaïque globale', corps: 'Titan', produit: 'Titan_ISS_P19658_Mosaic_Global_4km', format: 'png', dernier: 3, equipes: 'NASA/JPL/Space Science Institute – Cassini ISS', portail: 'titan' })),   // 4 km par pixel, à travers la brume, niveaux 0 à 3
   venus: imagerie(   // Vénus : le radar à 75 m, puis à 2 km, puis la mosaïque colorisée dessous
     trek({ id: 'magellan-sar-75m', nom: 'Magellan SAR – Mosaïque à 75 m', corps: 'Venus', produit: 'Venus_Magellan_LeftLook_mosaic_global_75m', format: 'png', dernier: 10, equipes: 'NASA/JPL/USGS – Magellan SAR', portail: 'venus', teinte: COULEURS_DE_VENUS }),   // 75 m par pixel, 16 % de bandes vides, transparentes, niveaux 0 à 10
     trek({ id: 'magellan-sar-2km', nom: 'Magellan SAR – Mosaïque à 2 km', corps: 'Venus', produit: 'Venus_Magellan_C3-MDIR_Global_Mosaic_2025m', format: 'png', dernier: 5, equipes: 'NASA/JPL/USGS – Magellan SAR, mosaïque C3-MIDR', portail: 'venus', couleurs: C3_SUR_RADAR, teinte: COULEURS_DE_VENUS }),   // 2 025 m par pixel, 7 % de vides, niveaux 0 à 5

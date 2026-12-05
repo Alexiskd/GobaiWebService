@@ -51,6 +51,14 @@ export interface Atmosphere {
   translucide: [number, number, number] | null;   // au zoom (EF-405) : entière au-dessus de la 1re altitude de la caméra (km), à la 3e opacité sous la 2e ; null : entière à toute altitude
 }
 
+/** Modèle 3D d'un astre de forme irrégulière, dessiné à la place de sa sphère (EF-202). */
+export interface Modele {
+  nom: string;                              // nom de la source, le même dans toutes les langues
+  adresse: string;                          // adresse du fichier glTF binaire servi par le site : un maillage, en km, dans le repère de l'astre (x au méridien d'origine, z au pôle nord)
+  credit: string;                           // attribution demandée par la source
+  lien: string;                             // page de la source
+}
+
 /** Un astre du listing. */
 export interface Astre {
   id: string;                         // identifiant stable, en minuscules sans accent : « terre », « io »
@@ -69,6 +77,7 @@ export interface Astre {
   ombre: Ombre | null;                // fondu de l'ombre au zoom, lumières de la nuit et nuages, dessinés par CesiumJS (EF-310, EF-311) ; null : aucun, la nuit du globe reste noire à toute altitude, comme celle de sa sphère (EF-409)
   continents: Continents | null;      // noms des continents, à leur centre (EF-312) ; null : aucun
   atmosphere: Atmosphere | null;      // atmosphère dessinée par three.js sur le globe (EF-406) ; null : aucune
+  modele: Modele | null;              // modèle 3D dessiné à la place de la sphère (EF-202) ; null : sa sphère
 }
 
 /** Réponse de GET /api/v1/astres. */

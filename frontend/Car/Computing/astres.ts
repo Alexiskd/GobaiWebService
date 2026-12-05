@@ -65,6 +65,15 @@ function croix(a: Point, b: Point): Point {
 }
 
 /**
+ * Demi-axes du globe d'un astre : CesiumJS ne dessine que des ellipsoïdes de révolution, sans quoi il écarte toutes leurs tuiles.
+ * Les deux demi-axes équatoriaux d'un astre triaxial, comme Io ou Mimas, sont remplacés par leur moyenne ; le polaire reste.
+ */
+export function revolution([a, b, c]: readonly [number, number, number]): [number, number, number] {
+  const equateur = (a + b) / 2;                                            // demi-axe équatorial moyen
+  return [equateur, equateur, c];                                          // ellipsoïde de révolution autour du pôle
+}
+
+/**
  * Axes d'un astre à l'instant donné, dans le repère écliptique J2000 : le méridien d'origine à l'équateur, le méridien
  * 90° plus à l'est, puis le pôle nord. Le méridien servi tourne autour du pôle à la vitesse servie.
  */

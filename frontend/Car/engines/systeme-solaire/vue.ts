@@ -1,10 +1,10 @@
 import type { Astre } from '@contrat/astres';                            // astre servi, avec ses couches, calques, relief, ombre et continents
 
-/** Ce que la scène montre, lu par l'interface : l'astre de référence, la distance de la caméra à son centre (EF-106), et l'astre dont le globe est dessiné. */
+/** Ce que la scène montre, lu par l'interface : l'astre de référence, la distance de la caméra à son centre (EF-106), et l'astre dont le globe ou le modèle est dessiné. */
 export interface Vue {
   noms: { fr: string; en: string } | null;                               // nom de l'astre de référence ; null avant la première image
   distance: number;                                                      // distance au centre de cet astre, en km entiers
-  globe: Astre | null;                                                   // astre dont le globe est dessiné à l'écran : ses données demandent leur attribution (EF-303) ; null : aucun
+  globe: Astre | null;                                                   // astre dont le globe, ou le modèle 3D, est dessiné à l'écran : ses données demandent leur attribution (EF-303) ; null : aucun
 }
 
 /** Vue en cours. */

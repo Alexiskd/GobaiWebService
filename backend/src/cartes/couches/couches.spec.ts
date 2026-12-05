@@ -98,8 +98,8 @@ test('les calques de la Terre : littoraux et frontières de loin, rues et routes
 });
 
 test('un astre sans carte n’a aucune couche ni aucun calque, et les tables ne se modifient pas de l’extérieur', () => {   // EF-203 s'appuiera sur ce vide
-  assert.deepEqual(couchesDe('io'), []);      // pas encore de carte pour Io
-  assert.deepEqual(calquesDe('io'), []);      // ni de calque
+  assert.deepEqual(couchesDe('makemake'), []);   // aucune sonde n'a cartographié Makémaké
+  assert.deepEqual(calquesDe('makemake'), []);   // ni de calque
   couchesDe('terre').pop();                   // un appelant vide sa copie
   calquesDe('terre').pop();                   // de même pour les calques
   assert.equal(couchesDe('terre').length, 1); // la table reste entière
@@ -107,7 +107,7 @@ test('un astre sans carte n’a aucune couche ni aucun calque, et les tables ne 
 });
 
 test('chaque source dit sa grille : celles d’une couche partagent la leur, Web Mercator pour une emprise ou une carte marine, géographique pour une retouche', () => {   // EF-401, EF-402 ; carte du monde téléchargée (EF-207)
-  for (const id of ['terre', 'lune', 'mercure', 'venus', 'mars', 'ceres']) {   // chaque astre cartographié
+  for (const id of ['terre', 'lune', 'mercure', 'venus', 'mars', 'ceres', 'io', 'europe', 'ganymede', 'callisto', 'mimas', 'encelade', 'tethys', 'dione', 'rhea', 'titan', 'japet']) {   // chaque astre cartographié
     for (const { id: couche, sources: liste } of couchesDe(id)) {   // chaque couche
       assert.equal(new Set(liste.map((source) => source.grille)).size, 1, `${id} ${couche}`);   // une seule grille par couche
       for (const source of liste) if (source.emprise || source.mer) assert.equal(source.grille, 'web-mercator', source.id);   // contours et carte marine comptés en Web Mercator
@@ -151,6 +151,30 @@ test('la Lune : Kaguya, effacée vers les pôles, sur LROC accordée à elle, le
     assert.match(source.credit, /Moon Trek, NASA Solar System Treks$/, source.id);   // les équipes, puis le service
   }
   assert.ok(sources().every((source) => source.teinte === null && source.poles === null));   // la Terre garde ses couleurs jusqu'aux pôles
+});
+
+test('les satellites de Jupiter, Encelade et Titan ont leur mosaïque de NASA Trek ; Callisto, sans portail, cite le service', () => {   // EF-407
+  for (const id of ['io', 'europe', 'ganymede', 'callisto', 'encelade', 'titan']) {   // chaque satellite cartographié par Trek
+    const [couche] = couchesDe(id);                                     // sa seule couche
+    assert.deepEqual([couche.id, couche.sources.length], ['imagerie', 1], id);   // une mosaïque, nommée comme le fond de la Terre
+    const [source] = couche.sources;                                    // sa source
+    assert.match(source.tuiles, /^https:\/\/trek\.nasa\.gov\/tiles\/\w+\/EQ\/\w+\/1\.0\.0\/default\/default028mm\/\{z\}\/\{y\}\/\{x\}\.png$/, id);   // WMTS de Trek, sans clé
+    assert.deepEqual([source.grille, source.niveaux[0], source.teinte, source.poles], ['geographique', 0, null, null], id);   // tout l'astre, ses propres couleurs
+    assert.match(source.credit, /NASA Solar System Treks$/, id);       // le service cité après les équipes
+  }
+  assert.match(couchesDe('io')[0].sources[0].credit, / · Io Trek, NASA Solar System Treks$/);   // un portail cité
+  assert.deepEqual([couchesDe('callisto')[0].sources[0].credit.endsWith(' · NASA Solar System Treks'), couchesDe('callisto')[0].sources[0].lien], [true, 'https://trek.nasa.gov/']);   // sans portail : le service seul
+});
+
+test('Mimas, Téthys, Dioné, Rhéa et Japet, absents de Trek, ont leur mosaïque de l’USGS, servie par WMS dans la grille géographique', () => {   // EF-407
+  for (const id of ['mimas', 'tethys', 'dione', 'rhea', 'japet']) {   // chaque satellite cartographié par l'USGS
+    const [source, ...autres] = couchesDe(id)[0].sources;               // sa seule source
+    assert.equal(autres.length, 0, id);                                 // une mosaïque
+    assert.match(source.tuiles, /^https:\/\/planetarymaps\.usgs\.gov\/cgi-bin\/mapserv\?map=\/maps\/saturn\/\w+_simp_cyl\.map&SERVICE=WMS&.*&SRS=EPSG:4326&BBOX=\{westDegrees\},\{southDegrees\},\{eastDegrees\},\{northDegrees\}&WIDTH=256&HEIGHT=256&FORMAT=image\/jpeg$/, id);   // une image de 256 pixels par tuile, cadre en degrés
+    assert.doesNotMatch(source.tuiles, /key|token/i, id);              // aucune clé
+    assert.deepEqual([source.grille, source.niveaux[0], source.teinte, source.poles], ['geographique', 0, null, null], id);   // tout l'astre, ses propres couleurs
+    assert.match(source.credit, /^NASA\/JPL\/Space Science Institute – Cassini ISS.* · USGS Astrogeology Science Center$/, id);   // les équipes, puis le service
+  }
 });
 
 test('Vénus : le radar de Magellan à 75 m, puis à 2 km, en couleurs de la mosaïque colorisée placée dessous ; les deux dernières accordées au radar', () => {   // EF-405

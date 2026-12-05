@@ -67,6 +67,24 @@ test('Vénus tourne à rebours, un tour en 243,02 jours', () => {   // UAI 2015 
   assert.ok(Math.abs(-periode - 243.0185) < 0.001);                       // jour sidéral de Vénus
 });
 
+test('les satellites de Jupiter et de Saturne, Phobos et Deimos font un tour sur eux-mêmes par orbite', () => {   // rotation synchrone (UAI 2015)
+  const orbites: [string, number][] = [['io', 1.769_137_8], ['europe', 3.551_181], ['ganymede', 7.154_553], ['callisto', 16.689_018], ['mimas', 0.942_422], ['encelade', 1.370_218], ['tethys', 1.887_802], ['dione', 2.736_915], ['rhea', 4.518_212], ['titan', 15.945_421], ['japet', 79.3215], ['phobos', 0.318_910_2], ['deimos', 1.262_441]];   // périodes orbitales sidérales, en jours
+  for (const [id, periode] of orbites) assert.ok(Math.abs(360 / rotations[id].w[1] / periode - 1) < 2e-4, id);   // la même face tournée vers leur planète
+});
+
+test('à J2000, le pôle de Titan est à 39,48° d’ascension droite et 83,43° de déclinaison ; ceux d’Io et de Phobos, à leurs termes périodiques près', () => {   // UAI 2015
+  const pole = (id: string) => rotation(rotations[id], instantDu(2_451_545)).pole;   // pôle au 1er janvier 2000 à 12 h TT
+  assert.ok(Math.abs(ascensionDroite(pole('titan')) - 39.4827) < 1e-9 && Math.abs(declinaison(pole('titan')) - 83.4279) < 1e-9);   // sans terme périodique
+  assert.ok(Math.abs(ascensionDroite(pole('io')) - 268.05) < 0.15 && Math.abs(declinaison(pole('io')) - 64.5) < 0.1);   // termes de J3 et J4
+  assert.ok(Math.abs(ascensionDroite(pole('phobos')) - 317.67) < 2 && Math.abs(declinaison(pole('phobos')) - 52.89) < 1.2);   // libration de Phobos
+});
+
+test('le méridien de Phobos accélère, son orbite se resserrant', () => {   // terme en d² de l'UAI 2015
+  const vitesse = (jour: number) => rotation(rotations.phobos, instantDu(jour)).vitesse;   // degrés par jour à un jour julien donné
+  assert.ok(Math.abs(vitesse(2_451_545) - 1128.844_759_28) < 1e-6);       // à J2000
+  assert.ok(Math.abs(vitesse(2_451_545 + 36_525) - vitesse(2_451_545) - 2 * 9.536_137_031_212_154e-9 * 36_525) < 1e-6);   // un siècle plus tard, 0,0007° par jour de plus
+});
+
 test('à J2000, les termes périodiques placent le pôle de la Lune à 266,857° d’ascension droite et 65,641° de déclinaison', () => {   // UAI 2015, valeur connue
   const { pole } = rotation(rotations.lune, instantDu(2_451_545));        // 1er janvier 2000 à 12 h TT
   assert.ok(Math.abs(ascensionDroite(pole) - 266.857) < 0.001, `${ascensionDroite(pole)}`);   // 269,9949 − 3,13 par les termes
