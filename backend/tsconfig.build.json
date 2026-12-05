@@ -1,0 +1,10 @@
+{
+  // Compilation de production : le code seul, sans les tests, vers dist.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",                     // dist/main.js, sans dossier intermédiaire
+    "outDir": "dist"                      // dossier lancé par « npm start »
+  },
+  "include": ["src"],                     // les tests de backend/test restent dehors
+  "exclude": ["src/**/*.spec.ts"]         // les tests unitaires aussi
+}
