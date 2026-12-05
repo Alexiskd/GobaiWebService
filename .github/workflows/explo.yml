@@ -1,0 +1,14 @@
+# Flux temporaire : exploration des cartes de Vénus chez NASA Trek.
+name: Explo
+on:
+  push:
+    branches: ['tmp/verrou-lot-02']
+permissions:
+  contents: read
+jobs:
+  explo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 explo.py
