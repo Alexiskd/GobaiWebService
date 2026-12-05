@@ -17,6 +17,7 @@ export interface Budgets {
   lissage: boolean;          // lissage des bords (multiéchantillonnage)
   tuiles: number;            // erreur tolérée sur les tuiles des globes, en pixels : plus elle est grande, moins il en faut
   dessin: number;            // temps de dessin des tuiles accordé entre deux images, en ms : carte marine, traits et rues
+  atmosphere: number;        // pas du calcul des atmosphères le long de chaque rayon de vue : plus il y en a, plus le voile est juste
 }
 
 /**
@@ -34,7 +35,7 @@ export const profilDeLaGamme: Record<Gamme, Profil> = { haute: 'haut', moyenne: 
 
 /** Budgets de chaque profil. */
 export const budgetsDuProfil: Record<Profil, Budgets> = {
-  haut: { resolution: 2, lissage: true, tuiles: 2, dessin: 8 },          // écrans denses servis au double ; tuiles nettes, comme sur ordinateur (6.3)
-  moyen: { resolution: 1.5, lissage: true, tuiles: 3, dessin: 6 },       // une fois et demie ; tuiles un peu moins fines
-  bas: { resolution: 1, lissage: false, tuiles: 4, dessin: 4 },          // un pixel par pixel CSS, sans lissage ; deux fois moins de détail que le profil haut
+  haut: { resolution: 2, lissage: true, tuiles: 2, dessin: 8, atmosphere: 12 },          // écrans denses servis au double ; tuiles nettes, comme sur ordinateur (6.3)
+  moyen: { resolution: 1.5, lissage: true, tuiles: 3, dessin: 6, atmosphere: 8 },        // une fois et demie ; tuiles un peu moins fines
+  bas: { resolution: 1, lissage: false, tuiles: 4, dessin: 4, atmosphere: 5 },           // un pixel par pixel CSS, sans lissage ; deux fois moins de détail que le profil haut
 };

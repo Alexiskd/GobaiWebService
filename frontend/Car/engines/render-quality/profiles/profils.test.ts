@@ -21,4 +21,5 @@ test('chaque gamme part d’un profil, et les budgets baissent avec le profil', 
   assert.equal(budgetsDuProfil.bas.lissage, false);                       // pas de lissage en bas de gamme
   assert.ok(budgetsDuProfil.haut.tuiles < budgetsDuProfil.moyen.tuiles && budgetsDuProfil.moyen.tuiles < budgetsDuProfil.bas.tuiles);   // moins de tuiles en descendant
   assert.ok(budgetsDuProfil.haut.dessin > budgetsDuProfil.moyen.dessin && budgetsDuProfil.moyen.dessin > budgetsDuProfil.bas.dessin);   // moins de temps de dessin en descendant
+  assert.ok(budgetsDuProfil.haut.atmosphere > budgetsDuProfil.moyen.atmosphere && budgetsDuProfil.moyen.atmosphere > budgetsDuProfil.bas.atmosphere);   // moins de pas d'atmosphère en descendant
 });

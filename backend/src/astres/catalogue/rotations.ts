@@ -28,6 +28,7 @@ const LUNE: readonly TermePeriodique[] = [
  */
 export const rotations: Readonly<Record<string, ElementsDeRotation>> = {
   mercure: { alpha: [281.0103, -0.0328], delta: [61.4155, -0.0049], w: [329.5988, 6.138_510_8] },   // UAI 2015
+  venus: { alpha: [272.76, 0], delta: [67.16, 0], w: [160.2, -1.481_368_8] },                      // UAI 2015 : rotation rétrograde, un tour en 243 jours
   terre: { alpha: [0, -0.641], delta: [90, -0.557], w: [190.147, 360.985_623_5] },                 // UAI 2015 : pôle et méridien de Greenwich
   lune: { alpha: [269.9949, 0.0031], delta: [66.5392, 0.013], w: [38.3213, 13.176_358_15], periodiques: LUNE },   // UAI 2015, au cent-millième de degré près (terme en d², négligé)
   mars: { alpha: [317.68143, -0.1061], delta: [52.8865, -0.0609], w: [176.63, 350.891_982_26] },   // UAI 2009 : le modèle de 2015 en diffère de moins d'un centième de degré d'ici 2100

@@ -29,6 +29,28 @@ export interface Rotation {
   vitesse: number;                        // rotation sidérale autour du pôle, en degrés par jour
 }
 
+/** Couche de nuages opaque d'une atmosphère : de loin, elle cache le sol (Vénus). */
+export interface Nuages {
+  sommet: number;                           // altitude du sommet des nuages, en km : la diffusion se compte au-dessus
+  couleur: [number, number, number];        // couleur des nuages éclairés de face, de 0 à 1 (sRGB) : la teinte vue à l'œil nu (EF-406)
+}
+
+/**
+ * Atmosphère d'une planète solide, dessinée par three.js sur son globe (EF-406) : la lumière du Soleil diffusée par les molécules
+ * (Rayleigh, qui bleuit) et par les particules (Mie, voile clair tourné vers l'avant), dont la densité décroît avec l'altitude.
+ */
+export interface Atmosphere {
+  sommet: number;                           // altitude du haut de l'atmosphère dessinée, en km
+  rayleigh: [number, number, number];       // diffusion des molécules au niveau de référence, pour le rouge, le vert et le bleu, en m⁻¹
+  hauteurRayleigh: number;                  // hauteur d'échelle des molécules, en km
+  mie: [number, number, number];            // diffusion des particules au niveau de référence, en m⁻¹
+  extinctionMie: [number, number, number];  // extinction des particules rapportée à leur diffusion : au-delà de 1, elles absorbent aussi
+  hauteurMie: number;                       // hauteur d'échelle des particules, en km
+  asymetrie: number;                        // diffusion des particules vers l'avant, de 0 à 1
+  nuages: Nuages | null;                    // couche de nuages opaque, ou aucune
+  translucide: [number, number, number] | null;   // au zoom (EF-405) : entière au-dessus de la 1re altitude de la caméra (km), à la 3e opacité sous la 2e ; null : entière à toute altitude
+}
+
 /** Un astre du listing. */
 export interface Astre {
   id: string;                         // identifiant stable, en minuscules sans accent : « terre », « io »
@@ -46,6 +68,7 @@ export interface Astre {
   relief: Relief | null;              // altitudes posées sur le globe au zoom (EF-307) ; null : globe lisse
   ombre: Ombre | null;                // fondu de l'ombre au zoom, lumières de la nuit et nuages, dessinés par CesiumJS (EF-310, EF-311) ; null : aucun, la nuit du globe reste noire à toute altitude, comme celle de sa sphère (EF-409)
   continents: Continents | null;      // noms des continents, à leur centre (EF-312) ; null : aucun
+  atmosphere: Atmosphere | null;      // atmosphère dessinée par three.js sur le globe (EF-406) ; null : aucune
 }
 
 /** Réponse de GET /api/v1/astres. */
