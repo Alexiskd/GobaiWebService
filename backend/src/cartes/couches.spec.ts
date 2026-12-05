@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';      // assertions strictes de Node
+import { test } from 'node:test';             // lanceur de tests de Node
+import type { Zone } from '../contrat/cartes';   // zones servies
+import { calquesDe, couchesDe } from './couches';   // tables testées
+
+/** Sources de l'imagerie de la Terre, dans l'ordre servi. */
+function sources() {
+  return couchesDe('terre')[0].sources;       // première couche de la Terre
+}
+
+/** Vrai si le point [longitude, latitude] est dans les zones (règle pair-impair). */
+function dans(zones: Zone[] | null, [lon, lat]: [number, number]): boolean {
+  let dedans = false;                         // nombre impair de traversées : dedans
+  for (const anneau of (zones ?? []).flat()) {   // chaque anneau, trous compris
+    for (let i = 1; i < anneau.length; i++) {   // chaque côté
+      const [[x0, y0], [x1, y1]] = [anneau[i - 1], anneau[i]];   // ses deux bouts
+      if (y0 > lat !== y1 > lat && lon < ((x1 - x0) * (lat - y0)) / (y1 - y0) + x0) dedans = !dedans;   // un rayon vers l'est le traverse
+    }
+  }
+  return dedans;                              // place du point
+}
+
+test('la Terre présente une seule couche : les orthophotos de la France, puis des voisins, puis la carte marine, puis Sentinel-2 sur le monde', () => {   // EF-301, EF-302, EF-305, EF-204
+  const couches = couchesDe('terre');         // couches de la Terre
+  assert.deepEqual(couches.map((couche) => couche.id), ['imagerie']);   // une seule couche fusionnée
+  assert.deepEqual(sources().map((source) => source.id), ['ign-orthophotos', 'swisstopo-swissimage', 'pnoa-maxima-actualidad', 'pdok-luchtfoto', 'geoportail-lu-ortho', 'gebco', 'etopo-2022', 'sentinel-2-2016']);   // ordre de priorité
+  const monde = sources().at(-1);             // la dernière source
+  assert.equal(monde?.emprise, null);         // couvre le monde entier
+  assert.match(monde?.credit ?? '', /EOX IT Services GmbH/);   // attribution exigée par la licence de Sentinel-2 cloudless 2016
+});
+
+test('chaque adresse est en HTTPS, sans clé, avec ses coordonnées ; un service du bord a son débit', () => {   // chapitre 8 : sources sans clé
+  const cadre = ['{ouest}', '{sud}', '{est}', '{nord}', '{cote}'];   // cadre et côté d'une image
+  for (const source of sources()) {   // chaque source
+    assert.match(source.tuiles, /^https:\/\//, source.id);            // jamais de contenu mixte
+    for (const marque of source.mer ? cadre : ['{z}', '{x}', '{y}']) assert.ok(source.tuiles.includes(marque), `${source.id} ${marque}`);   // cadre pour la carte marine ; niveau, colonne, rangée pour une photo
+    for (const adresse of [source.tuiles, source.bord ?? '']) assert.doesNotMatch(adresse, /key|token/i, source.id);   // aucune clé
+    if (source.bord) for (const bord of cadre) assert.ok(source.bord.includes(bord), `${source.id} ${bord}`);   // cadre et côté de l'image
+    if (!source.mer) assert.equal(source.bord === null, source.debit === null, source.id);   // une limite de débit pour chaque service du bord
+    assert.ok(source.niveaux[0] <= source.niveaux[1] && source.niveaux[1] <= 21, source.id);   // niveaux dans l'ordre
+    assert.ok(source.marges.every((marge) => marge >= 0), source.id);   // marges en km
+  }
+});
+
+test('les réglages de couleur gardent le noir et le blanc, sans jamais saturer ; les terres de Sentinel-2 sont désaturées', () => {   // EF-304 : glace blanche, terres désaturées
+  for (const { id, couleurs: { gamma, luminosite, contraste, saturation } } of sources()) {   // chaque source
+    assert.ok((luminosite - 0.5) * contraste + 0.5 >= 0.99, id);       // le blanc reste blanc
+    assert.ok(0.5 - 0.5 * contraste <= 0.01, id);                       // le noir reste noir
+    assert.ok(gamma > 0 && saturation > 0 && saturation <= 1, id);     // réglages valables, jamais plus saturés que la photo
+  }
+  assert.ok((sources().at(-1)?.couleurs.saturation ?? 1) < 1);         // le monde, désaturé
+});
+
+test('chaque emprise couvre son pays, et lui seul', () => {   // EF-302 : chaque source sur son pays
+  const [ign, suisse, espagne, paysBas, luxembourg] = sources().map((source) => source.emprise);   // emprises dans l'ordre servi
+  const villes: [Zone[] | null, [number, number], boolean][] = [   // emprise, point, attendu
+    [ign, [2.35, 48.86], true], [ign, [9.15, 42.31], true], [ign, [55.47, -21.13], true], [ign, [-61.66, 16.1], true],   // Paris, Corte, Cilaos, Basse-Terre
+    [ign, [-52.33, 4.93], false], [ign, [4.35, 50.85], false], [ign, [6.14, 46.2], false],   // Cayenne, Bruxelles, Genève
+    [suisse, [7.45, 46.95], true], [suisse, [2.35, 48.86], false],                         // Berne, Paris
+    [espagne, [-3.7, 40.42], true], [espagne, [-15.6, 27.96], true], [espagne, [-9.14, 38.72], false],   // Madrid, Grande Canarie, Lisbonne
+    [paysBas, [4.9, 52.37], true], [paysBas, [-68.27, 12.15], false],                     // Amsterdam, Kralendijk
+    [luxembourg, [6.13, 49.61], true], [luxembourg, [6.18, 49.12], false],                // Luxembourg, Metz
+  ];
+  for (const [zones, point, attendu] of villes) assert.equal(dans(zones, point), attendu, point.join(', '));   // chaque ville à sa place
+});
+
+test('les emprises restent légères dans le listing', () => {   // ENF-05 : le listing reste rapide à servir
+  assert.ok(JSON.stringify(sources()).length < 80_000);                // contours simplifiés au kilomètre
+});
+
+test('la carte marine : ETOPO 2022 vue de l’espace, puis GEBCO au zoom, peintes avec la même rampe', () => {   // EF-305, EF-304
+  const [gebco, etopo] = sources().filter((source) => source.mer);   // sources de la carte marine, dans l'ordre servi
+  assert.deepEqual([gebco.id, etopo.id], ['gebco', 'etopo-2022']);   // GEBCO, plus prioritaire, couvre ETOPO dès qu'elle est dessinée
+  assert.equal(etopo.niveaux[0], 0);                                   // ETOPO dès la vue de l'espace
+  assert.equal(etopo.niveaux[1] + 1, gebco.niveaux[0]);                // GEBCO prend le relais au niveau suivant
+  assert.deepEqual(gebco.mer?.rampe, etopo.mer?.rampe);                // une seule rampe : la relève ne se voit pas
+  const croissante = (profondeurs: number[]) => profondeurs.every((p, i) => i === 0 || p > profondeurs[i - 1]);   // de la plus profonde à la moins profonde
+  assert.ok(croissante(etopo.mer?.rampe.map(([p]) => p) ?? []));       // rampe dans l'ordre
+  assert.ok(croissante(gebco.mer?.palette.map(([, , , p]) => p) ?? []));   // palette dans l'ordre
+  assert.equal(gebco.mer?.palette.at(-1)?.[3], 0);                     // la palette finit au niveau de la mer
+  assert.deepEqual(etopo.mer?.etirements, [11_000, 2_000, 255]);       // océan, talus, plateau
+  assert.match(decodeURIComponent(etopo.tuiles), /"Statistics":\[\[-255,0,/);   // la bande du plateau est demandée au service
+});
+
+test('les calques de la Terre : littoraux et frontières de loin, rues et routes de près, sans interrupteur', () => {   // EF-306 ; 4.1
+  const calques = calquesDe('terre');         // calques de la Terre
+  assert.deepEqual(calques.map((calque) => calque.id), ['littoraux', 'frontieres', 'rues']);   // de dessous à dessus
+  for (const { id, adresse, apparition, disparition, niveaux } of calques) {   // chaque calque
+    assert.match(adresse, /^(https:\/\/|\/api\/v1\/)/, id);              // source en HTTPS, ou servie par le serveur
+    for (const fondu of [apparition, disparition]) if (fondu) assert.ok(fondu[0] > fondu[1] && fondu[1] > 0, id);   // altitudes du fondu, de haut en bas
+    assert.ok(niveaux[0] <= niveaux[1], id);  // niveaux dans l'ordre
+  }
+  const [littoraux, frontieres, rues] = calques;   // calques dans l'ordre servi
+  assert.ok((littoraux.disparition?.[1] ?? 0) >= (frontieres.disparition?.[0] ?? Infinity));   // les littoraux sont partis quand les frontières commencent à partir
+  assert.ok((rues.apparition?.[0] ?? 0) > (frontieres.disparition?.[1] ?? Infinity));   // les rues arrivent avant que les frontières soient parties
+  assert.match(rues.credit, /OpenStreetMap/);   // attribution d'OpenStreetMap
+});
+
+test('un astre sans carte n’a aucune couche ni aucun calque, et les tables ne se modifient pas de l’extérieur', () => {   // EF-203 s'appuiera sur ce vide
+  assert.deepEqual(couchesDe('io'), []);      // pas encore de carte pour Io
+  assert.deepEqual(calquesDe('io'), []);      // ni de calque
+  couchesDe('terre').pop();                   // un appelant vide sa copie
+  calquesDe('terre').pop();                   // de même pour les calques
+  assert.equal(couchesDe('terre').length, 1); // la table reste entière
+  assert.equal(calquesDe('terre').length, 3); // de même pour les calques
+});
