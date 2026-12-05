@@ -1,6 +1,7 @@
 import type { Calque, Couche, Mer, Source, Zone } from '../../contrat/cartes';          // formes servies
 import { contours, dansLeCadre, lireWorldAtlas, type Topologie } from '../emprises';   // contours des pays, tirés de World Atlas
 import { couchesTrek } from './trek';                                                  // mosaïques de NASA Trek des autres astres solides
+import { couchesUsgs } from './usgs';                                                  // mosaïques de l'USGS des satellites de Saturne absents de Trek
 
 /** Bornes de la Guyane [ouest, sud, est, nord], en degrés : les orthophotos de l'IGN n'en couvrent pas l'intérieur (404 au niveau 17). */
 const GUYANE = [-55, 1, -51, 6] as const;
@@ -255,7 +256,7 @@ let table: Readonly<Record<string, readonly Couche[]>> | null = null;
 
 /** Couches servies pour un astre, dans l'ordre, la première étant le fond par défaut (EF-204) ; aucune pour un astre sans carte. */
 export function couchesDe(id: string): Couche[] {
-  table ??= { terre: [{ id: 'imagerie', noms: { fr: 'Imagerie', en: 'Imagery' }, sources: sources(lireWorldAtlas()) }], ...couchesTrek };   // une seule couche fusionnée pour la Terre, une mosaïque de NASA Trek pour les autres astres solides cartographiés
+  table ??= { terre: [{ id: 'imagerie', noms: { fr: 'Imagerie', en: 'Imagery' }, sources: sources(lireWorldAtlas()) }], ...couchesTrek, ...couchesUsgs };   // une seule couche fusionnée pour la Terre, une mosaïque de NASA Trek ou de l'USGS pour les autres astres solides cartographiés
   return [...(table[id] ?? [])];                                // copie : le listing servi ne touche jamais la table
 }
 

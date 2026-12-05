@@ -127,6 +127,42 @@ test('l’adresse /lune cadre la Lune, dont les tuiles prennent les couleurs du 
   assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Kaguya TC – Mosaïque globale\s*JAXA\/SELENE – Kaguya Terrain Camera · Moon Trek, NASA Solar System Treks\s*LROC WAC – Mosaïque globale\s*NASA\/GSFC\/Arizona State University – LRO LROC WAC · Moon Trek, NASA Solar System Treks\s*CGI Moon Kit – Couleurs de la Lune\s*NASA's Scientific Visualization Studio – CGI Moon Kit\s*LRO LOLA – Modèle numérique de terrain\s*NASA\/GSFC – LRO LOLA · Moon Trek, NASA Solar System Treks/);   // les deux mosaïques, par ordre de priorité, leur teinte, puis le relief
 });
 
+test('les adresses /io et /mimas cadrent Io et Mimas, que CesiumJS dessine avec leur mosaïque de NASA Trek et de l’USGS, Mimas à sa forme triaxiale ; la fenêtre Données les cite ; console vide', { skip: sansChrome }, async () => {   // EF-407, EF-204, EF-303, ENF-21
+  const sources = await lancerSources();                                          // les satellites, décrits par de fausses sources, Mimas à sa vraie forme
+  const avecSatellites = await lancerServeur({ HORIZONS_URL: `${sources.url}/horizons.api`, USGS_URL: `${sources.url}/usgs.csv` });   // site qui sert Io et Mimas
+  try {   // le site et les sources sont arrêtés dans tous les cas
+    const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
+    for (const [chemin, cite] of [['/io', /^Données\s*Imagerie\s*Télécharger\s*Galileo SSI et Voyager – Mosaïque globale\s*NASA\/JPL\/USGS – Galileo SSI et Voyager · Io Trek, NASA Solar System Treks/], ['/mimas', /^Données\s*Imagerie\s*Télécharger\s*Cassini ISS – Mosaïque globale\s*NASA\/JPL\/Space Science Institute – Cassini ISS · USGS Astrogeology Science Center/]] as const) {   // un satellite de Jupiter, un satellite de Saturne
+      const vu = await observerPage(chrome, avecSatellites.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: chemin }, { attendre: 2000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // le satellite à l'ouverture, puis le lien d'attribution
+      assert.deepEqual(vu.messages, [], chemin);                                  // rien en console, CesiumJS compris (ENF-21)
+      const centre = medianeAutour(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);   // couleur du centre de l'écran, côté jour
+      assert.ok(teinteDeLaTuile(centre), `${chemin} : au centre, ${centre.join(', ')}, la mosaïque n'est pas dessinée`);   // la tuile servie couvre le globe
+      assert.equal((JSON.parse(String(vu.lus[1])) as Attribution).lien, 'Attribution des données', chemin);   // un globe est dessiné
+      assert.match((JSON.parse(String(vu.lus[2])) as Attribution).fenetre, cite, chemin);   // la mosaïque et son attribution
+    }
+  } finally {   // dans tous les cas
+    await avecSatellites.arreter();                                               // aucun processus ne reste
+    await sources.arreter();                                                      // ferme les fausses sources
+  }
+});
+
+test('l’adresse /phobos cadre Phobos, dessiné par son modèle 3D de la NASA, que la fenêtre Données cite ; console vide', { skip: sansChrome }, async () => {   // EF-202, EF-303, ENF-21
+  const sources = await lancerSources();                                          // Phobos et Mars, décrits par de fausses sources
+  const avecPhobos = await lancerServeur({ HORIZONS_URL: `${sources.url}/horizons.api`, USGS_URL: `${sources.url}/usgs.csv` });   // site qui sert Phobos
+  try {   // le site et les sources sont arrêtés dans tous les cas
+    const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
+    const vu = await observerPage(chrome, avecPhobos.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/phobos' }, { attendre: 3000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // Phobos à l'ouverture, puis le lien d'attribution
+    assert.deepEqual(vu.messages, []);                                            // rien en console, le chargement du modèle compris (ENF-21)
+    const centre = medianeAutour(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);   // couleur du centre de l'écran, côté jour
+    assert.ok(Math.max(...centre) > 40 && !teinteDeLaTuile(centre), `au centre, ${centre.join(', ')} : le modèle de Phobos n'y est pas dessiné`);   // sa texture grise, éclairée, et non une tuile
+    assert.deepEqual([(JSON.parse(String(vu.lus[1])) as Attribution).lien, (JSON.parse(String(vu.lus[1])) as Attribution).chemin], ['Attribution des données', '/phobos']);   // le modèle est dessiné, à l'adresse de Phobos
+    assert.match((JSON.parse(String(vu.lus[2])) as Attribution).fenetre, /^Données\s*Phobos – Modèle 3D de la NASA\s*NASA\/JPL-Caltech/);   // le modèle et son crédit
+  } finally {   // dans tous les cas
+    await avecPhobos.arreter();                                                   // aucun processus ne reste
+    await sources.arreter();                                                      // ferme les fausses sources
+  }
+});
+
 test('l’adresse /venus cadre Vénus, couverte de ses nuages blanc crème ; la fenêtre Données cite ses trois mosaïques de Magellan ; console vide', { skip: sansChrome }, async () => {   // EF-405, EF-406, EF-204, EF-303, ENF-21
   const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
   const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/venus' }, { attendre: 2000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // Vénus, écrite en dur, à l'ouverture, puis le lien d'attribution

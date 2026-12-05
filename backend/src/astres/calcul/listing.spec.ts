@@ -52,7 +52,7 @@ test('la sphère d’influence de la Lune mesure environ 66 000 km', () => {   /
 
 test('chaque astre sert des positions, jamais d’éléments d’orbite', () => {   // EF-102
   const [soleil, , terre] = assembler(new Map(), new Map(), MAINTENANT);   // Soleil, Vénus, Terre
-  assert.deepEqual(Object.keys(terre).sort(), ['atmosphere', 'calques', 'continents', 'couches', 'famille', 'gm', 'id', 'noms', 'ombre', 'parent', 'perivolume', 'rayons', 'relief', 'rotation', 'sens', 'trajet']); // champs du contrat
+  assert.deepEqual(Object.keys(terre).sort(), ['atmosphere', 'calques', 'continents', 'couches', 'famille', 'gm', 'id', 'modele', 'noms', 'ombre', 'parent', 'perivolume', 'rayons', 'relief', 'rotation', 'sens', 'trajet']); // champs du contrat
   assert.equal(soleil.trajet, null);                            // le Soleil ne bouge pas
   assert.equal(terre.trajet?.debut, MAINTENANT);                // trajet calculé à partir de maintenant
   assert.equal(terre.trajet?.points.length, 3 * POINTS);        // une révolution en 128 positions
@@ -108,6 +108,27 @@ test('Vénus est servie avec sa rotation, sa mosaïque et son atmosphère ; la T
     assert.equal(astre(id)?.atmosphere?.translucide, null, id); // entière à toute altitude
   }
   for (const id of ['soleil', 'mercure', 'lune']) assert.equal(astre(id)?.atmosphere, null, id);   // pas d'atmosphère dessinée
+});
+
+test('les satellites de Jupiter et de Saturne sont servis avec leur rotation et leur mosaïque ; Phobos et Deimos avec leur rotation et leur modèle 3D', () => {   // EF-407, EF-202
+  const astres = assembler(                                     // Mars et Phobos, Jupiter et Io, Saturne, Titan et Mimas
+    new Map([[499, lue(2.28e8, GM_SOLEIL + 42_828.37)], [401, lue(9_378, 42_828.38)], [402, lue(23_460, 42_828.38)], [599, lue(7.78e8, GM_SOLEIL + 126_686_534)], [501, lue(421_800, 126_686_534 + 5_959.9)], [699, lue(1.43e9, GM_SOLEIL + 37_931_187)], [606, lue(1_221_870, 37_931_187 + 8_978.1)], [601, lue(185_540, 37_931_187 + 2.5)]]),   // orbites lues
+    new Map([499, 401, 402, 599, 501, 699, 606, 601].map((naif) => [naif, BOULE])),   // tailles
+    MAINTENANT,                                                 // instant des positions
+  );
+  const astre = (id: string) => astres.find((candidat) => candidat.id === id);   // astre servi
+  for (const id of ['io', 'titan', 'mimas']) {   // un satellite de Jupiter, deux de Saturne
+    assert.equal(astre(id)?.rotation?.debut, MAINTENANT, id);   // méridien donné à l'instant de la demande
+    assert.equal(astre(id)?.couches[0]?.id, 'imagerie', id);    // fond de carte : sa mosaïque
+    assert.equal(astre(id)?.modele, null, id);                  // dessiné sur sa sphère
+  }
+  for (const id of ['phobos', 'deimos']) {   // les deux satellites de Mars
+    assert.ok(astre(id)?.rotation, id);                         // tournés vers Mars
+    assert.deepEqual(astre(id)?.couches, [], id);               // sans fond de carte : leur modèle porte sa texture
+    assert.equal(astre(id)?.modele?.adresse, `/modeles/${id}.glb`, id);   // modèle servi par le site
+    assert.equal(astre(id)?.modele?.credit, 'NASA/JPL-Caltech', id);   // crédit de la NASA
+  }
+  for (const id of ['jupiter', 'saturne']) assert.deepEqual([astre(id)?.rotation, astre(id)?.couches, astre(id)?.modele], [null, [], null], id);   // les géantes au lot 6
 });
 
 test('la Lune montre toujours la même face à la Terre, à la libration près, tout au long d’un mois', () => {   // EF-409 : rotation et orbite d'accord
