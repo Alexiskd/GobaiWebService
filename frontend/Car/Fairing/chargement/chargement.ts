@@ -1,7 +1,7 @@
 /** État du chargement (EF-1501) : la part faite, de 0 à 1, et sa fin. */
 export interface Chargement {
   part: number;                                                          // part faite
-  fini: boolean;                                                         // vrai à la première image de la scène, ou si la scène ne peut pas démarrer
+  fini: boolean;                                                         // vrai à la première image complète de la scène, ou si la scène ne peut pas démarrer
 }
 
 /**

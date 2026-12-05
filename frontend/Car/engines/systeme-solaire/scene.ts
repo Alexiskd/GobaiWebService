@@ -37,6 +37,9 @@ const MESURE_GPU = 1000;
 /** Altitude la plus basse de la caméra au-dessus de l'ellipsoïde de l'astre, en km, tant que le relief n'est pas dessiné. */
 const PLANCHER = 0.1;
 
+/** Attente la plus longue des tuiles du globe après la première image, en millisecondes : un réseau lent n'immobilise pas l'écran de chargement. */
+const ATTENTE = 5000;
+
 /** Durée du pivot de l'image quand la caméra change de repère, en millisecondes : un fondu, jamais une bascule (charte p. 9). */
 const PIVOT = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
 
@@ -163,6 +166,7 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   let pivot = -Infinity;                                                  // début du dernier changement de repère
   let roulis: number | null = null;                                       // angle de l'image à rattraper pendant le pivot, mesuré au premier cadrage
   let mesureGpu = -Infinity;                                              // instant de la dernière mesure du temps GPU
+  let premiere: number | null = null;                                     // instant de la première image
   void renderer.setAnimationLoop((instant: number) => {   // à chaque image proposée par le navigateur
     const enMouvement = touche || instant - finDuGeste < AMORTI || instant - pivot < PIVOT || theme.enFondu(instant);   // geste, amorti, pivot ou fondu de thème
     if (!renderQuality.aDessiner(instant, enMouvement)) return;           // cadence tenue : 60 par seconde, ou 30 et 20 sur téléphone
@@ -242,7 +246,8 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
       }
     }
     renderer.render(scene, camera);                                       // image dessinée
-    terminer();                                                           // première image : l'écran de chargement s'efface ; sans effet ensuite
+    premiere ??= instant;                                                 // la première image est dessinée
+    if (!globe || !montre || globe.charge() || instant - premiere >= ATTENTE) terminer();   // l'écran de chargement s'efface quand le globe a toutes ses tuiles : leur chargement ne se voit pas (EF-308) ; sans effet ensuite
     reperes.mettreAJour(camera, corps, montres, hauteurEcran);           // repères des astres trop petits pour se voir (EF-105)
     if (referent && referentPlace) publierLaVue({ noms: referent.noms, distance: Math.round(Math.hypot(oeil[0] - referentPlace[0], oeil[1] - referentPlace[1], oeil[2] - referentPlace[2])), couches }); // distance au kilomètre (EF-106)
     renderQuality.dessinee(instant, enMouvement);                         // mesure de la cadence

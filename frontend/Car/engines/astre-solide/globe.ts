@@ -1,10 +1,20 @@
 import type { Astre } from '@contrat/astres';                            // astre dessiné, avec ses couches
-import { Cartesian3, CesiumWidget, Color, DirectionalLight, Ellipsoid, ImageryLayer, PerspectiveFrustum, UrlTemplateImageryProvider, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import { Cartesian3, Cartographic, CesiumWidget, Color, DirectionalLight, Ellipsoid, type ImageryLayer, PerspectiveFrustum, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
 import type { Point } from '../../Computing/astres.ts';                 // vecteur de l'espace
 import { renderQuality } from '../render-quality/render-quality.module.ts';   // budgets de rendu
+import { creerCouche } from './sources.ts';                                // une couche de CesiumJS par source
 
 /** Distance au-delà de laquelle CesiumJS ne dessine plus rien, en mètres : plus loin que le périvolume de la Terre (environ 925 000 km). */
 const LOIN = 1e10;
+
+/** Altitudes du fondu des sources de pays, en mètres : invisibles au-dessus de la première, entières sous la seconde (EF-301, EF-308). */
+const FONDU: readonly [number, number] = [30_000, 12_000];
+
+/** Opacité des sources de pays à une altitude donnée : un fondu régulier, le même pour toutes les tuiles à l'écran, quel que soit leur niveau. */
+function opacite(altitude: number): number {
+  const t = Math.min(1, Math.max(0, (FONDU[0] - altitude) / (FONDU[0] - FONDU[1])));   // part du fondu parcourue
+  return t * t * (3 - 2 * t);                                           // départ et arrivée en douceur
+}
 
 /** Pose de la caméra dans le repère de l'astre (axes du méridien d'origine, de l'est et du pôle), en km. */
 export interface Pose {
@@ -18,6 +28,7 @@ export interface Pose {
 /** Globe d'un astre solide, dessiné par CesiumJS sous la scène three.js. */
 export interface Globe {
   dessiner(pose: Pose, soleil: Point): boolean;   // dessine une image ; faux si le globe s'est arrêté et que la scène doit reprendre la main
+  charge(): boolean;                              // vrai quand toutes les tuiles de l'image sont arrivées
   montrer(visible: boolean): void;                // affiche ou cache le globe sans le détruire
   ajuster(): void;                                // reprend la taille de l'écran et les budgets de render-quality
   teinter(couleur: string): void;                 // couleur du globe là où aucune tuile n'est encore arrivée
@@ -26,8 +37,9 @@ export interface Globe {
 
 /**
  * Crée le globe d'un astre solide (7.1, engines/astre-solide) : CesiumJS dessine l'ellipsoïde de l'astre et sa première couche,
- * le fond par défaut (EF-204), sans aucun service Cesium ion (EF-303). La caméra et la lumière viennent de la scène three.js,
- * seule source de vérité (chapitre 15). Rend null si CesiumJS ne peut pas démarrer : la scène garde alors sa sphère.
+ * le fond par défaut (EF-204), fusion de ses sources par ordre de priorité (EF-301), sans aucun service Cesium ion (EF-303).
+ * La caméra et la lumière viennent de la scène three.js, seule source de vérité (chapitre 15). Rend null si CesiumJS ne peut
+ * pas démarrer : la scène garde alors sa sphère.
  */
 export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): Globe | null {
   const cadre = document.createElement('div');                          // place du globe, sous la toile de three.js
@@ -64,6 +76,7 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): 
   scene.screenSpaceCameraController.enableInputs = false;               // la caméra obéit à la scène three.js, pas aux gestes de CesiumJS
   scene.globe.showGroundAtmosphere = false;                             // pas de halo de CesiumJS sur le sol
   scene.globe.enableLighting = true;                                    // jour et nuit vrais, comme sur les autres astres
+  scene.globe.preloadSiblings = false;                                  // seules les tuiles du champ de la caméra sont chargées (EF-309)
   const lumiere = new DirectionalLight({ direction: new Cartesian3(1, 0, 0) });   // lumière du Soleil, orientée à chaque image
   scene.light = lumiere;                                                // remplace le Soleil calculé par CesiumJS : une seule source de vérité
   const camera = scene.camera;                                          // caméra de CesiumJS, recopiée de celle de three.js
@@ -71,12 +84,14 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): 
   camera.frustum = frustum;                                             // toujours en perspective
   frustum.far = LOIN;                                                   // la Terre reste dessinée jusqu'au bord de son périvolume
   const [fond] = couches;                                               // fond par défaut : la première couche servie (EF-204)
-  if (fond) widget.imageryLayers.add(new ImageryLayer(new UrlTemplateImageryProvider({   // tuiles chargées chez la source, sans clé
-    url: fond.tuiles,                                                   // adresse servie par le serveur (EF-301)
-    minimumLevel: fond.niveaux[0],                                      // premier niveau servi
-    maximumLevel: fond.niveaux[1],                                      // dernier niveau servi : au-delà, CesiumJS agrandit lui-même
-    tilingScheme: new WebMercatorTilingScheme({ ellipsoid: ellipsoide }),   // grille Web Mercator, posée sur l'astre
-  })));
+  const decoupage = new WebMercatorTilingScheme({ ellipsoid: ellipsoide });   // grille Web Mercator, posée sur l'astre, commune à toutes les sources
+  const pays: ImageryLayer[] = [];                                      // couches des sources de pays, en fondu selon l'altitude
+  for (const source of [...(fond?.sources ?? [])].reverse()) {   // de la moins prioritaire, dessous, à la plus prioritaire, dessus : une seule couche à l'écran
+    const couche = creerCouche(source, decoupage);                      // couche réglée
+    widget.imageryLayers.add(couche);                                   // posée sur les précédentes
+    if (source.emprise) pays.push(couche);                              // source d'un pays
+  }
+  const sol = new Cartographic();                                       // point du sol sous la caméra, réutilisé
   const globe: Globe = {   // globe prêt
     dessiner({ position, regard, haut, ouverture, proportions }, soleil) {   // une image
       if (arrete) return false;                                         // globe arrêté : la scène reprend sa sphère
@@ -86,8 +101,16 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches }: Astre): 
       Cartesian3.cross(camera.direction, camera.up, camera.right);      // droite de l'image
       frustum.fov = proportions > 1 ? 2 * Math.atan(Math.tan(ouverture / 2) * proportions) : ouverture;   // CesiumJS règle l'ouverture du plus grand côté
       Cartesian3.fromElements(-soleil[0], -soleil[1], -soleil[2], lumiere.direction);   // la lumière part du Soleil vers l'astre
+      const alpha = opacite(ellipsoide.cartesianToCartographic(camera.position, sol)?.height ?? 0);   // opacité des sources de pays à cette altitude
+      for (const couche of pays) {   // chaque source de pays
+        couche.alpha = alpha;                                           // fondu
+        couche.show = alpha > 0;                                        // invisible : aucune tuile demandée
+      }
       widget.render();                                                  // image dessinée ; une erreur passe par renderError
       return !arrete;                                                   // faux si cette image a échoué
+    },
+    charge() {   // tuiles de l'image
+      return scene.globe.tilesLoaded;                                   // plus aucune tuile en chargement
     },
     montrer(visible) {   // globe affiché ou non
       cadre.classList.toggle('invisible', !visible);                    // caché sans changer de taille : il reprend aussitôt

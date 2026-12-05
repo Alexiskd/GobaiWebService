@@ -5,7 +5,7 @@ import { chargementEnCours, sAbonnerAuChargement } from './chargement.ts';  // p
 
 /**
  * Écran de chargement (5.15) : le nom de l'application et « En direct » comme dans le bandeau (EF-107, EF-1502),
- * puis la barre qui avance au rythme réel du chargement (EF-1501). Il s'efface dès la première image de la scène (EF-1503).
+ * puis la barre qui avance au rythme réel du chargement (EF-1501). Il s'efface dès la première image complète de la scène, tuiles du globe comprises (EF-1503, EF-308).
  */
 export function EcranDeChargement() {
   const { part, fini } = useSyncExternalStore(sAbonnerAuChargement, chargementEnCours);   // avancée du chargement

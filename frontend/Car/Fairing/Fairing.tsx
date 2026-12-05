@@ -23,7 +23,7 @@ export function Fairing() {
       <FeuilleMenu />
       {/* la fenêtre ouverte, s'il y en a une : en haut à droite sur ordinateur, en bas sur téléphone */}
       <Fenetre />
-      {/* par-dessus tout, jusqu'à la première image de la scène */}
+      {/* par-dessus tout, jusqu'à la première image complète de la scène */}
       <EcranDeChargement />
     </main>
   );
