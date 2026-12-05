@@ -8,6 +8,7 @@ export const en: typeof fr = {
   menu: 'Menu',                      // nom du bouton ⋯
   fermer: 'Close',                   // nom du bouton qui ferme une fenêtre
   distance: 'Distance',                     // distance de la caméra au centre de l'astre de référence (EF-106)
+  relief: 'True relief',                    // seul niveau de relief, dans la fenêtre Informations (EF-1204)
   chargement: 'Loading',                     // nom de la barre de l'écran de chargement, pour les lecteurs d'écran
   attribution: 'Data attribution',          // lien vers les sources des couches dessinées (EF-303)
   boutons: {   // libellés des boutons et des tuiles qui ouvrent une fenêtre

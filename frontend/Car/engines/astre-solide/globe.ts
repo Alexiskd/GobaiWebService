@@ -5,6 +5,7 @@ import { renderQuality } from '../render-quality/render-quality.module.ts';   //
 import { creerCalque } from './calques/calques.ts';                      // frontières, littoraux, rues et routes
 import { fondu, opaciteCalque } from './calques/fondus.ts';              // fondus selon l'altitude
 import { creerCouche } from './imagerie/sources.ts';                      // une couche de CesiumJS par source
+import { creerRelief } from './relief/relief.ts';                        // relief posé au zoom
 
 /** Distance au-delà de laquelle CesiumJS ne dessine plus rien, en mètres : plus loin que le périvolume de la Terre (environ 925 000 km). */
 const LOIN = 1e10;
@@ -25,6 +26,7 @@ export interface Pose {
 export interface Globe {
   dessiner(pose: Pose, soleil: Point): boolean;   // dessine une image ; faux si le globe s'est arrêté et que la scène doit reprendre la main
   charge(): boolean;                              // vrai quand toutes les tuiles de l'image sont arrivées
+  hauteurDuSol(position: Point): number;          // hauteur du relief dessiné sous un point du repère de l'astre, en km ; 0 sur un globe lisse ou pas encore chargé
   montrer(visible: boolean): void;                // affiche ou cache le globe sans le détruire
   ajuster(): void;                                // reprend la taille de l'écran et les budgets de render-quality
   teinter(couleur: string): void;                 // couleur du globe là où aucune tuile n'est encore arrivée
@@ -34,11 +36,11 @@ export interface Globe {
 /**
  * Crée le globe d'un astre solide (7.1, engines/astre-solide) : CesiumJS dessine l'ellipsoïde de l'astre et sa première couche,
  * le fond par défaut (EF-204), fusion de ses sources par ordre de priorité (EF-301), sans aucun service Cesium ion (EF-303),
- * puis ses calques : frontières, littoraux, rues et routes (EF-306).
+ * puis ses calques : frontières, littoraux, rues et routes (EF-306), et son relief, qui monte en fondu au zoom (EF-307, ENF-22).
  * La caméra et la lumière viennent de la scène three.js, seule source de vérité (chapitre 15). Rend null si CesiumJS ne peut
  * pas démarrer : la scène garde alors sa sphère.
  */
-export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques }: Astre): Globe | null {
+export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques, relief }: Astre): Globe | null {
   const cadre = document.createElement('div');                          // place du globe, sous la toile de three.js
   cadre.className = 'pointer-events-none absolute inset-0 [&_.cesium-widget]:size-full [&_canvas]:block [&_canvas]:size-full';   // plein écran ; les gestes vont à la scène ; la feuille de style de CesiumJS n'est pas chargée
   cadre.setAttribute('aria-hidden', 'true');                            // décor : l'astre se lit dans la fenêtre Informations
@@ -65,6 +67,7 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques }:
     return null;                                                        // la scène garde sa sphère, sans message
   }
   const { scene } = widget;                                             // scène de CesiumJS
+  Object.assign(window, { __cesium: widget });   // essai jetable
   let arrete = false;                                                   // vrai après une erreur de rendu : le globe ne dessine plus
   scene.renderError.addEventListener(() => {   // erreur pendant une image (contexte perdu, mémoire)
     arrete = true;                                                      // la scène reprend la main à la prochaine image
@@ -74,6 +77,7 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques }:
   scene.globe.showGroundAtmosphere = false;                             // pas de halo de CesiumJS sur le sol
   scene.globe.enableLighting = true;                                    // jour et nuit vrais, comme sur les autres astres
   scene.globe.preloadSiblings = false;                                  // seules les tuiles du champ de la caméra sont chargées (EF-309)
+  if (relief) scene.globe.terrainProvider = creerRelief(relief, ellipsoide);   // relief réel, demandé au zoom seulement (EF-307)
   const lumiere = new DirectionalLight({ direction: new Cartesian3(1, 0, 0) });   // lumière du Soleil, orientée à chaque image
   scene.light = lumiere;                                                // remplace le Soleil calculé par CesiumJS : une seule source de vérité
   const camera = scene.camera;                                          // caméra de CesiumJS, recopiée de celle de three.js
@@ -95,6 +99,8 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques }:
     return { calque, couche };                                          // gardés ensemble pour le fondu
   });
   const sol = new Cartographic();                                       // point du sol sous la caméra, réutilisé
+  const ici = new Cartesian3();                                         // point dont on cherche le sol, réutilisé
+  const dessous = new Cartographic();                                   // son pied sur l'ellipsoïde, réutilisé
   const globe: Globe = {   // globe prêt
     dessiner({ position, regard, haut, ouverture, proportions }, soleil) {   // une image
       if (arrete) return false;                                         // globe arrêté : la scène reprend sa sphère
@@ -104,8 +110,9 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques }:
       Cartesian3.cross(camera.direction, camera.up, camera.right);      // droite de l'image
       frustum.fov = proportions > 1 ? 2 * Math.atan(Math.tan(ouverture / 2) * proportions) : ouverture;   // CesiumJS règle l'ouverture du plus grand côté
       Cartesian3.fromElements(-soleil[0], -soleil[1], -soleil[2], lumiere.direction);   // la lumière part du Soleil vers l'astre
-      const altitude = ellipsoide.cartesianToCartographic(camera.position, sol)?.height ?? 0;   // altitude de la caméra au-dessus du sol
+      const altitude = ellipsoide.cartesianToCartographic(camera.position, sol)?.height ?? 0;   // altitude de la caméra au-dessus de l'ellipsoïde
       const alpha = fondu(altitude, FONDU);                             // opacité des sources de pays à cette altitude
+      if (relief) scene.verticalExaggeration = fondu(altitude, relief.apparition);   // relief plat de loin, réel de près : il monte sans à-coup (ENF-22), un seul niveau (EF-1204)
       for (const couche of pays) {   // chaque source de pays
         couche.alpha = alpha;                                           // fondu
         couche.show = alpha > 0;                                        // invisible : aucune tuile demandée
@@ -119,6 +126,12 @@ export function creerGlobe(conteneur: HTMLElement, { rayons, couches, calques }:
     },
     charge() {   // tuiles de l'image
       return scene.globe.tilesLoaded;                                   // plus aucune tuile en chargement
+    },
+    hauteurDuSol([x, y, z]) {   // sol sous un point
+      if (!relief || scene.verticalExaggeration === 0) return 0;        // globe lisse
+      const lieu = ellipsoide.cartesianToCartographic(Cartesian3.fromElements(x * 1000, y * 1000, z * 1000, ici), dessous);   // longitude et latitude du point
+      const hauteur = lieu ? scene.globe.getHeight(lieu) : undefined;   // altitude du carreau dessiné à cet endroit, s'il est chargé
+      return ((hauteur ?? 0) * scene.verticalExaggeration) / 1000;      // en km, à la hauteur où le fondu le pose
     },
     montrer(visible) {   // globe affiché ou non
       cadre.classList.toggle('invisible', !visible);                    // caché sans changer de taille : il reprend aussitôt
