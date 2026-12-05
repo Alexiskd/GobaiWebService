@@ -95,25 +95,38 @@ function douceur(debut: number, fin: number, valeur: number): number {
 /** Rayon du lissage du fond, en pixels : les marches des données (les couleurs de GEBCO, les bandes de la NOAA) ne se voient pas dans l'ombrage. */
 const RAYON = 2;
 
-/** Fond lissé : l'altitude du fond, la terre ramenée au niveau de la mer, moyennée sur un carré de 2 × RAYON + 1 pixels de côté. */
+/**
+ * Fond lissé : l'altitude du fond, la terre ramenée au niveau de la mer, moyennée sur un carré de 2 × RAYON + 1 pixels de côté.
+ * Les absences de donnée restent hors de la moyenne : au-delà de l'antiméridien, la bande de garde est vide, et un fond mis à zéro
+ * y dresserait une falaise au bord de la tuile, un trait sombre sur la mer.
+ */
 function lisser(profondeurs: Float32Array, cote: number): Float32Array {
-  const fond = new Float32Array(profondeurs.length);                      // altitude du fond
-  for (let p = 0; p < fond.length; p++) fond[p] = Number.isNaN(profondeurs[p]) ? 0 : Math.min(0, profondeurs[p]);   // absence de donnée et terre au niveau de la mer
-  const largeur = 2 * RAYON + 1;                                          // côté du carré moyenné
-  const ligne = new Float32Array(fond.length);                            // moyenne le long des rangées
+  const sommes = new Float32Array(profondeurs.length);                    // altitudes additionnées le long des rangées
+  const comptes = new Uint8Array(profondeurs.length);                     // pixels connus additionnés le long des rangées
   for (let y = 0; y < cote; y++) {   // chaque rangée
     for (let x = RAYON; x < cote - RAYON; x++) {   // chaque pixel assez loin du bord
       let somme = 0;                                                      // altitudes additionnées
-      for (let i = -RAYON; i <= RAYON; i++) somme += fond[y * cote + x + i];   // voisins de la rangée
-      ligne[y * cote + x] = somme / largeur;                              // moyenne
+      let compte = 0;                                                     // pixels connus
+      for (let i = -RAYON; i <= RAYON; i++) {   // voisins de la rangée
+        const profondeur = profondeurs[y * cote + x + i];                 // profondeur lue
+        if (Number.isNaN(profondeur)) continue;                           // absence de donnée : hors de la moyenne
+        somme += Math.min(0, profondeur);                                 // la terre au niveau de la mer
+        compte++;                                                         // un pixel connu de plus
+      }
+      sommes[y * cote + x] = somme;                                       // somme de la rangée
+      comptes[y * cote + x] = compte;                                     // et son nombre de pixels connus
     }
   }
-  const lisse = new Float32Array(fond.length);                            // moyenne sur le carré
+  const lisse = new Float32Array(profondeurs.length);                     // moyenne sur le carré
   for (let y = RAYON; y < cote - RAYON; y++) {   // chaque rangée assez loin du bord
     for (let x = 0; x < cote; x++) {   // chaque pixel
-      let somme = 0;                                                      // moyennes additionnées
-      for (let j = -RAYON; j <= RAYON; j++) somme += ligne[(y + j) * cote + x];   // rangées voisines
-      lisse[y * cote + x] = somme / largeur;                              // moyenne
+      let somme = 0;                                                      // altitudes additionnées
+      let compte = 0;                                                     // pixels connus
+      for (let j = -RAYON; j <= RAYON; j++) {   // rangées voisines
+        somme += sommes[(y + j) * cote + x];                              // leurs altitudes
+        compte += comptes[(y + j) * cote + x];                            // leurs pixels connus
+      }
+      lisse[y * cote + x] = compte > 0 ? somme / compte : 0;              // moyenne des pixels connus ; sans aucun, le niveau de la mer
     }
   }
   return lisse;                                                           // fond lissé ; le bord de l'image reste à zéro, dans la bande de garde
