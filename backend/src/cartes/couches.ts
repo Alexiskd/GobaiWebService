@@ -23,7 +23,8 @@ const DEBIT = 30;
  * Sources de l'imagerie de la Terre, de la plus prioritaire à la moins prioritaire (EF-301, EF-302) : orthophotos ouvertes de la France,
  * puis des pays voisins qui en publient sans clé, puis Sentinel-2 sur le monde entier. Chaque source est réglée sur la colorimétrie
  * commune (EF-304) : les tons de Sentinel-2, terres désaturées. Les réglages ont été mesurés sur des tuiles du niveau 13 prises aux mêmes
- * endroits que Sentinel-2 : le gamma aligne les tons, la saturation aligne les couleurs ; le noir et le blanc ne bougent pas.
+ * endroits que Sentinel-2 : le gamma aligne les tons ; la saturation aligne les couleurs, sans jamais monter au-dessus de celle
+ * de la photo, pour que les terres restent désaturées ; le noir et le blanc ne bougent pas.
  */
 function sources(topologie: Topologie): Source[] {
   const pays = contours(topologie, {   // contours des pays couverts
@@ -43,8 +44,8 @@ function sources(topologie: Topologie): Source[] {
       blanc: true,                                              // hors de ses photos, l'IGN rend du blanc
       niveaux: [NATIONAL, 19],                                  // 20 cm par pixel au niveau 19, dernier niveau servi
       emprise: pays.get('250') ?? [],                           // métropole, Corse, Antilles, Réunion et Mayotte
-      marges: [INTERIEUR, 3],                                   // les photos débordent du contour de 0,5 à 4,5 km, en mer comme chez les voisins
-      couleurs: { gamma: 0.69, luminosite: 1, contraste: 1, saturation: 1.46 },   // mesuré sur 12 tuiles de métropole
+      marges: [INTERIEUR, 1.5],                                 // les photos débordent du contour de 0,5 à 4,5 km, en mer comme chez les voisins : coupées à 1,5 km, en fondu le long de la côte plutôt qu'aux carrés de leurs dalles
+      couleurs: { gamma: 0.69, luminosite: 1, contraste: 1, saturation: 1 },   // mesuré sur 12 tuiles de métropole
       credit: 'IGN – BD ORTHO®, Licence Ouverte Etalab 2.0',     // attribution de la Licence Ouverte
       lien: 'https://geoservices.ign.fr',                       // page de la source
     },
@@ -58,7 +59,7 @@ function sources(topologie: Topologie): Source[] {
       niveaux: [NATIONAL, 20],                                  // 10 cm par pixel
       emprise: pays.get('756') ?? [],                           // Suisse
       marges: [INTERIEUR, 2],                                   // la photo suisse s'arrête à 2 km chez les voisins
-      couleurs: { gamma: 0.64, luminosite: 1, contraste: 1, saturation: 1.01 },   // mesuré sur 8 tuiles
+      couleurs: { gamma: 0.64, luminosite: 1, contraste: 1, saturation: 1 },   // mesuré sur 8 tuiles
       credit: '© swisstopo',                                    // mention exigée par les conditions des données ouvertes de swisstopo
       lien: 'https://www.swisstopo.admin.ch',                   // page de la source
     },
@@ -71,7 +72,7 @@ function sources(topologie: Topologie): Source[] {
       blanc: false,                                             // pas de blanc hors d'Espagne
       niveaux: [NATIONAL, 20],                                  // 25 cm par pixel, servis jusqu'au niveau 20
       emprise: pays.get('724') ?? [],                           // Espagne
-      marges: [INTERIEUR, 2],                                   // les photos débordent de 2,5 km
+      marges: [INTERIEUR, 1.5],                                 // les photos débordent de 2,5 km : coupées à 1,5 km, en fondu le long de la côte
       couleurs: { gamma: 0.76, luminosite: 1, contraste: 1, saturation: 0.81 },   // mesuré sur 8 tuiles
       credit: 'PNOA máxima actualidad CC-BY 4.0 scne.es',       // formule d'attribution demandée par l'IGN espagnol
       lien: 'https://pnoa.ign.es',                              // page de la source
@@ -86,7 +87,7 @@ function sources(topologie: Topologie): Source[] {
       niveaux: [NATIONAL, 21],                                  // 8 cm par pixel
       emprise: pays.get('528') ?? [],                           // Pays-Bas d'Europe
       marges: [INTERIEUR, 1.5],                                 // les photos débordent de 1,5 à 4 km
-      couleurs: { gamma: 0.55, luminosite: 1, contraste: 1, saturation: 1.46 },   // mesuré sur 8 tuiles
+      couleurs: { gamma: 0.55, luminosite: 1, contraste: 1, saturation: 1 },   // mesuré sur 8 tuiles
       credit: 'Luchtfoto © Beeldmateriaal Nederland (PDOK), CC BY 4.0',   // attribution de la licence
       lien: 'https://www.beeldmateriaal.nl',                    // page de la source
     },
@@ -100,7 +101,7 @@ function sources(topologie: Topologie): Source[] {
       niveaux: [NATIONAL, 21],                                  // servi jusqu'au niveau 21
       emprise: pays.get('442') ?? [],                           // Luxembourg
       marges: [INTERIEUR, 2],                                   // les photos s'arrêtent à la frontière, à 500 m près
-      couleurs: { gamma: 0.45, luminosite: 1, contraste: 1, saturation: 1.27 },   // mesuré sur 5 tuiles
+      couleurs: { gamma: 0.45, luminosite: 1, contraste: 1, saturation: 1 },   // mesuré sur 5 tuiles
       credit: 'Orthophoto © Administration du cadastre et de la topographie (geoportail.lu), CC0',   // la licence n'exige rien : la source est citée
       lien: 'https://www.geoportail.lu',                        // page de la source
     },

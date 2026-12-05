@@ -13,6 +13,9 @@ const BLANC = 250;
 /** Opacité au-dessous de laquelle un pixel est une absence de donnée (0 à 255). */
 const TRANSPARENT = 10;
 
+/** Aire, en pixels, d'une tache blanche au-delà de laquelle elle est une absence de donnée : en deçà, c'est un toit ou un reflet de la photo. */
+const AIRE = 2500;
+
 /** Valeur au-dessus de laquelle un pixel clair, voisin d'une absence de donnée, en est la frange : le service l'a mêlé au blanc en rééchantillonnant. */
 const CLAIR = 200;
 
@@ -61,16 +64,48 @@ function distances(vide: Uint8Array, cote: number): Float32Array {
 }
 
 /**
- * Adoucit le bord des photos d'une image carrée (rouge, vert, bleu et opacité à la suite) : le blanc pur et le transparent marquent
- * l'absence de donnée, la frange de pixels clairs qui les borde s'y ajoute, puis l'opacité des photos monte en fondu sur la largeur
- * donnée, en pixels, à partir de ce vide. Sans largeur, le vide devient transparent, sans fondu.
+ * Marque l'absence de donnée : le transparent, et les taches de blanc pur assez grandes, ou qui touchent le bord de l'image
+ * (elles continuent au-delà). Une petite tache blanche au milieu des photos, un toit, reste une photo.
+ */
+function videDe(data: Uint8ClampedArray, cote: number): Uint8Array {
+  const n = cote * cote;                                                  // pixels de l'image
+  const blanc = new Uint8Array(n);                                        // 1 pour un pixel blanc pur
+  for (let p = 0; p < n; p++) if (data[4 * p] >= BLANC && data[4 * p + 1] >= BLANC && data[4 * p + 2] >= BLANC) blanc[p] = 1;   // blanc sur ses trois couleurs
+  const vide = new Uint8Array(n);                                         // 1 pour un pixel sans donnée
+  const vu = new Uint8Array(n);                                           // pixels blancs déjà rangés dans une tache
+  const tache = new Int32Array(n);                                        // pixels de la tache en cours, dans l'ordre où ils sont trouvés
+  for (let depart = 0; depart < n; depart++) {   // chaque pixel
+    if (data[4 * depart + 3] < TRANSPARENT) vide[depart] = 1;              // transparent : sans donnée
+    if (!blanc[depart] || vu[depart]) continue;                           // pas de nouvelle tache ici
+    let lu = 0;                                                           // pixels de la tache déjà examinés
+    let trouves = 1;                                                      // pixels de la tache trouvés
+    let auBord = false;                                                   // vrai si la tache touche le bord de l'image
+    tache[0] = depart;                                                    // premier pixel de la tache
+    vu[depart] = 1;                                                       // rangé
+    while (lu < trouves) {   // la tache s'étend de proche en proche
+      const p = tache[lu++];                                              // pixel examiné
+      const x = p % cote;                                                 // sa colonne
+      if (x === 0 || x === cote - 1 || p < cote || p >= n - cote) auBord = true;   // au bord de l'image
+      for (let voisin = 0; voisin < 4; voisin++) {   // ses quatre voisins, sans rien allouer
+        const q = voisin === 0 ? (x > 0 ? p - 1 : -1) : voisin === 1 ? (x < cote - 1 ? p + 1 : -1) : voisin === 2 ? p - cote : p + cote;   // gauche, droite, dessus, dessous
+        if (q >= 0 && q < n && blanc[q] && !vu[q]) {   // voisin blanc, pas encore rangé
+          vu[q] = 1;                                                      // rangé
+          tache[trouves++] = q;                                           // dans la tache
+        }
+      }
+    }
+    if (auBord || trouves >= AIRE) for (let k = 0; k < trouves; k++) vide[tache[k]] = 1;   // grande tache, ou tache qui continue : sans donnée
+  }
+  return vide;                                                            // absence de donnée
+}
+
+/**
+ * Adoucit le bord des photos d'une image carrée (rouge, vert, bleu et opacité à la suite) : l'absence de donnée et la frange de
+ * pixels clairs qui la borde deviennent transparentes, puis l'opacité des photos monte en fondu sur la largeur donnée, en pixels,
+ * à partir de ce vide. Sans largeur, le vide devient transparent, sans fondu.
  */
 export function adoucir(data: Uint8ClampedArray, cote: number, fondu: number): void {
-  const vide = new Uint8Array(cote * cote);                               // 1 pour un pixel sans donnée
-  for (let p = 0; p < vide.length; p++) {   // chaque pixel
-    const i = 4 * p;                                                      // place de son rouge
-    if (data[i + 3] < TRANSPARENT || (data[i] >= BLANC && data[i + 1] >= BLANC && data[i + 2] >= BLANC)) vide[p] = 1;   // transparent ou blanc pur
-  }
+  const vide = videDe(data, cote);                                        // absence de donnée
   for (let passe = 0; passe < FRANGE; passe++) {   // la frange, un pixel de plus à chaque passe
     const avant = vide.slice();                                           // état de la passe précédente
     for (let p = 0; p < vide.length; p++) {   // chaque pixel

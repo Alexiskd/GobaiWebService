@@ -34,3 +34,10 @@ test('la photo monte en fondu à partir du vide ; un pixel transparent compte co
   adoucir(data, 8, 4);                                                    // fondu de 4 pixels
   assert.deepEqual(opacites(data, 2), [0, 64, 128, 191, 191, 128, 64, 0]);   // le fondu monte depuis chaque vide
 });
+
+test('une petite tache blanche au milieu des photos reste une photo', () => {   // un toit blanc n'est pas un trou
+  const data = image([90, 90, 90, 90, 90, 90, 90, 90]);                   // photo grise
+  for (const p of [27, 28, 35, 36]) data.set([255, 255, 255, 255], 4 * p); // tache blanche de 2 × 2 pixels, loin du bord
+  adoucir(data, 8, 4);                                                    // fondu de 4 pixels
+  assert.deepEqual([27, 28, 35, 36, 0, 63].map((p) => data[4 * p + 3]), [255, 255, 255, 255, 255, 255]);   // rien ne devient transparent
+});

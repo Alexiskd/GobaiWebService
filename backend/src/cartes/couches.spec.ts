@@ -41,11 +41,11 @@ test('chaque adresse est en HTTPS, sans clé, avec ses coordonnées ; un service
   }
 });
 
-test('les réglages de couleur gardent le noir et le blanc ; les terres de Sentinel-2 sont désaturées', () => {   // EF-304 : glace blanche
+test('les réglages de couleur gardent le noir et le blanc, sans jamais saturer ; les terres de Sentinel-2 sont désaturées', () => {   // EF-304 : glace blanche, terres désaturées
   for (const { id, couleurs: { gamma, luminosite, contraste, saturation } } of sources()) {   // chaque source
     assert.ok((luminosite - 0.5) * contraste + 0.5 >= 0.99, id);       // le blanc reste blanc
     assert.ok(0.5 - 0.5 * contraste <= 0.01, id);                       // le noir reste noir
-    assert.ok(gamma > 0 && saturation > 0, id);                        // réglages valables
+    assert.ok(gamma > 0 && saturation > 0 && saturation <= 1, id);     // réglages valables, jamais plus saturés que la photo
   }
   assert.ok((sources().at(-1)?.couleurs.saturation ?? 1) < 1);         // le monde, désaturé
 });
