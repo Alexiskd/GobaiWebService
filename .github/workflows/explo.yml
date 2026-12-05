@@ -1,4 +1,4 @@
-# Flux temporaire : terre et mer au voisinage de l'antiméridien.
+# Flux temporaire : carte des nuages de Natural Earth III, mise en transparence.
 name: Exploration
 on:
   push:
