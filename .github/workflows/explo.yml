@@ -11,4 +11,4 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - run: pip install --quiet pillow && python3 explo.py
+      - run: pip install --quiet pillow numpy && python3 explo.py
