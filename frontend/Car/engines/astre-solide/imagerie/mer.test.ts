@@ -70,3 +70,12 @@ test('la carte marine couvre le large, laisse la terre et les hauts-fonds à l�
   peindre(pente, new Uint8Array(cote * cote), cote, 3, 1000, RAMPE, sortie);   // pente tournée vers l'ouest, face à la lumière
   assert.ok(sortie[2 * 5 * 4 + 2 * 4 + 2] > versEst);                       // plus claire que la pente à l'ombre
 });
+
+test('au bord du monde, la bande de garde sans donnée n’ombre pas la tuile', () => {   // pas de trait sur l'antiméridien
+  const cote = 11;                                                          // tuile de 5 pixels, bande de garde de 3
+  const profondeurs = new Float32Array(cote * cote).fill(-2000);            // fond plat à 2 000 m
+  for (let p = 0; p < profondeurs.length; p++) if (p % cote >= cote - 3) profondeurs[p] = Number.NaN;   // au-delà de 180°, rien
+  const sortie = new Uint8ClampedArray(5 * 5 * 4);                          // pixels peints
+  peindre(profondeurs, new Uint8Array(cote * cote), cote, 3, 1000, RAMPE, sortie);   // tuile au bord est du monde
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) assert.deepEqual([...sortie.subarray((y * 5 + x) * 4, (y * 5 + x) * 4 + 4)], [20, 40, 80, 255]);   // partout la couleur du fond plat
+});
