@@ -40,11 +40,11 @@ test('une tuile est faite chez NASA Trek, réencodée en Terrarium, gardée dans
 
 test('deux demandes simultanées font une seule tuile ; une tuile de BP n’est pas refaite', async () => {   // une demande par tuile
   const reseau = fauxReseau();                                           // NASA Trek
-  const tuiles = new TuilesDeRelief(fausseBase(['mars/2/0/0']), reseau.telecharger);   // une tuile de Mars déjà gardée
-  const [a, b] = await Promise.all([tuiles.tuile('mars', 2, 1, 0), tuiles.tuile('mars', 2, 1, 0)]);   // deux demandes à la fois
+  const tuiles = new TuilesDeRelief(fausseBase(['mars/4/0/0']), reseau.telecharger);   // une tuile de Mars déjà gardée
+  const [a, b] = await Promise.all([tuiles.tuile('mars', 4, 1, 0), tuiles.tuile('mars', 4, 1, 0)]);   // deux demandes à la fois
   assert.equal(a, b);                                                    // même tuile
   assert.equal(reseau.demandes.length, 1);                               // faite une fois
-  assert.equal(String(await tuiles.tuile('mars', 2, 0, 0)), 'gardee');   // tuile de BP, telle quelle
+  assert.equal(String(await tuiles.tuile('mars', 4, 0, 0)), 'gardee');   // tuile de BP, telle quelle
   assert.equal(reseau.demandes.length, 1);                               // sans demande à NASA Trek
 });
 

@@ -1,6 +1,6 @@
 import type { Couche, Couleurs, Source, Teinte } from '../../contrat/cartes';   // formes servies
 
-/** Réglage neutre des couleurs : les mosaïques de NASA Trek sont montrées telles qu'elles sont publiées. */
+/** Réglage neutre des couleurs : une mosaïque de NASA Trek montrée telle qu'elle est publiée. */
 const NEUTRE: Couleurs = { gamma: 1, luminosite: 1, contraste: 1, saturation: 1 };
 
 /**

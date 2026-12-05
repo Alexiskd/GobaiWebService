@@ -6,7 +6,7 @@ export interface SourceDAltitudes {
   serveur: string;                // adresse de l'ImageServer
   reference: string | null;       // référence spatiale à écrire dans la demande, si le service l'exige
   borne: number;                  // altitude absolue la plus grande de l'astre, en m, avec une marge : au-delà, absence de donnée
-  premier: number;                // premier niveau servi, celui des carreaux dessinés quand le relief commence à monter : plus grandes, les tuiles ne se verraient pas
+  premier: number;                // premier niveau servi, celui des carreaux dessinés vers 150 km d'altitude, quand le relief commence à monter : plus grandes, les tuiles ne se verraient pas
   dernier: number;                // dernier niveau servi : au-delà, le globe agrandit ce niveau
   base: PlaceDansLaBase;          // place de ses tuiles dans BP
 }
@@ -21,7 +21,7 @@ export const sourcesDAltitudes: Readonly<Record<string, SourceDAltitudes>> = {
     serveur: 'https://trek.nasa.gov/moon/trekarcgis/rest/services/LRO_LOLA_DEM_Global_256ppd_v06/ImageServer',   // LRO LOLA, Moon Trek
     reference: null,                                            // degrés de la Lune, la référence du service
     borne: 12_000,                                              // au-delà : absence de donnée
-    premier: 3,                                                 // 22,5° par tuile ; plus grandes, LOLA les fait en une minute
+    premier: 3,                                                 // 22,5° par tuile, sous les carreaux du niveau 6 ; plus grandes, LOLA les fait en une minute
     dernier: 8,                                                 // 364 pixels par degré : LOLA entier, à peine agrandi
     base: { table: 'moon_relief_tiles' },                       // table de la Lune
   },
@@ -29,7 +29,7 @@ export const sourcesDAltitudes: Readonly<Record<string, SourceDAltitudes>> = {
     serveur: 'https://trek.nasa.gov/mars/trekarcgis/rest/services/Mars_MOLA_blend200ppx_HRSC_DEM_clon0dd_200mpp_lzw/ImageServer',   // MGS MOLA et MEX HRSC, Mars Trek
     reference: null,                                            // degrés de Mars, la référence du service
     borne: 25_000,                                              // au-delà : absence de donnée
-    premier: 2,                                                 // 45° par tuile
+    premier: 4,                                                 // 11,25° par tuile, sous les carreaux du niveau 7
     dernier: 8,                                                 // 364 pixels par degré : les 200 m entiers
     base: { table: 'body_relief_tiles', corps: 'mars' },        // table commune, sous le nom de l'ancienne version
   },
@@ -37,7 +37,7 @@ export const sourcesDAltitudes: Readonly<Record<string, SourceDAltitudes>> = {
     serveur: 'https://trek.nasa.gov/mercury/arcgis/rest/services/mercury/Mercury_Messenger_USGS_DEM_Global_665m_v2/ImageServer',   // MESSENGER, USGS, Mercury Trek
     reference: '19900',                                         // degrés de Mercure, à écrire pour ce service
     borne: 12_000,                                              // au-delà : absence de donnée
-    premier: 2,                                                 // 45° par tuile
+    premier: 4,                                                 // 11,25° par tuile, sous les carreaux du niveau 7
     dernier: 6,                                                 // 91 pixels par degré : les 665 m entiers
     base: { table: 'body_relief_tiles', corps: 'mercury' },     // table commune, sous le nom de l'ancienne version
   },

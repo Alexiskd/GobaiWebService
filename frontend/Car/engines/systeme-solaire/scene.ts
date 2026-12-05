@@ -114,7 +114,6 @@ export async function lancerLaScene(conteneur: HTMLElement): Promise<() => void>
   controles.enablePan = false;                                            // l'astre cadré reste au centre
   controles.enableDamping = true;                                         // gestes amortis, sans à-coup
   controles.maxDistance = 2e10;                                           // tout le système solaire
-  Object.assign(window, { __poser: (lon: number, lat: number, km: number) => { const p = (lat * Math.PI) / 180; const l = (lon * Math.PI) / 180; const r = rayons[0] + km; camera.position.set(r * Math.cos(p) * Math.cos(l), r * Math.cos(p) * Math.sin(l), r * Math.sin(p)); controles.update(); } });   // essai jetable
   let touche = false;                                                     // un geste est en cours
   let finDuGeste = -Infinity;                                             // instant de la fin du dernier geste
   controles.addEventListener('start', () => {   // début d'un geste
