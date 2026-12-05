@@ -1,4 +1,4 @@
-# Flux temporaire : angles, petits satellites de Saturne, orientation des modèles.
+# Flux temporaire : CORS et repère des modèles.
 name: Explo
 on:
   push:
