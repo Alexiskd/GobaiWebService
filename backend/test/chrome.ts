@@ -47,6 +47,12 @@ const PAUSES = { ouvrir: 4000, geste: 1000 };
  */
 const FIN_DES_FONDUS = 'new Promise((fin) => { const deuxImages = (suite) => requestAnimationFrame(() => requestAnimationFrame(suite)); deuxImages(() => Promise.all(document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => undefined))).then(() => deuxImages(fin))); })';
 
+/**
+ * Promesse évaluée dans la page : la fin du chargement. L'écran de chargement attend les premières tuiles du globe (EF-308) ;
+ * tant qu'il couvre la page, un clic n'atteint pas l'interface. Dix secondes au plus : un test lent échoue sur sa propre assertion.
+ */
+const FIN_DU_CHARGEMENT = 'new Promise((fin) => { const debut = performance.now(); const voir = () => { const barre = document.querySelector("[role=progressbar]"); if (!barre || getComputedStyle(barre.parentElement.parentElement).display === "none" || performance.now() - debut > 10000) fin(); else setTimeout(voir, 100); }; voir(); })';
+
 /** Message du protocole de pilotage de Chrome (DevTools), réduit à ce que le test lit. */
 interface MessageChrome {
   id?: number;                                    // numéro de la commande à laquelle Chrome répond
@@ -149,6 +155,7 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
       (await envoyer('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;   // sa valeur, copiée hors de la page
     const poser = async (pause: number): Promise<void> => {   // laisse la page répondre au geste
       await patienter(pause);                                                          // temps du chargement ou du fondu
+      await envoyer('Runtime.evaluate', { expression: FIN_DU_CHARGEMENT, awaitPromise: true });   // l'écran de chargement s'est effacé
       await envoyer('Runtime.evaluate', { expression: FIN_DES_FONDUS, awaitPromise: true }); // puis la fin des fondus en cours : la page a fini de répondre, même ralentie par la scène
     };
     const lus: unknown[] = [];                                                         // lectures du parcours

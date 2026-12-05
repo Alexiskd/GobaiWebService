@@ -62,7 +62,7 @@ test('chaque astre sert des positions, jamais d’éléments d’orbite', () => 
 test('la Terre est servie avec sa rotation et son fond de carte ; le Soleil, sans', () => {   // EF-204 ; lot 4
   const [soleil, , terre] = assembler(new Map(), new Map(), MAINTENANT);   // Soleil, Vénus, Terre
   assert.equal(terre.rotation?.debut, MAINTENANT);              // méridien donné à l'instant de la demande
-  assert.equal(terre.couches[0]?.id, 'sentinel-2-2016');        // premier fond de carte
+  assert.equal(terre.couches[0]?.id, 'imagerie');               // premier fond de carte : l'imagerie fusionnée
   assert.equal(soleil.rotation, null);                          // pas encore de rotation pour le Soleil
   assert.deepEqual(soleil.couches, []);                         // ni de carte
 });
