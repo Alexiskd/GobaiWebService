@@ -11,10 +11,10 @@ export function cadre(z: number, x: number, y: number): [number, number, number,
   return [ouest, nord - pas, ouest + pas, nord];                        // cadre de la tuile
 }
 
-/** Vrai si la tuile existe dans la grille géographique, du niveau 0 au dernier niveau donné : 2^(z+1) colonnes et 2^z rangées. */
-export function tuileValide(z: number, x: number, y: number, dernier: number): boolean {
+/** Vrai si la tuile existe dans la grille géographique, entre les niveaux servis : 2^(z+1) colonnes et 2^z rangées. */
+export function tuileValide(z: number, x: number, y: number, premier: number, dernier: number): boolean {
   const entiers = Number.isInteger(z) && Number.isInteger(x) && Number.isInteger(y);   // numéros entiers
-  return entiers && z >= 0 && z <= dernier && x >= 0 && x < 2 ** (z + 1) && y >= 0 && y < 2 ** z;   // dans la grille
+  return entiers && z >= premier && z <= dernier && x >= 0 && x < 2 ** (z + 1) && y >= 0 && y < 2 ** z;   // dans la grille
 }
 
 /**

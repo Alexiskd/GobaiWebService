@@ -41,7 +41,7 @@ export class TuilesDeRelief {
   /** Tuile PNG d'un astre ; null si l'astre ou la tuile n'existe pas ; rejette si la source ne répond pas. */
   tuile(astre: string, z: number, x: number, y: number): Promise<Buffer | null> {
     const source = sourcesDAltitudes[astre];                            // source de l'astre
-    if (!source || !tuileValide(z, x, y, source.dernier)) return Promise.resolve(null);   // hors de la grille servie
+    if (!source || !tuileValide(z, x, y, source.premier, source.dernier)) return Promise.resolve(null);   // hors de la grille servie
     const cle = `${astre}/${z}/${x}/${y}`;                              // nom de la tuile
     const gardee = this.#memoire.get(cle);                              // déjà servie ?
     if (gardee) {   // en mémoire
@@ -60,16 +60,16 @@ export class TuilesDeRelief {
   }
 
   /**
-   * Précharge dans BP les tuiles d'un astre jusqu'au niveau donné (8.2), de la plus grossière à la plus fine, sans attendre :
-   * seules celles qui manquent sont faites, deux à la fois. Sans BP, ou BP injoignable, rien n'est fait ; une tuile en échec
-   * sera faite à sa première demande.
+   * Précharge dans BP les tuiles d'un astre, de son premier niveau servi au niveau donné (8.2), de la plus grossière à la plus
+   * fine, sans attendre : seules celles qui manquent sont faites, deux à la fois. Sans BP, ou BP injoignable, rien n'est fait ;
+   * une tuile en échec sera faite à sa première demande.
    */
   async precharger(astre: string, dernier: number): Promise<void> {
     if (!this.base) return;                                             // pas de base
     const presentes = await this.base.presentes(astre, dernier).catch(() => null);   // tuiles déjà gardées
     if (!presentes) return;                                             // base injoignable
     const aFaire: [number, number, number][] = [];                      // tuiles qui manquent
-    for (let z = 0; z <= dernier; z++) for (let y = 0; y < 2 ** z; y++) for (let x = 0; x < 2 ** (z + 1); x++) if (!presentes.has(`${z}/${x}/${y}`)) aFaire.push([z, x, y]);   // grille géographique, niveau après niveau
+    for (let z = sourcesDAltitudes[astre].premier; z <= dernier; z++) for (let y = 0; y < 2 ** z; y++) for (let x = 0; x < 2 ** (z + 1); x++) if (!presentes.has(`${z}/${x}/${y}`)) aFaire.push([z, x, y]);   // grille géographique, niveau après niveau
     const ouvrier = async (): Promise<void> => {   // un téléchargement à la fois
       for (let suivante = aFaire.shift(); suivante && !this.#arrete; suivante = aFaire.shift()) {   // tuile suivante, tant que le serveur tourne
         const [z, x, y] = suivante;                                     // ses numéros

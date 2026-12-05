@@ -1,4 +1,4 @@
-# Flux temporaire : build, tests, puis captures de la scène avec les vraies sources.
+# Flux temporaire : build, captures de la scène avec les vraies sources, puis tests.
 name: Verrou
 on:
   push:
@@ -15,8 +15,8 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm run build
-      - run: npm test
       - run: node tmp-capture.cjs
-        if: always()
       - run: pip install --quiet pillow && python3 tmp-apercu.py
+        if: always()
+      - run: npm test
         if: always()

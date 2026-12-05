@@ -38,15 +38,16 @@ const TERRE: Relief = {
 
 /**
  * Relief d'un astre de NASA Trek (EF-403) : ses altitudes, réencodées par le serveur en tuiles Terrarium de la grille géographique,
- * lues à partir du niveau où le globe est dessiné vers 150 km d'altitude, et montées en fondu comme sur la Terre.
+ * lues entre les niveaux qu'il sert, et montées en fondu comme sur la Terre.
  */
-function trek(astre: string, premier: number, nom: string, credit: string, lien: string): Relief {
+function trek(astre: string, nom: string, credit: string, lien: string): Relief {
+  const { premier, dernier } = sourcesDAltitudes[astre];               // niveaux servis
   return {   // relief servi
     nom,                                                                // nom de la source
     grille: 'geographique',                                             // deux tuiles au premier niveau
     tuiles: `/api/v1/cartes/relief/${astre}/{z}/{x}/{y}`,               // route du serveur, sur la même origine
     encodage: 'terrarium',                                              // altitudes codées sur trois couleurs
-    niveaux: [premier, sourcesDAltitudes[astre].dernier],               // jusqu'au dernier niveau servi
+    niveaux: [premier, dernier],                                        // à partir des carreaux dessinés vers 150 km, jusqu'au dernier niveau servi
     apparition: TERRE.apparition,                                       // même fondu que la Terre
     plancher: null,                                                     // pas de mer
     credit,                                                             // équipes de la mission, puis le service
@@ -54,12 +55,12 @@ function trek(astre: string, premier: number, nom: string, credit: string, lien:
   };
 }
 
-/** Reliefs servis avec les astres : la Terre, puis les astres de NASA Trek ; le niveau de départ suit la taille de l'astre. */
+/** Reliefs servis avec les astres : la Terre, puis les astres de NASA Trek. */
 const RELIEFS: Readonly<Record<string, Relief>> = {
   terre: TERRE,                                                         // Terrain Tiles
-  lune: trek('lune', 1, 'LRO LOLA – Modèle numérique de terrain', 'NASA/GSFC – LRO LOLA · Moon Trek, NASA Solar System Treks', 'https://trek.nasa.gov/moon/'),   // 1 737 km de rayon
-  mars: trek('mars', 2, 'MOLA et HRSC – Modèle numérique de terrain', 'NASA/JPL/GSFC – MGS MOLA ; ESA/DLR/FU Berlin – Mars Express HRSC · Mars Trek, NASA Solar System Treks', 'https://trek.nasa.gov/mars/'),   // 3 396 km
-  mercure: trek('mercure', 2, 'MESSENGER – Modèle numérique de terrain de l’USGS', 'NASA/JHUAPL/Carnegie Institution of Washington – MESSENGER ; USGS · Mercury Trek, NASA Solar System Treks', 'https://trek.nasa.gov/mercury/'),   // 2 440 km
+  lune: trek('lune', 'LRO LOLA – Modèle numérique de terrain', 'NASA/GSFC – LRO LOLA · Moon Trek, NASA Solar System Treks', 'https://trek.nasa.gov/moon/'),   // 1 737 km de rayon
+  mars: trek('mars', 'MOLA et HRSC – Modèle numérique de terrain', 'NASA/JPL/GSFC – MGS MOLA ; ESA/DLR/FU Berlin – Mars Express HRSC · Mars Trek, NASA Solar System Treks', 'https://trek.nasa.gov/mars/'),   // 3 396 km
+  mercure: trek('mercure', 'MESSENGER – Modèle numérique de terrain de l’USGS', 'NASA/JHUAPL/Carnegie Institution of Washington – MESSENGER ; USGS · Mercury Trek, NASA Solar System Treks', 'https://trek.nasa.gov/mercury/'),   // 2 440 km
 };
 
 /** Relief servi avec un astre (EF-307, EF-403) ; aucun pour un astre sans altitudes. */

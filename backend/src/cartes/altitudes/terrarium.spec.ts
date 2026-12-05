@@ -9,9 +9,10 @@ test('la grille géographique : deux tuiles au premier niveau, puis 2^(z+1) × 2
   assert.deepEqual(cadre(0, 0, 0), [-180, -90, 0, 90]);                  // hémisphère ouest
   assert.deepEqual(cadre(0, 1, 0), [0, -90, 180, 90]);                   // hémisphère est
   assert.deepEqual(cadre(2, 3, 1), [-45, 0, 0, 45]);                     // tuiles de 45°
-  assert.ok(tuileValide(3, 15, 7, 8) && tuileValide(0, 1, 0, 8));        // dernières colonne et rangée
-  assert.ok(!tuileValide(0, 2, 0, 8) && !tuileValide(3, 16, 7, 8) && !tuileValide(3, 0, 8, 8));   // hors de la grille
-  assert.ok(!tuileValide(9, 0, 0, 8) && !tuileValide(-1, 0, 0, 8) && !tuileValide(1.5, 0, 0, 8));   // au-delà du dernier niveau, ou mal écrit
+  assert.ok(tuileValide(3, 15, 7, 0, 8) && tuileValide(0, 1, 0, 0, 8));  // dernières colonne et rangée
+  assert.ok(!tuileValide(0, 2, 0, 0, 8) && !tuileValide(3, 16, 7, 0, 8) && !tuileValide(3, 0, 8, 0, 8));   // hors de la grille
+  assert.ok(!tuileValide(9, 0, 0, 0, 8) && !tuileValide(-1, 0, 0, 0, 8) && !tuileValide(1.5, 0, 0, 0, 8));   // au-delà du dernier niveau, ou mal écrit
+  assert.ok(!tuileValide(2, 0, 0, 3, 8) && tuileValide(3, 0, 0, 3, 8));  // avant le premier niveau servi, aucune tuile
 });
 
 test('la demande à l’ImageServer : le cadre de la tuile, 256 × 256 flottants en TIFF sans compression, la référence si elle est donnée', () => {   // exportImage
