@@ -89,12 +89,12 @@ export function creerAtmosphere(id: string, atmosphere: Atmosphere, rayons: read
   const g = atmosphere.asymetrie;                                         // asymétrie des particules
   const phaseMie = (3 / (8 * Math.PI)) * ((1 - g * g) / (2 + g * g));     // facteur constant de la phase de Cornette-Shanks
   const voile = VOILE[id] ?? VOILE_LEGER;                                 // part du voile devant le sol
-  const nuages = (mu: Node<'float'>): Node<'vec3'> => {   // couleur des nuages sous un Soleil de hauteur donnée
-    const teinte = vec3(nuage?.r ?? 1, nuage?.g ?? 1, nuage?.b ?? 1);     // couleur vue à l'œil nu
+  const nuages = nuage && ((mu: Node<'float'>): Node<'vec3'> => {   // couleur des nuages sous un Soleil de hauteur donnée, pour un astre qui en a
+    const teinte = vec3(nuage.r, nuage.g, nuage.b);                       // couleur vue à l'œil nu
     const jour = smoothstep(CREPUSCULE[0], CREPUSCULE[1], mu);            // part de jour
     const eclaire = teinte.mul(mix(vec3(...NUIT), vec3(max(mu, 0).mul(JOUR[1]).add(JOUR[0])), jour));   // jour et nuit
     return mix(teinte, eclaire, u.ombre);                                 // sans l'ombre, éclairés partout
-  };
+  });
   const mesurer = (point: Node<'vec3'>) => {   // verticale d'un point, rayon de la référence sous lui et altitude, en km
     const r = length(point).toVar();                                      // distance au centre
     const n = point.div(r).toVar();                                       // verticale
@@ -104,7 +104,7 @@ export function creerAtmosphere(id: string, atmosphere: Atmosphere, rayons: read
   const pixel = Fn(() => {   // couleur prémultipliée d'un pixel de la coquille
     const brute = u.camera;                                               // caméra, km
     const dessous = dot(brute.div(reference), brute.div(reference)).lessThan(1);   // caméra sous la référence
-    const o = nuage ? brute : select(dessous, brute.div(length(brute.div(reference))).mul(AU_RAS), brute);   // sans nuages, jamais sous le sol
+    const o = nuages ? brute : select(dessous, brute.div(length(brute.div(reference))).mul(AU_RAS), brute);   // sans nuages, jamais sous le sol
     const d = normalize(positionLocal.mul(calcul.coquille).sub(o)).toVar();   // direction du rayon de vue
     const sortie = vec4(0).toVar();                                       // rien hors de l'atmosphère
     const b = dot(o, d).toVar();                                          // projection de la caméra sur le rayon
@@ -169,7 +169,7 @@ export function creerAtmosphere(id: string, atmosphere: Atmosphere, rayons: read
       const transmise = exp(profondeur.negate()).toVar();                 // part de ce qui est derrière qui passe
       const lumiere = vec3(1).sub(exp(diffuse.negate())).toVar();         // adoucie, sans saturer
       const couverture = float(1).sub(dot(transmise, vec3(1 / 3))).mul(gain).toVar();   // part de ce qui est derrière, éteinte
-      if (nuage) {   // Vénus : la référence est le sommet des nuages, opaques
+      if (nuages) {   // Vénus : la référence est le sommet des nuages, opaques
         If(ec.lessThan(0), () => {   // caméra sous le sommet des nuages : un voile uniforme, éclairé comme le sommet au-dessus d'elle
           lumiere.assign(nuages(dot(normalize(o), u.soleil)));            // nuages traversés
           couverture.assign(1);                                           // opaques, avant la translucidité
