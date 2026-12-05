@@ -1,4 +1,4 @@
-# Flux temporaire : CORS et repère des modèles.
+# Flux temporaire : modèles de Phobos et Deimos réencodés.
 name: Explo
 on:
   push:
