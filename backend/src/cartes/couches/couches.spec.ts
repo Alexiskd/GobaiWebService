@@ -98,8 +98,8 @@ test('les calques de la Terre : littoraux et frontières de loin, rues et routes
 });
 
 test('un astre sans carte n’a aucune couche ni aucun calque, et les tables ne se modifient pas de l’extérieur', () => {   // EF-203 s'appuiera sur ce vide
-  assert.deepEqual(couchesDe('io'), []);      // pas encore de carte pour Io
-  assert.deepEqual(calquesDe('io'), []);      // ni de calque
+  assert.deepEqual(couchesDe('makemake'), []);   // aucune sonde n'a cartographié Makémaké
+  assert.deepEqual(calquesDe('makemake'), []);   // ni de calque
   couchesDe('terre').pop();                   // un appelant vide sa copie
   calquesDe('terre').pop();                   // de même pour les calques
   assert.equal(couchesDe('terre').length, 1); // la table reste entière

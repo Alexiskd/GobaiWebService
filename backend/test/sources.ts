@@ -27,10 +27,10 @@ function horizons(centre: string, jour: string, commande: string): string {
   return JSON.stringify({ result: [`Keplerian GM    : ${kgm} km^3/s^2`, colonnes, '*****', '$$SOE', valeurs, '$$EOE'].join('\n') }); // enveloppe JSON
 }
 
-/** Tailles réelles de Phobos et Deimos, en mètres (rayon moyen, puis demi-axes) : leur modèle 3D, en km, est cadré comme sur le site. */
-const TAILLES: Readonly<Record<string, string>> = { phobos: '11080,13000,11400,9100', deimos: '6200,7800,6000,5100' };
+/** Tailles réelles de Phobos, Deimos et Mimas, en mètres (rayon moyen, puis demi-axes) : modèles 3D en km, globe d'un astre triaxial. */
+const TAILLES: Readonly<Record<string, string>> = { phobos: '11080,13000,11400,9100', deimos: '6200,7800,6000,5100', mimas: '198200,207800,196700,190600' };
 
-/** Listing USGS : une sphère de 1 km pour chaque astre du catalogue, sauf ceux que le vrai listing ignore ; Phobos et Deimos à leur taille. */
+/** Listing USGS : une sphère de 1 km pour chaque astre du catalogue, sauf ceux que le vrai listing ignore ; Phobos, Deimos et Mimas à leur taille. */
 function usgs(): string {
   const lignes = catalogue.filter(({ id }) => !SANS_TAILLE.includes(id)).map(({ id, naif, noms }) => `${naif},${noms.en},${TAILLES[id] ?? '1000,1000,1000,1000'},Direct,,`); // une ligne par astre
   return ['Naif_id,Body,IAU2015_Mean,IAU2015_Semimajor,IAU2015_Axisb,IAU2015_Semiminor,rotation,origin_long_name,origin_lon_pos', ...lignes].join('\n'); // en-tête du vrai listing

@@ -127,8 +127,8 @@ test('l’adresse /lune cadre la Lune, dont les tuiles prennent les couleurs du 
   assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Kaguya TC – Mosaïque globale\s*JAXA\/SELENE – Kaguya Terrain Camera · Moon Trek, NASA Solar System Treks\s*LROC WAC – Mosaïque globale\s*NASA\/GSFC\/Arizona State University – LRO LROC WAC · Moon Trek, NASA Solar System Treks\s*CGI Moon Kit – Couleurs de la Lune\s*NASA's Scientific Visualization Studio – CGI Moon Kit\s*LRO LOLA – Modèle numérique de terrain\s*NASA\/GSFC – LRO LOLA · Moon Trek, NASA Solar System Treks/);   // les deux mosaïques, par ordre de priorité, leur teinte, puis le relief
 });
 
-test('les adresses /io et /mimas cadrent Io et Mimas, que CesiumJS dessine avec leur mosaïque de NASA Trek et de l’USGS ; la fenêtre Données les cite ; console vide', { skip: sansChrome }, async () => {   // EF-407, EF-204, EF-303, ENF-21
-  const sources = await lancerSources();                                          // les satellites, décrits par de fausses sources
+test('les adresses /io et /mimas cadrent Io et Mimas, que CesiumJS dessine avec leur mosaïque de NASA Trek et de l’USGS, Mimas à sa forme triaxiale ; la fenêtre Données les cite ; console vide', { skip: sansChrome }, async () => {   // EF-407, EF-204, EF-303, ENF-21
+  const sources = await lancerSources();                                          // les satellites, décrits par de fausses sources, Mimas à sa vraie forme
   const avecSatellites = await lancerServeur({ HORIZONS_URL: `${sources.url}/horizons.api`, USGS_URL: `${sources.url}/usgs.csv` });   // site qui sert Io et Mimas
   try {   // le site et les sources sont arrêtés dans tous les cas
     const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page

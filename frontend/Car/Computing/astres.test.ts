@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';                                  // assertions strictes de Node
 import { test } from 'node:test';                                         // lanceur de tests de Node
 import type { Astre, Trajet } from '@contrat/astres';                     // forme du listing
-import { axes, positionRelative, positions, trace, type Point } from './astres.ts';   // fonctions testées et point de l'espace
+import { axes, positionRelative, positions, revolution, trace, type Point } from './astres.ts';   // fonctions testées et point de l'espace
 
 /** Trajet d'essai : un cercle de 1 000 km servi en huit positions, un tour en 8 secondes à partir de l'instant 0. */
 const CERCLE: Trajet = {
@@ -50,4 +50,9 @@ test('les axes de l’astre tournent autour de son pôle à la vitesse servie', 
   assert.ok(ecart(quart, [0, 1, 0]) < 1e-12);                             // un quart de tour vers l'est
   const [arriere] = axes({ ...rotation, vitesse: -360 }, 6 * 3_600_000);  // rotation rétrograde
   assert.ok(ecart(arriere, [0, -1, 0]) < 1e-12);                          // un quart de tour vers l'ouest
+});
+
+test('le globe d’un astre triaxial prend l’équateur moyen et garde son pôle ; celui d’un astre de révolution ne change pas', () => {   // CesiumJS
+  assert.deepEqual(revolution([208, 196, 190]), [202, 202, 190]);         // comme Mimas, allongé vers Saturne
+  assert.deepEqual(revolution([3396.19, 3396.19, 3376.2]), [3396.19, 3396.19, 3376.2]);   // Mars, déjà de révolution
 });

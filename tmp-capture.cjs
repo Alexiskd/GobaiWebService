@@ -59,7 +59,7 @@ async function session(site, chemin, { sansOmbre = false, donnees = false, heure
     }
     if (sansOmbre) { await cliquer('[role="toolbar"] button:nth-of-type(4)'); await pause(2500); }
     for (const [etiquette, lon, lat, km, attente] of poses) {   // poses choisies : longitude et latitude de l'astre, altitude en km
-      await evaluer(`window.__poserAstre(${lon}, ${lat}, ${km})`); await pause(attente); console.log('INFOS', nom, etiquette, await evaluer(INFOS)); console.log('DIAG', nom, etiquette, await evaluer(DIAG)); console.log('DUREES', nom, etiquette, JSON.stringify(durees.splice(0))); await capturer(`${nom}-${etiquette}`);
+      await evaluer(`window.__poserAstre(${lon}, ${lat}, ${km})`); await pause(attente); console.log('INFOS', nom, etiquette, await evaluer(INFOS)); console.log('DIAG', nom, etiquette, await evaluer(DIAG)); console.log('DUREES', nom, etiquette, JSON.stringify(durees.splice(0))); await capturer(`${nom}-${etiquette}`); console.log('TROIS', nom, etiquette, await evaluer('window.__trois()')); await pause(1500); console.log('TROIS', nom, etiquette + '-bis', await evaluer('window.__trois()')); await capturer(`${nom}-${etiquette}-bis`);
     }
     if (donnees) { await cliquer('a[href="/donnees"]'); await pause(1500); console.log('INFOS', nom, 'donnees', await evaluer(INFOS)); await capturer(`${nom}-donnees`); }
     if (telecharger) {
