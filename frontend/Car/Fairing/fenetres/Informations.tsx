@@ -10,7 +10,7 @@ const kilometres = new Intl.NumberFormat(langue, { maximumFractionDigits: 0 });
  * « Relief réel », le seul niveau de relief (EF-1204), pour un astre qui en a un. Il ne se règle pas : il vient seul au zoom (4.1).
  */
 export function Informations() {
-  const { noms, distance, relief } = useSyncExternalStore(sAbonnerALaVue, vueEnCours);   // suivi image après image
+  const { noms, distance, globe } = useSyncExternalStore(sAbonnerALaVue, vueEnCours);   // suivi image après image
   if (!noms) return null;                                                 // scène pas encore affichée
   return (
     // nom de l'astre, puis la distance en chiffres tabulaires
@@ -20,7 +20,7 @@ export function Informations() {
       {/* « Distance · 31 449 km » */}
       <p className="t-body2 text-soft tabular-nums">{`${textes.distance} · ${kilometres.format(distance)} km`}</p>
       {/* filet, puis les lignes de l'astre : « Relief réel » pour un astre qui a un relief */}
-      {relief && (
+      {globe?.relief && (
         // liste des lignes de la fiche, sous un filet comme sur le dessin de la charte
         <ul className="mt-3 border-t border-rule pt-[5px]">
           {/* ligne de 32 px, alignée sur les lignes de menu */}

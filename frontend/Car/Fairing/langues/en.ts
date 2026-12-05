@@ -9,6 +9,8 @@ export const en: typeof fr = {
   fermer: 'Close',                   // nom du bouton qui ferme une fenêtre
   distance: 'Distance',                     // distance de la caméra au centre de l'astre de référence (EF-106)
   relief: 'True relief',                    // seul niveau de relief, dans la fenêtre Informations (EF-1204)
+  ombre: 'Shadow',                          // bouton d'état de la scène (6.5)
+  telecharger: 'Download',                  // bouton de chaque fond de carte, dans la fenêtre Données (EF-207)
   chargement: 'Loading',                     // nom de la barre de l'écran de chargement, pour les lecteurs d'écran
   attribution: 'Data attribution',          // lien vers les sources des couches dessinées (EF-303)
   boutons: {   // libellés des boutons et des tuiles qui ouvrent une fenêtre

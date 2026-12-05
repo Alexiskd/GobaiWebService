@@ -230,7 +230,7 @@ let table: Readonly<Record<string, readonly Couche[]>> | null = null;
 
 /** Couches servies pour un astre, dans l'ordre, la première étant le fond par défaut (EF-204) ; aucune pour un astre sans carte. */
 export function couchesDe(id: string): Couche[] {
-  table ??= { terre: [{ id: 'imagerie', sources: sources(lireWorldAtlas()) }] };   // une seule couche fusionnée pour la Terre ; les autres astres solides au lot 5
+  table ??= { terre: [{ id: 'imagerie', noms: { fr: 'Imagerie', en: 'Imagery' }, sources: sources(lireWorldAtlas()) }] };   // une seule couche fusionnée pour la Terre ; les autres astres solides au lot 5
   return [...(table[id] ?? [])];                                // copie : le listing servi ne touche jamais la table
 }
 

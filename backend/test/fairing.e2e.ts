@@ -20,7 +20,7 @@ interface Lecture {
   deborde: boolean;    // la page défile-t-elle en largeur ?
   adresse: string;     // chemin affiché par le navigateur
   outils: string[];    // boutons de la barre d'outils, vide si elle est masquée
-  enfonces: string[];  // boutons de la barre montrés comme enfoncés
+  enfonces: string[];  // boutons de la barre montrés comme enfoncés : fenêtre ouverte, ou ombre active
   effacee: boolean;    // la barre d'outils est-elle effacée ?
   fenetre: string;     // titre de la fenêtre ouverte, vide sinon
   menu: string[];      // lignes du menu ouvert, « ✓ » après le choix en cours
@@ -56,7 +56,7 @@ const LECTURE = `(() => {
     deborde: document.documentElement.scrollWidth > innerWidth,   // page plus large que l'écran
     adresse: location.pathname,   // chemin affiché par le navigateur
     outils: affiche(barre) ? [...barre.querySelectorAll('button')].map(nom) : [],   // boutons de la barre, si elle est à l'écran
-    enfonces: [...barre.querySelectorAll('[aria-pressed="true"]')].map(nom),   // boutons dont la fenêtre est ouverte
+    enfonces: [...barre.querySelectorAll('[aria-pressed="true"]')].map(nom),   // boutons enfoncés : fenêtre ouverte, ou ombre active
     effacee: getComputedStyle(barre).opacity === '0',   // barre effacée ou non
     fenetre: affiche(fenetre) && getComputedStyle(fenetre).opacity === '1' ? fenetre.querySelector('h2').textContent : '',   // titre de la fenêtre, si elle se voit
     menu: [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map(coche),   // lignes du menu ouvert
@@ -69,13 +69,15 @@ const LECTURE = `(() => {
 const LIRE: Geste = { lire: LECTURE };                                                       // lit l'état de la page
 const ASTRES: Geste = { cliquer: '[role="toolbar"] button:nth-of-type(1)' };                 // premier bouton de la barre
 const TRAJET: Geste = { cliquer: '[role="toolbar"] button:nth-of-type(2)' };                 // deuxième bouton de la barre
-const MENU: Geste = { cliquer: '[role="toolbar"] button:nth-of-type(4)' };                   // bouton ⋯, dernier de la barre
+const OMBRE: Geste = { cliquer: '[role="toolbar"] button:nth-of-type(4)' };                  // bouton Ombre, quatrième de la barre
+const MENU: Geste = { cliquer: '[role="toolbar"] button:nth-of-type(5)' };                   // bouton ⋯, dernier de la barre
 const GALERIE: Geste = { cliquer: '[role="menu"] > [role="menuitem"]:nth-child(3)' };        // troisième ligne du menu
 const AUTO: Geste = { cliquer: '[role="menuitemradio"]:nth-child(2)' };                      // thème : première ligne sous le titre du groupe
 const JOUR: Geste = { cliquer: '[role="menuitemradio"]:nth-child(3)' };                      // thème : deuxième ligne
 const FERMER: Geste = { cliquer: 'aside button' };                                           // bouton Fermer de la fenêtre
 const BOUTON: Geste = { cliquer: 'main > button' };                                          // téléphone : bouton ⋯, sous le bandeau
-const TUILE_GALERIE: Geste = { cliquer: '[role="dialog"] [aria-pressed]:nth-child(6)' };     // téléphone : sixième tuile de fenêtre
+const TUILE_OMBRE: Geste = { cliquer: '[role="dialog"] [aria-pressed]:nth-child(4)' };       // téléphone : quatrième tuile, Ombre
+const TUILE_GALERIE: Geste = { cliquer: '[role="dialog"] [aria-pressed]:nth-child(7)' };     // téléphone : septième tuile, Galerie
 const TUILE_JOUR: Geste = { cliquer: '[role="dialog"] [role="radio"]:nth-child(2)' };        // téléphone : deuxième tuile du thème
 
 const chrome = trouverChrome();                                       // navigateur présent sur la machine, '' sinon
@@ -112,7 +114,8 @@ test('de nuit : thème nuit, bandeau complet, barre d’outils, console vide', {
   assert.equal(page.gauche, 16);                                        // ordinateur : bandeau en haut à gauche
   assert.equal(page.suite, true);                                       // suite du nom affichée
   assert.equal(page.deborde, false);                                    // aucun défilement horizontal
-  assert.deepEqual(page.outils, ['Astres', 'Trajet', 'Infos', 'Menu']); // barre d'outils dans l'ordre de la charte, puis le bouton ⋯
+  assert.deepEqual(page.outils, ['Astres', 'Trajet', 'Infos', 'Ombre', 'Menu']);   // barre d'outils dans l'ordre de la charte, puis le bouton ⋯
+  assert.deepEqual(page.enfonces, ['Ombre']);                           // la Terre s'ouvre dans son ombre (P1)
   assert.equal(page.fenetre, '');                                       // aucune fenêtre ne s'ouvre seule (6.7)
 });
 
@@ -128,7 +131,7 @@ test('de jour : thème jour, sans « En direct » ; en anglais pour un navigateu
   assert.equal(page.titre, '∞ Go白ناन्टех α΄一하나א Live 3D solar system');   // le nom ne se traduit pas, le sujet oui
   assert.equal(page.direct, '');                                        // pas de badge en thème jour (charte p. 4)
   assert.match(page.date, /^\S+ \d{1,2}, \d{4} · \d{2}:\d{2}:\d{2}$/);  // « Dec 4, 2026 · 11:20:00 »
-  assert.deepEqual(page.outils, ['Bodies', 'Route', 'Info', 'Menu']);   // barre d'outils en anglais
+  assert.deepEqual(page.outils, ['Bodies', 'Route', 'Info', 'Shadow', 'Menu']);   // barre d'outils en anglais
 });
 
 test('les fenêtres : une adresse chacune, un bouton pour ouvrir et fermer, Échap, et la barre qui s’efface devant l’Itinéraire', { skip: sansChrome }, async () => {   // 4.1, 6.2, 6.4
@@ -139,8 +142,8 @@ test('les fenêtres : une adresse chacune, un bouton pour ouvrir et fermer, Éch
   assert.deepEqual([arrivee.fenetre, arrivee.adresse], ['Node', '/node']);   // l'adresse « /node » ouvre la fenêtre Node dès l'arrivée
   assert.deepEqual([fermee.fenetre, fermee.adresse], ['', '/']);        // le bouton Fermer la ferme, l'adresse revient à l'accueil
   assert.deepEqual([astres.fenetre, astres.adresse], ['Astres', '/astres']);   // le bouton Astres ouvre sa fenêtre
-  assert.deepEqual(astres.enfonces, ['Astres']);                        // et reste enfoncé tant qu'elle est ouverte
-  assert.deepEqual([refermee.fenetre, refermee.adresse, refermee.enfonces.length], ['', '/', 0]);   // le même bouton la referme
+  assert.deepEqual(astres.enfonces, ['Astres', 'Ombre']);              // et reste enfoncé tant qu'elle est ouverte, à côté de l'ombre active
+  assert.deepEqual([refermee.fenetre, refermee.adresse, refermee.enfonces], ['', '/', ['Ombre']]);   // le même bouton la referme
   assert.deepEqual(menu.menu, ['Données', 'Node', 'Galerie', 'Auto ✓', 'Jour', 'Nuit']);   // menu ⋯ : trois fenêtres, puis le thème
   assert.deepEqual([galerie.fenetre, galerie.adresse], ['Galerie', '/galerie']);   // une ligne du menu ouvre sa fenêtre
   assert.deepEqual(galerie.menu, []);                                   // et le menu se referme
@@ -148,6 +151,16 @@ test('les fenêtres : une adresse chacune, un bouton pour ouvrir et fermer, Éch
   assert.deepEqual([itineraire.fenetre, itineraire.adresse], ['Itinéraire', '/itineraire']);   // le bouton Trajet ouvre l'Itinéraire
   assert.equal(itineraire.effacee, true);                               // la barre d'outils s'efface tant qu'il est ouvert (6.2)
   assert.equal(retour.effacee, false);                                  // elle revient à sa fermeture
+});
+
+test('le bouton Ombre retire l’ombre des astres, puis la rend, sans toucher au thème ni à l’adresse', { skip: sansChrome }, async () => {   // 6.5 ; P1
+  const { messages, pages } = await visiter({ fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, LIRE, OMBRE, LIRE, OMBRE, LIRE] });   // deux appuis
+  const [ouverture, retiree, rendue] = pages;                           // les trois lectures
+  assert.deepEqual(messages, []);                                       // aucun message en console (ENF-21)
+  assert.deepEqual(ouverture.enfonces, ['Ombre']);                      // enfoncé à l'ouverture : la Terre est dans son ombre (P1)
+  assert.deepEqual(retiree.enfonces, []);                               // premier appui : l'ombre est retirée
+  assert.deepEqual([retiree.theme, retiree.adresse, retiree.fenetre], ['nuit', '/', '']);   // le thème reste celui de l'heure ; ni adresse ni fenêtre
+  assert.deepEqual(rendue.enfonces, ['Ombre']);                         // second appui : l'ombre revient
 });
 
 test('le thème choisi dans le menu est gardé d’une visite à l’autre', { skip: sansChrome }, async () => {   // 6.1
@@ -165,9 +178,9 @@ test('le thème choisi dans le menu est gardé d’une visite à l’autre', { s
 });
 
 test('sur téléphone : bandeau sur toute la largeur, bouton ⋯, feuille Menu en tuiles, fenêtre en bas, cibles de 44 px', { skip: sansChrome }, async () => {   // charte p. 4 et 9, 6.3, ENF-33
-  const parcours = [{ ouvrir: '/' }, LIRE, BOUTON, LIRE, TUILE_GALERIE, LIRE, BOUTON, TUILE_JOUR, LIRE];   // monter la feuille, ouvrir la Galerie, puis choisir le thème jour
+  const parcours = [{ ouvrir: '/' }, LIRE, BOUTON, LIRE, TUILE_GALERIE, LIRE, BOUTON, TUILE_JOUR, LIRE, TUILE_OMBRE, LIRE];   // monter la feuille, ouvrir la Galerie, choisir le thème jour, puis retirer l'ombre
   const { messages, pages } = await visiter({ fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', ecran: { largeur: 390, hauteur: 844 }, parcours });   // écran d'iPhone 15, de nuit
-  const [accueil, feuille, galerie, jour] = pages;                      // les quatre lectures
+  const [accueil, feuille, galerie, jour, sansOmbre] = pages;           // les cinq lectures
   assert.deepEqual(messages, []);                                       // aucun message en console (ENF-21)
   assert.deepEqual([accueil.gauche, accueil.droite], [12, 12]);         // bandeau sur toute la largeur, mêmes marges des deux côtés
   assert.equal(accueil.suite, false);                                   // suite du nom masquée
@@ -175,11 +188,13 @@ test('sur téléphone : bandeau sur toute la largeur, bouton ⋯, feuille Menu e
   assert.deepEqual(accueil.outils, []);                                 // la barre d'outils de l'ordinateur n'est pas affichée
   assert.deepEqual([accueil.fenetre, accueil.feuille.length], ['', 0]); // rien ne s'ouvre seul (6.7)
   assert.equal(accueil.deborde, false);                                 // aucun défilement horizontal
-  assert.deepEqual(feuille.feuille, ['Astres', 'Trajet', 'Infos', 'Données', 'Node', 'Galerie', 'Auto ✓', 'Jour', 'Nuit']);   // feuille Menu : les fenêtres, puis le thème
+  assert.deepEqual(feuille.feuille, ['Astres', 'Trajet', 'Infos', 'Ombre', 'Données', 'Node', 'Galerie', 'Auto ✓', 'Jour', 'Nuit']);   // feuille Menu : les tuiles dans l'ordre du dessin, puis le thème
   assert.deepEqual([galerie.fenetre, galerie.adresse], ['Galerie', '/galerie']);   // une tuile ouvre sa fenêtre
   assert.deepEqual(galerie.feuille, []);                                // et la feuille redescend
   assert.equal(jour.theme, 'jour');                                     // le thème se choisit aussi au doigt
-  assert.deepEqual(jour.feuille.slice(6), ['Auto', 'Jour ✓', 'Nuit']);  // la feuille reste montée, la coche a suivi
+  assert.deepEqual(jour.feuille.slice(7), ['Auto', 'Jour ✓', 'Nuit']);  // la feuille reste montée, la coche a suivi
+  assert.deepEqual([jour.enfonces, sansOmbre.enfonces], [['Ombre'], []]);   // la tuile Ombre retire l'ombre, comme le bouton de la barre
+  assert.deepEqual([sansOmbre.feuille.length, sansOmbre.theme], [10, 'jour']);   // la tuile Ombre laisse la feuille montée, et le thème en place
   for (const page of pages) {   // à chaque étape
     assert.ok(page.cible >= 44, `cible de ${page.cible} px`);           // chaque bouton que l'on peut toucher fait au moins 44 px (charte p. 9, ENF-33)
   }

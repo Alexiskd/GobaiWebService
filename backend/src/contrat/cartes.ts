@@ -48,6 +48,7 @@ export interface Source {
 /** Une couche : un fond de carte présenté seul, fusion de ses sources (EF-301). */
 export interface Couche {
   id: string;                     // identifiant stable : « imagerie »
+  noms: { fr: string; en: string };   // nom affiché dans la fenêtre Données, selon la langue
   sources: Source[];              // de la plus prioritaire à la moins prioritaire ; la dernière couvre le monde entier
 }
 
@@ -78,6 +79,49 @@ export interface Relief {
   apparition: [number, number];   // altitudes de la caméra en m : globe lisse au-dessus de la première, relief entier sous la seconde
   plancher: number | null;        // altitude la plus basse dessinée, en m : sur la Terre, la mer, posée au niveau zéro ; null : aucune
   credit: string;                 // attribution demandée par la licence, telle que la source l'écrit
+  lien: string;                   // page de la source
+}
+
+/** Lumières de la nuit d'un astre (EF-310) : des tuiles d'images Web Mercator, posées sur sa face de nuit seulement. */
+export interface Lumieres {
+  nom: string;                    // nom de la source, le même dans toutes les langues
+  tuiles: string;                 // adresse d'une tuile, avec {z}, {x} et {y}
+  niveaux: [number, number];      // premier et dernier niveaux servis
+  credit: string;                 // attribution demandée par la source
+  lien: string;                   // page de la source
+}
+
+/** Nuages fixes d'un astre (EF-310) : une image du monde entier, équirectangulaire, en gris ; la clarté de chaque pixel est l'opacité d'un nuage blanc. */
+export interface Nuages {
+  nom: string;                    // nom de la source, le même dans toutes les langues
+  image: string;                  // adresse de l'image, importée dans le projet
+  credit: string;                 // attribution demandée par la source
+  lien: string;                   // page de la source
+}
+
+/**
+ * Ombre d'un astre (EF-310, EF-311) : le jour et la nuit dessinés par CesiumJS, avec les lumières de la nuit et des nuages fixes.
+ * Les trois s'effacent ensemble, en fondu, quand la caméra descend ; le bouton Ombre retire l'ombre et les lumières (6.5).
+ */
+export interface Ombre {
+  disparition: [number, number];  // altitudes de la caméra en m : entière au-dessus de la première, effacée sous la seconde
+  lumieres: Lumieres | null;      // lumières de la nuit, visibles sur la face de nuit seulement ; null : aucune
+  nuages: Nuages | null;          // nuages fixes ; null : aucun
+}
+
+/** Lieu nommé sur un astre, à son centre (EF-312). */
+export interface Lieu {
+  noms: { fr: string; en: string };   // nom affiché, selon la langue
+  longitude: number;              // centre du lieu, en degrés
+  latitude: number;               // de même
+}
+
+/** Noms des continents d'un astre (EF-312) : chacun au centre de son continent, écrit sans tuile, effacé en descendant. */
+export interface Continents {
+  lieux: Lieu[];                  // un lieu par continent
+  disparition: [number, number];  // altitudes de la caméra en m : entiers au-dessus de la première, effacés sous la seconde
+  nom: string;                    // nom de la source
+  credit: string;                 // attribution demandée par la source
   lien: string;                   // page de la source
 }
 

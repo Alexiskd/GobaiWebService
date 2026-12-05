@@ -1,4 +1,6 @@
 import { calquesDe, couchesDe } from '../../cartes/couches';  // couches de carte et calques de chaque astre
+import { continentsDe } from '../../cartes/continents';       // noms des continents de chaque astre
+import { ombreDe } from '../../cartes/ombre';                 // ombre de chaque astre
 import { reliefDe } from '../../cartes/relief';               // relief de chaque astre
 import type { Astre } from '../../contrat/astres';            // forme servie
 import { catalogue } from '../catalogue/catalogue';          // astres connus, dans l'ordre du listing
@@ -43,6 +45,8 @@ export function assembler(orbites: ReadonlyMap<number, OrbiteLue>, physiques: Re
       couches: couchesDe(id),                                     // couches de carte, la première étant le fond par défaut
       calques: calquesDe(id),                                     // traits posés sur le fond, montrés selon l'altitude
       relief: reliefDe(id),                                       // altitudes posées sur le globe au zoom
+      ombre: ombreDe(id),                                         // jour et nuit, lumières de la nuit et nuages
+      continents: continentsDe(id),                               // noms des continents, à leur centre
     });
   }
   return astres;                                                  // listing complet

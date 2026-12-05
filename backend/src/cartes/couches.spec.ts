@@ -23,6 +23,7 @@ function dans(zones: Zone[] | null, [lon, lat]: [number, number]): boolean {
 test('la Terre présente une seule couche : les orthophotos de la France, puis des voisins, puis la carte marine, puis Sentinel-2 sur le monde', () => {   // EF-301, EF-302, EF-305, EF-204
   const couches = couchesDe('terre');         // couches de la Terre
   assert.deepEqual(couches.map((couche) => couche.id), ['imagerie']);   // une seule couche fusionnée
+  assert.deepEqual(couches[0]?.noms, { fr: 'Imagerie', en: 'Imagery' });   // nommée dans la fenêtre Données, dans chaque langue
   assert.deepEqual(sources().map((source) => source.id), ['ign-orthophotos', 'swisstopo-swissimage', 'pnoa-maxima-actualidad', 'pdok-luchtfoto', 'geoportail-lu-ortho', 'gebco', 'etopo-2022', 'sentinel-2-2016']);   // ordre de priorité
   const monde = sources().at(-1);             // la dernière source
   assert.equal(monde?.emprise, null);         // couvre le monde entier

@@ -1,5 +1,5 @@
 import { type MouseEvent, useSyncExternalStore } from 'react';                        // évènement de clic et abonnement de React
-import { sAbonnerALaVue, vueEnCours } from '../../engines/systeme-solaire/vue.ts';     // couches dessinées par la scène
+import { sAbonnerALaVue, vueEnCours } from '../../engines/systeme-solaire/vue.ts';     // globe dessiné par la scène
 import { ouvrir } from '../fenetres/fenetres.ts';                                     // ouverture d'une fenêtre
 import { textes } from '../langues/langues.ts';                                       // textes de l'interface dans la langue de la visite
 
@@ -10,14 +10,14 @@ function ouvrirLesDonnees(evenement: MouseEvent<HTMLAnchorElement>): void {
 }
 
 /**
- * Lien d'attribution des données (EF-303), en bas à droite : il reste visible tant qu'un globe dessine ses couches,
+ * Lien d'attribution des données (EF-303), en bas à droite : il reste visible tant qu'un globe est dessiné,
  * et ouvre la fenêtre Données, qui cite chaque source avec le texte demandé par sa licence.
  */
 export function Attribution() {
-  const { couches } = useSyncExternalStore(sAbonnerALaVue, vueEnCours);   // couches dessinées à l'écran
+  const { globe } = useSyncExternalStore(sAbonnerALaVue, vueEnCours);     // astre dont le globe est dessiné, ou aucun
   return (
-    // petit panneau contre le bord, caché sans couche : lisible sur l'imagerie comme sur l'espace ; cible de 44 px sous le doigt
-    <a href="/donnees" hidden={couches.length === 0} onClick={ouvrirLesDonnees} className="g-action g-panel t-caption absolute right-4 bottom-4 px-2.5 py-1 text-soft hover:text-ink pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center max-md:bottom-[max(16px,env(safe-area-inset-bottom))]">
+    // petit panneau contre le bord, caché sans globe : lisible sur l'imagerie comme sur l'espace ; cible de 44 px sous le doigt
+    <a href="/donnees" hidden={!globe} onClick={ouvrirLesDonnees} className="g-action g-panel t-caption absolute right-4 bottom-4 px-2.5 py-1 text-soft hover:text-ink pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center max-md:bottom-[max(16px,env(safe-area-inset-bottom))]">
       {/* « Attribution des données » */}
       {textes.attribution}
     </a>
