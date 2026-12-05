@@ -1,3 +1,5 @@
+import type { Grille } from '@contrat/cartes';                            // grille des tuiles d'altitude
+
 /** Côté d'une tuile Terrarium, en pixels. */
 export const TAILLE = 256;
 
@@ -22,22 +24,39 @@ export function carreau(x: number, y: number, niveau: number): [number, number, 
   return [ouest, nord - largeur, ouest + largeur, nord];                 // cadre du carreau
 }
 
-/** Abscisse Web Mercator d'une longitude, en pixels du monde au niveau donné. */
-function abscisse(longitude: number, z: number): number {
-  return ((longitude + 180) / 360) * TAILLE * 2 ** z;                    // de 0 à l'antiméridien ouest jusqu'au côté du monde à l'est
+/** Place des pixels du monde dans une grille de tuiles, au niveau z : colonnes et rangées de tuiles, abscisse et ordonnée en pixels. */
+interface Projection {
+  colonnes(z: number): number;                                           // tuiles d'ouest en est
+  rangees(z: number): number;                                            // tuiles du nord au sud
+  abscisse(longitude: number, z: number): number;                        // de 0 à l'antiméridien ouest
+  ordonnee(latitude: number, z: number): number;                         // de 0 au nord
 }
 
-/** Ordonnée Web Mercator d'une latitude, en pixels du monde au niveau donné ; au-delà de 85°, celle du bord. */
-function ordonnee(latitude: number, z: number): number {
-  const phi = (Math.max(-LIMITE, Math.min(LIMITE, latitude)) * Math.PI) / 180;   // latitude bornée, en radians
-  return (0.5 - Math.log(Math.tan(Math.PI / 4 + phi / 2)) / (2 * Math.PI)) * TAILLE * 2 ** z;   // de 0 au nord jusqu'au côté du monde au sud
-}
+/** Les deux grilles des tuiles d'altitude. */
+const PROJECTIONS: Readonly<Record<Grille, Projection>> = {
+  'web-mercator': {   // une tuile au niveau 0, latitudes étirées vers les pôles
+    colonnes: (z) => 2 ** z,                                             // carré
+    rangees: (z) => 2 ** z,                                              // de même
+    abscisse: (longitude, z) => ((longitude + 180) / 360) * TAILLE * 2 ** z,   // longitudes à pas égaux
+    ordonnee: (latitude, z) => {   // au-delà de 85°, celle du bord
+      const phi = (Math.max(-LIMITE, Math.min(LIMITE, latitude)) * Math.PI) / 180;   // latitude bornée, en radians
+      return (0.5 - Math.log(Math.tan(Math.PI / 4 + phi / 2)) / (2 * Math.PI)) * TAILLE * 2 ** z;   // de 0 au nord jusqu'au côté du monde au sud
+    },
+  },
+  geographique: {   // deux tuiles au niveau 0, longitudes et latitudes à pas égaux, comme NASA Trek
+    colonnes: (z) => 2 ** (z + 1),                                       // deux fois plus large que haut
+    rangees: (z) => 2 ** z,                                              // de pôle à pôle
+    abscisse: (longitude, z) => ((longitude + 180) / 360) * TAILLE * 2 ** (z + 1),   // longitudes à pas égaux
+    ordonnee: (latitude, z) => ((90 - latitude) / 180) * TAILLE * 2 ** z,   // latitudes à pas égaux
+  },
+};
 
 /** Tuiles Terrarium du niveau z qui couvrent un carreau : [première colonne, dernière colonne, première rangée, dernière rangée]. */
-export function tuilesDuCarreau([ouest, sud, est, nord]: readonly number[], z: number): [number, number, number, number] {
-  const dernier = 2 ** z - 1;                                            // dernière colonne et dernière rangée du monde
-  const borne = (pixel: number) => Math.min(dernier, Math.max(0, Math.floor(pixel / TAILLE)));   // tuile d'un pixel, dans le monde
-  return [borne(abscisse(ouest, z)), borne(abscisse(est, z) - 1e-6), borne(ordonnee(nord, z)), borne(ordonnee(sud, z) - 1e-6)];   // le bord est et le bord sud appartiennent aux tuiles qui les précèdent
+export function tuilesDuCarreau([ouest, sud, est, nord]: readonly number[], z: number, grille: Grille): [number, number, number, number] {
+  const { colonnes, rangees, abscisse, ordonnee } = PROJECTIONS[grille]; // grille des tuiles
+  const colonne = (pixel: number) => Math.min(colonnes(z) - 1, Math.max(0, Math.floor(pixel / TAILLE)));   // tuile d'une abscisse, dans le monde
+  const rangee = (pixel: number) => Math.min(rangees(z) - 1, Math.max(0, Math.floor(pixel / TAILLE)));     // tuile d'une ordonnée, dans le monde
+  return [colonne(abscisse(ouest, z)), colonne(abscisse(est, z) - 1e-6), rangee(ordonnee(nord, z)), rangee(ordonnee(sud, z) - 1e-6)];   // le bord est et le bord sud appartiennent aux tuiles qui les précèdent
 }
 
 /**
@@ -45,9 +64,10 @@ export function tuilesDuCarreau([ouest, sud, est, nord]: readonly number[], z: n
  * centres des pixels des tuiles Terrarium du niveau z. Les pixels lus restent dans les tuiles du carreau : au bord, celui du bord
  * est repris, et les jupes de CesiumJS couvrent l'écart avec le voisin. Une tuile absente compte pour 0 ; sous le plancher, le plancher.
  */
-export function echantillonner(cadre: readonly number[], z: number, cote: number, lire: (x: number, y: number) => Int16Array | null, plancher: number | null, sortie: Float32Array): void {
+export function echantillonner(cadre: readonly number[], z: number, grille: Grille, cote: number, lire: (x: number, y: number) => Int16Array | null, plancher: number | null, sortie: Float32Array): void {
   const [ouest, sud, est, nord] = cadre;                                 // cadre du carreau
-  const [x0, x1, y0, y1] = tuilesDuCarreau(cadre, z);                    // tuiles lues
+  const { abscisse, ordonnee } = PROJECTIONS[grille];                     // grille des tuiles
+  const [x0, x1, y0, y1] = tuilesDuCarreau(cadre, z, grille);            // tuiles lues
   const pixel = (gx: number, gy: number): number => {   // altitude d'un pixel du monde, ramené dans les tuiles du carreau
     const px = Math.min((x1 + 1) * TAILLE - 1, Math.max(x0 * TAILLE, gx));   // colonne bornée
     const py = Math.min((y1 + 1) * TAILLE - 1, Math.max(y0 * TAILLE, gy));   // rangée bornée
