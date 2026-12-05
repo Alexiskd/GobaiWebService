@@ -11,15 +11,15 @@ const POIDS = [0.2125, 0.7154, 0.0721] as const;
 
 /**
  * Rangée de la carte Web Mercator (côté donné, en pixels) à lire pour chaque rangée d'une carte équirectangulaire de la hauteur
- * donnée : la plus proche de sa latitude. Au-delà de 85,05°, où Web Mercator s'arrête, la rangée du bord se répète. Les longitudes
- * sont les mêmes dans les deux projections : une rangée se recopie telle quelle.
+ * donnée : la plus proche de sa latitude ; -1 au-delà de 85,05°, où Web Mercator s'arrête et où la carte reste transparente, comme
+ * le globe n'a pas d'imagerie aux pôles. Les longitudes sont les mêmes dans les deux projections : une rangée se recopie telle quelle.
  */
 export function rangeesMercator(hauteur: number, cote: number): Int32Array {
   const rangees = new Int32Array(hauteur);                                // une rangée Mercator par rangée de la carte
   for (let j = 0; j < hauteur; j++) {   // de haut en bas
     const latitude = Math.PI / 2 - ((j + 0.5) * Math.PI) / hauteur;       // latitude du milieu de la rangée
     const y = ((1 - Math.log(Math.tan(Math.PI / 4 + latitude / 2)) / Math.PI) / 2) * cote - 0.5;   // place de cette latitude sur la carte Web Mercator, en pixels
-    rangees[j] = Math.min(cote - 1, Math.max(0, Math.round(y)));          // la plus proche, bornée aux bords
+    rangees[j] = y < -0.5 || y > cote - 0.5 ? -1 : Math.min(cote - 1, Math.max(0, Math.round(y)));   // la plus proche ; aucune hors de la carte
   }
   return rangees;                                                         // rangées, de haut en bas
 }

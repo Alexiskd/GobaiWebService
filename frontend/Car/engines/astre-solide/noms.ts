@@ -8,8 +8,8 @@ import type { Pose } from './globe.ts';                                  // pose
 /** Rayon du globe à l'écran, en pixels : noms entiers au-dessus du premier, effacés sous le second. Plus petit, ils couvriraient le globe. */
 const PLACE: readonly [number, number] = [150, 100];
 
-/** Cosinus de l'angle entre la verticale d'un lieu et la direction de la caméra : sous lui, le nom s'efface vers l'horizon. */
-const HORIZON = 0.25;
+/** Cosinus de l'angle entre la verticale d'un lieu et la direction de la caméra : nom entier au-dessus du premier, effacé sous le second. Un nom long ne déborde pas du globe. */
+const HORIZON: readonly [number, number] = [0.5, 0.25];
 
 /** Nom placé à l'écran : son centre, en pixels depuis le coin haut gauche, et son opacité. */
 export interface NomPlace {
@@ -53,8 +53,9 @@ export function placerNoms(lieux: readonly Lieu[], rayons: readonly number[], po
     if (face <= 0 || profondeur <= 0) return null;                        // derrière l'astre ou derrière la caméra
     const x = ((scalaire(vers, droite) / (profondeur * tangente * proportions) + 1) / 2) * largeur;   // abscisse à l'écran
     const y = ((1 - scalaire(vers, haut) / (profondeur * tangente)) / 2) * hauteur;   // ordonnée à l'écran, vers le bas
-    if (x < 0 || x > largeur || y < 0 || y > hauteur) return null;        // hors de l'écran
-    return { x, y, opacite: commune * (1 - fondu(face, [HORIZON, 0])) };  // effacé en douceur vers l'horizon
+    const opacite = commune * (1 - fondu(face, HORIZON));                 // effacé en douceur vers l'horizon
+    if (opacite <= 0 || x < 0 || x > largeur || y < 0 || y > hauteur) return null;   // trop près de l'horizon, ou hors de l'écran
+    return { x, y, opacite };                                             // nom placé
   });
 }
 

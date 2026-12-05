@@ -1,8 +1,12 @@
 import type { Lumieres, Nuages } from '@contrat/cartes';                  // lumières de la nuit et nuages servis
 import { type Ellipsoid, ImageryLayer, SingleTileImageryProvider, UrlTemplateImageryProvider, type WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
 
-/** Clarté de la face de nuit dans l'ombrage de CesiumJS : 0,3 de la lumière du jour. Les lumières de la nuit la compensent. */
-const NUIT = 0.3;
+/**
+ * Clarté gardée par une image de nuit au plus fort du mélange de CesiumJS, près du terminateur : la couche de nuit y pèse 0,65 et
+ * l'ombrage y garde 0,65 de la lumière ; sur la face de nuit, elle pèse 1 et l'ombrage garde 0,3. Les lumières en sont éclaircies
+ * d'autant : elles ne brillent jamais plus que leur image, pas de bande claire au terminateur, et la face de nuit en garde 70 %.
+ */
+const MELANGE = 0.65 * 0.65;
 
 /** Opacité des nuages sur la face de nuit, l'ombre entière : à peine visibles, ils laissent passer les lumières des villes. */
 export const NUAGES_DE_NUIT = 0.15;
@@ -12,12 +16,12 @@ function ignorer(): void {}
 
 /**
  * Lumières de la nuit (EF-310) : CesiumJS les mêle à l'imagerie selon l'éclairage, sur la face de nuit seulement, et l'ombrage
- * les assombrit comme le reste : elles sont éclaircies d'autant pour garder leur clarté propre. Le globe règle leur opacité.
+ * les assombrit comme le reste : elles sont éclaircies pour ne jamais dépasser leur clarté propre. Le globe règle leur opacité.
  */
 export function creerLumieres(lumieres: Lumieres, decoupage: WebMercatorTilingScheme): ImageryLayer {
   const fournisseur = new UrlTemplateImageryProvider({ url: lumieres.tuiles, tilingScheme: decoupage, minimumLevel: lumieres.niveaux[0], maximumLevel: lumieres.niveaux[1] });   // au-delà du dernier niveau, CesiumJS agrandit ce niveau
   fournisseur.errorEvent.addEventListener(ignorer);                       // console vide, même sans réseau
-  return new ImageryLayer(fournisseur, { dayAlpha: 0, nightAlpha: 1, brightness: 1 / NUIT, show: false });   // invisibles de jour, à leur clarté de nuit ; cachées jusqu'à la première image
+  return new ImageryLayer(fournisseur, { dayAlpha: 0, nightAlpha: 1, brightness: 1 / MELANGE, show: false });   // invisibles de jour, à leur clarté de nuit ; cachées jusqu'à la première image
 }
 
 /** Image du monde entier, donnée telle quelle à CesiumJS comme son unique tuile. */

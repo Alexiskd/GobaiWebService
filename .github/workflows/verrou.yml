@@ -1,4 +1,4 @@
-# Flux temporaire : build, puis captures de la scène avec les vraies sources.
+# Flux temporaire : build, tests, puis captures de la scène avec les vraies sources.
 name: Verrou
 on:
   push:
@@ -8,13 +8,14 @@ permissions:
 jobs:
   verrou:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
       - run: npm run build
+      - run: npm test
       - run: node tmp-capture.cjs
         if: always()
       - run: pip install --quiet pillow && python3 tmp-apercu.py

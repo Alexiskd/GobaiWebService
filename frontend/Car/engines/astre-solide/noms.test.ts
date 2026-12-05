@@ -25,13 +25,14 @@ test('un lieu se pose sur l’ellipsoïde de l’astre, à sa longitude et à sa
   assert.ok(Math.abs(pointDuLieu(lieu('', 0, 90), RAYONS).point[2] - 6357) < 1e-9);   // au pôle, le demi-axe polaire
 });
 
-test('chaque nom se pose au centre de son lieu ; caché derrière la Terre, il s’efface vers l’horizon', () => {   // EF-312
-  const [centre, nord, est, derriere, bord] = placerNoms([lieu('centre', 0, 0), lieu('nord', 0, 30), lieu('est', 30, 0), lieu('derrière', 180, 0), lieu('bord', 72, 0)], RAYONS, POSE, 1280, 720, 25_071_000, DISPARITION);   // vus à l'ouverture
+test('chaque nom se pose au centre de son lieu ; il s’efface vers l’horizon et se cache derrière la Terre', () => {   // EF-312
+  const [centre, nord, est, derriere, bord, horizon] = placerNoms([lieu('centre', 0, 0), lieu('nord', 0, 30), lieu('est', 30, 0), lieu('derrière', 180, 0), lieu('bord', 60, 0), lieu('horizon', 72, 0)], RAYONS, POSE, 1280, 720, 25_071_000, DISPARITION);   // vus à l'ouverture
   assert.deepEqual(centre, { x: 640, y: 360, opacite: 1 });               // le lieu sous la caméra, au centre de l'écran, entier
   assert.ok(nord && nord.y < 360 && Math.abs(nord.x - 640) < 1e-6);       // le nord en haut
   assert.ok(est && est.x > 640 && Math.abs(est.y - 360) < 1e-6);          // l'est à droite
   assert.equal(derriere, null);                                           // de l'autre côté de la Terre : caché
-  assert.ok(bord && bord.opacite > 0 && bord.opacite < 1, JSON.stringify(bord));   // près de l'horizon : à demi effacé
+  assert.ok(bord && bord.opacite > 0 && bord.opacite < 1, JSON.stringify(bord));   // vers l'horizon : en partie effacé
+  assert.equal(horizon, null);                                            // tout près de l'horizon : effacé, pour ne pas déborder du globe
 });
 
 test('les noms s’effacent quand la caméra descend, et quand la Terre est trop petite à l’écran pour les porter', () => {   // EF-312 ; 4.1 : l'altitude seule décide

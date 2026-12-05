@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';                                  // ass
 import { test } from 'node:test';                                         // lanceur de tests de Node
 import { LARGEUR, nomDuFichier, rangeesMercator, reglerCouleurs } from './monde.ts';   // carte du monde téléchargée
 
-test('la carte du monde fait 4 096 × 2 048 pixels ; chaque rangée lit la rangée Web Mercator de sa latitude, bornée aux pôles', () => {   // EF-207
+test('la carte du monde fait 4 096 × 2 048 pixels ; chaque rangée lit la rangée Web Mercator de sa latitude, sauf aux pôles', () => {   // EF-207
   assert.equal(LARGEUR, 4096);                                            // seize tuiles de 256 pixels
   const rangees = rangeesMercator(LARGEUR / 2, LARGEUR);                  // une rangée Mercator par rangée de la carte
   assert.equal(rangees.length, 2048);                                     // carte deux fois plus large que haute
-  assert.equal(rangees[0], 0);                                            // au pôle Nord, la première rangée de Web Mercator
-  assert.equal(rangees[2047], 4095);                                      // au pôle Sud, la dernière
+  const polaires = rangees.findIndex((rangee) => rangee >= 0);            // rangées au-delà de 85,05° nord
+  assert.ok(polaires > 50 && polaires < 60, String(polaires));            // une petite calotte, sans donnée
+  assert.ok(rangees[polaires] < 12, String(rangees[polaires]));          // la première rangée lue, dans le premier pas de Web Mercator, très étiré près du pôle
+  assert.equal(rangees[polaires] + rangees[2047 - polaires], 4095);       // la même au sud, par symétrie
+  assert.ok(rangees.slice(0, polaires).every((rangee) => rangee === -1) && rangees.slice(2048 - polaires).every((rangee) => rangee === -1));   // calottes transparentes, aux deux pôles
   assert.deepEqual([rangees[1023], rangees[1024]], [2047, 2048]);         // à l'équateur, les deux rangées du milieu
-  assert.ok(rangees.every((rangee, j) => j === 0 || rangee >= rangees[j - 1]));   // du nord au sud, sans retour en arrière
+  assert.ok(rangees.slice(polaires, 2048 - polaires).every((rangee, j, suite) => j === 0 || rangee >= suite[j - 1]));   // du nord au sud, sans retour en arrière
   assert.equal(rangees[1074] - rangees[974], 100);                       // à l'équateur, les deux projections ont la même échelle
   assert.ok(Math.abs(rangees[1756] - rangees[1656] - 200) < 10);         // à 60° sud, Web Mercator s'étire deux fois : une rangée sur deux est sautée
 });

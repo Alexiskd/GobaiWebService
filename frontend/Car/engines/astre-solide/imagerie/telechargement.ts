@@ -40,7 +40,7 @@ async function tuile(fournisseur: ImageryProvider, x: number, y: number, niveau:
 /**
  * Télécharge la carte du monde d'une couche (EF-207) : les mêmes tuiles que sur le globe, au niveau 4, ses sources fusionnées
  * dans l'ordre du globe et réglées sur sa colorimétrie, en Web Mercator, puis reprojetées en une image équirectangulaire de
- * 4 096 × 2 048 pixels, enregistrée en PNG sous le nom de l'astre et de la couche. Une tuile qui manque laisse un vide.
+ * 4 096 × 2 048 pixels, enregistrée en PNG sous le nom de l'astre et de la couche. Une tuile qui manque laisse un vide, comme les pôles.
  */
 export async function telechargerCouche(astre: Astre, couche: Couche): Promise<void> {
   const decoupage = new WebMercatorTilingScheme();                        // grille Web Mercator : les adresses des tuiles n'en dépendent que par leur numéro
@@ -75,6 +75,7 @@ export async function telechargerCouche(astre: Astre, couche: Couche): Promise<v
     }
     const lue = bande.getImageData(0, 0, LARGEUR, TAILLE).data;           // rangée de tuiles fusionnée
     for (; j < hauteur && rangees[j] < (rangee + 1) * TAILLE; j++) {   // rangées de la carte qui tombent dans cette rangée de tuiles
+      if (rangees[j] < 0) continue;                                       // au-delà de Web Mercator : la rangée reste transparente
       const ligne = rangees[j] - rangee * TAILLE;                         // rangée de pixels lue
       sortie.data.set(lue.subarray(ligne * LARGEUR * 4, (ligne + 1) * LARGEUR * 4), j * LARGEUR * 4);   // recopiée : les longitudes sont les mêmes
     }
