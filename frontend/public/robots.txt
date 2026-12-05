@@ -1,4 +1,0 @@
-# Tout le site est ouvert aux moteurs de recherche et de réponse.
-# L'adresse du sitemap sera ajoutée au lot 12, quand il sera servi (ENF-63).
-User-agent: *
-Allow: /
