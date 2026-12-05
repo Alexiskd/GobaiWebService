@@ -42,7 +42,8 @@ function decoder(image: ImageBitmap | HTMLImageElement): Int16Array {
  * les tuiles d'imagerie restent celles d'avant. Avant le premier niveau servi, chaque carreau reste lisse et rien n'est demandé ;
  * ensuite, ses altitudes sont lues sans exagération sur les tuiles Terrarium au pas de son maillage, un pixel par intervalle :
  * plus fines, elles ne serviraient pas. Un carreau dont les tuiles ne sont pas encore arrivées est redemandé par CesiumJS à
- * l'image suivante, sans attendre : la demande ne bloque jamais le dessin.
+ * l'image suivante, sans attendre : la demande ne bloque jamais le dessin. Ses tuiles arrivées, il se lit aussitôt, en moins d'une
+ * milliseconde, sans passer après les dessins de tuiles : rien ne s'affiche à son niveau tant qu'il manque.
  */
 class ReliefTerrarium extends EllipsoidTerrainProvider {
   readonly #relief: Relief;                                             // source servie
@@ -61,7 +62,7 @@ class ReliefTerrarium extends EllipsoidTerrainProvider {
     if (z < premier) return super.requestTileGeometry(x, y, niveau, requete);   // relief pas encore visible : carreau lisse
     const cadre = carreau(x, y, niveau);                                // cadre du carreau, en degrés
     const [x0, x1, y0, y1] = tuilesDuCarreau(cadre, z);                 // tuiles qui le couvrent
-    const lues = new Map<number, Int16Array | null>();                  // ses tuiles, gardées pour la lecture même si la mémoire les oublie entre-temps
+    const lues = new Map<number, Int16Array | null>();                  // ses tuiles, sous une clé numérique : lues pixel après pixel
     let pret = true;                                                    // toutes ses tuiles sont arrivées
     for (let tx = x0; tx <= x1; tx++) {   // chaque colonne
       for (let ty = y0; ty <= y1; ty++) {   // chaque rangée
@@ -71,11 +72,9 @@ class ReliefTerrarium extends EllipsoidTerrainProvider {
       }
     }
     if (!pret) return undefined;                                        // CesiumJS redemandera le carreau ; son parent reste dessiné
-    return planifier(() => {   // lecture entre deux images
-      const hauteurs = new Float32Array(COTE * COTE);                   // altitudes du carreau
-      echantillonner(cadre, z, COTE, (tx, ty) => lues.get(tx * 2 ** z + ty) ?? null, this.#relief.plancher, hauteurs);   // lues sur ses tuiles
-      return new HeightmapTerrainData({ buffer: hauteurs, width: COTE, height: COTE });   // carreau prêt pour CesiumJS
-    });
+    const hauteurs = new Float32Array(COTE * COTE);                     // altitudes du carreau
+    echantillonner(cadre, z, COTE, (tx, ty) => lues.get(tx * 2 ** z + ty) ?? null, this.#relief.plancher, hauteurs);   // lues sur ses tuiles
+    return Promise.resolve(new HeightmapTerrainData({ buffer: hauteurs, width: COTE, height: COTE }));   // carreau prêt pour CesiumJS
   }
 
   /** Tuile d'altitude décodée ; null si elle manque ; undefined tant qu'elle n'est pas arrivée, sa demande partant d'ici. */
