@@ -3,6 +3,7 @@ const { spawn } = require('node:child_process'); const fs = require('node:fs'); 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const fuseau = (h) => { const a = ((h - new Date().getUTCHours() + 36) % 24) - 12; return a === 0 ? 'Etc/GMT' : `Etc/GMT${a > 0 ? '-' : '+'}${Math.abs(a)}`; };
 const DIAG = "(() => { const w = window.__cesium; if (!w) return 'sans globe'; const s = w.scene; const g = s.globe; const c = s.camera.positionCartographic; const couches = []; for (let i = 0; i < w.imageryLayers.length; i++) { const l = w.imageryLayers.get(i); couches.push([String(l.imageryProvider?.url ?? '').slice(8, 60), l.show, +l.alpha.toFixed(2), +l.dayAlpha.toFixed(2), +l.nightAlpha.toFixed(2), l.imageryProvider?.tilingScheme?.constructor?.name]); } const C = c.constructor; const hauteurs = []; for (let i = -2; i <= 2; i++) { const p = new C(c.longitude + i * 0.004, c.latitude, 0); const h = g.getHeight(p); hauteurs.push(h === undefined ? null : Math.round(h)); } return JSON.stringify({ rayon: Math.round(g.ellipsoid.maximumRadius / 1000), h: Math.round(c.height / 1000), lon: +(c.longitude * 180 / Math.PI).toFixed(2), lat: +(c.latitude * 180 / Math.PI).toFixed(2), charge: g.tilesLoaded, exageration: +s.verticalExaggeration.toFixed(2), hauteurs, niveaux: (() => { const n = {}; for (const tuile of g._surface?._tilesToRender ?? []) n[tuile.level] = (n[tuile.level] ?? 0) + 1; return n; })(), terrain: g.terrainProvider?.constructor?.name, erreurs: (window.__erreurs ?? []).length, couches }); })()";
+const PROFOND = "(() => { const w = window.__cesium; if (!w) return 'sans globe'; const s = w.scene; const gl = s.context._gl; const cam = s.camera; const p = cam.position; const n = Math.hypot(p.x, p.y, p.z); const vers = (cam.direction.x * -p.x + cam.direction.y * -p.y + cam.direction.z * -p.z) / n; const cadre = w.container.parentElement; const lire = () => { w.render(); const px = new Uint8Array(4); gl.readPixels(gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [...px]; }; const avant = lire(); const tuiles = (s.globe._surface?._tilesToRender ?? []).length; const exa = s.verticalExaggeration; s.verticalExaggeration = 0; const plat = lire(); const tuilesPlat = (s.globe._surface?._tilesToRender ?? []).length; s.verticalExaggeration = exa; return JSON.stringify({ perdu: gl.isContextLost(), cache: cadre?.className ?? '', visibilite: cadre ? getComputedStyle(cadre).visibility : '', sousTerre: s.cameraUnderground, regard: +vers.toFixed(3), near: cam.frustum.near, far: cam.frustum.far, fov: +cam.frustum.fov.toFixed(3), exageration: exa, pixel: avant, tuiles, pixelPlat: plat, tuilesPlat, hauteurSol: s.globe.getHeight(cam.positionCartographic), h: Math.round(cam.positionCartographic.height) }); })()";
 const INFOS = "JSON.stringify({ chemin: location.pathname, lien: document.querySelector('a[href=\"/donnees\"]')?.hidden === false, fenetre: document.querySelector('aside')?.textContent?.slice(0, 400) ?? '' })";
 async function session(site, chemin, { heure = 0, tel = false, profond = false, telecharger = false, poses = [] }) {
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), 'essai-chrome-'));
@@ -49,7 +50,7 @@ async function session(site, chemin, { heure = 0, tel = false, profond = false, 
       await cliquer('[role="toolbar"] button:nth-of-type(4)'); await pause(3000);
     }
     for (const [etiquette, lon, lat, km, attente] of poses) {   // poses choisies : longitude et latitude de l'astre, altitude en km
-      await evaluer(`window.__poser(${lon}, ${lat}, ${km})`); await pause(attente); console.log('DIAG', nom, etiquette, await evaluer(DIAG)); console.log('DUREES', nom, etiquette, JSON.stringify(durees.splice(0))); await capturer(`${nom}-${etiquette}`);
+      await evaluer(`window.__poser(${lon}, ${lat}, ${km})`); await pause(attente); console.log('DIAG', nom, etiquette, await evaluer(DIAG)); console.log('DUREES', nom, etiquette, JSON.stringify(durees.splice(0))); console.log('PROFOND', nom, etiquette, await evaluer(PROFOND)); await capturer(`${nom}-${etiquette}`);
     }
     if (telecharger) {
       await cliquer('a[href="/donnees"]'); await pause(2000); console.log('INFOS', nom, 'donnees', await evaluer(INFOS)); await capturer(`${nom}-donnees`);
@@ -70,14 +71,7 @@ async function session(site, chemin, { heure = 0, tel = false, profond = false, 
     await pause(5000);
     const texte = await (await fetch(site + '/api/v1/astres')).text(); const { astres } = JSON.parse(texte);
     for (const a of astres) if (a.couches.length || a.rotation) console.log('LISTING', a.id, JSON.stringify(a.rayons), a.couches.map((c) => c.sources.map((s) => `${s.id}:${s.grille}:${s.niveaux}`).join('+')).join(' '), a.rotation ? 'rotation ' + a.rotation.vitesse : '-', 'ombre', a.ombre ? 'oui' : 'non');
-    for (const tuile of ['lune/2/3/1', 'lune/0/2/0', 'lune/3/7/3', 'lune/3/6/4', 'lune/4/12/9', 'lune/5/25/18', 'lune/6/50/37', 'lune/7/100/75', 'lune/8/200/150', 'mars/2/1/1', 'mars/4/5/5', 'mars/6/20/22', 'mercure/2/6/1', 'mercure/4/26/5', 'mercure/6/100/22']) {   // chronométrées, l'une après l'autre
-      const debut = Date.now(); const reponse = await fetch(`${site}/api/v1/cartes/relief/${tuile}`); const corps = Buffer.from(await reponse.arrayBuffer());
-      console.log('RELIEF', tuile, reponse.status, reponse.headers.get('cache-control'), corps.length, `${((Date.now() - debut) / 1000).toFixed(1)} s`);
-    }
-    await session(site, '/lune', { telecharger: true, poses: [['pole-nord', -100, 77, 700, 15000], ['pole-sud', -100, -78, 700, 15000], ['orientale-1000', -92.8, -19.4, 1000, 15000], ['orientale-300', -92.8, -19.4, 300, 20000], ['orientale-150', -92.8, -19.4, 150, 25000], ['orientale-80', -92.8, -19.4, 80, 25000], ['orientale-30', -92.8, -19.4, 30, 30000], ['orientale-8', -92.8, -19.4, 8, 30000]] });
-    await session(site, '/mars', { poses: [['olympus-300', -133.8, 18.6, 300, 15000], ['olympus-100', -133.8, 18.6, 100, 25000], ['olympus-30', -133.8, 18.6, 30, 25000]] });
-    await session(site, '/mercure', { poses: [['caloris-100', 162, 31, 100, 20000], ['caloris-30', 162, 31, 30, 20000]] });
-    await session(site, '/', {});
-    await session(site, '/lune', { heure: 12, tel: true });
+    await session(site, '/lune', { poses: [['orientale-300', -92.8, -19.4, 300, 12000], ['orientale-80', -92.8, -19.4, 80, 15000], ['orientale-30', -92.8, -19.4, 30, 15000], ['orientale-8', -92.8, -19.4, 8, 15000], ['orientale-30b', -92.8, -19.4, 30, 8000]] });
+    await session(site, '/mars', { poses: [['olympus-100', -133.8, 18.6, 100, 15000], ['olympus-30', -133.8, 18.6, 30, 15000]] });
   } finally { serveur.kill(); }
 })();
