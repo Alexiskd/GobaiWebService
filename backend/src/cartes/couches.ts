@@ -146,7 +146,7 @@ function sources(topologie: Topologie): Source[] {
       bord: null,                                               // chaque image a déjà son cadre
       debit: 20,                                                // service communautaire : vingt images par seconde au plus
       blanc: false,                                             // le blanc n'est pas une absence de donnée
-      niveaux: [6, 10],                                         // grille de 15 secondes d'arc, environ 460 m : au-delà du niveau 10, CesiumJS agrandit
+      niveaux: [6, 8],                                          // grille de 15 secondes d'arc, environ 460 m, un pixel au niveau 8 : au-delà, CesiumJS agrandit ce niveau, sans marches
       emprise: null,                                            // toutes les mers
       marges: [0, 0],                                           // sans contour, sans bande
       couleurs: REFERENCE,                                      // même ton que la photo

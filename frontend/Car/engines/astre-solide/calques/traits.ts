@@ -130,9 +130,10 @@ export function cadrageDeTuile(x: number, y: number, niveau: number, taille: num
   };
 }
 
-/** Vrai pour un côté posé sur l'antiméridien ou sur un pôle : Natural Earth y coupe les terres, ce n'est pas une côte. */
+/** Vrai pour un côté posé sur l'antiméridien ou sur un pôle, ou qui le traverse d'un bord du monde à l'autre : Natural Earth y coupe les terres, ce n'est pas une côte. */
 function artificiel(x0: number, y0: number, x1: number, y1: number): boolean {
-  return (Math.abs(x0) >= 179.999 && Math.abs(x1) >= 179.999) || (Math.abs(y0) >= 89.99 && Math.abs(y1) >= 89.99);   // sur l'antiméridien ou un pôle
+  const pose = (Math.abs(x0) >= 179.999 && Math.abs(x1) >= 179.999) || (Math.abs(y0) >= 89.99 && Math.abs(y1) >= 89.99);   // sur l'antiméridien ou un pôle
+  return pose || Math.abs(x1 - x0) > 180;                                     // ou d'un bord du monde à l'autre
 }
 
 /** Trace dans le chemin courant les frontières, ou les littoraux, qui touchent le cadre ; les côtés artificiels sont sautés. */
@@ -158,8 +159,12 @@ export function tracerPays(chemin: CanvasPath, reseau: Reseau, cadrage: Cadrage)
   const [ouest, sud, est, nord] = cadrage.degres;                             // cadre en degrés
   for (const rang of proches(reseau.casesPays, reseau.cadresPays, ouest, sud, est, nord)) {   // pays proches
     for (const anneau of reseau.pays[rang]) {   // chaque anneau du polygone
+      let decalage = 0;                                                       // tours ajoutés à la longitude : un anneau qui passe l'antiméridien reste d'un seul tenant
       for (let i = 0; i < anneau.length; i += 2) {   // chaque point
-        const [x, y] = [cadrage.x(anneau[i]), cadrage.y(anneau[i + 1])];      // en pixels
+        const saut = i > 0 ? anneau[i] - anneau[i - 2] : 0;                   // écart de longitude au point précédent
+        if (saut > 180) decalage -= 360;                                      // passage de l'antiméridien vers l'ouest
+        else if (saut < -180) decalage += 360;                                // de même vers l'est
+        const [x, y] = [cadrage.x(anneau[i] + decalage), cadrage.y(anneau[i + 1])];   // en pixels
         if (i === 0) chemin.moveTo(x, y);                                     // début de l'anneau
         else chemin.lineTo(x, y);                                             // côté suivant
       }

@@ -110,7 +110,7 @@ class Imagerie extends UrlTemplateImageryProvider {
   }
 }
 
-/** Bande de garde des images de la carte marine, en pixels : l'ombrage lisse sur trois pixels et regarde les deux voisins de chaque pixel. */
+/** Bande de garde des images de la carte marine, en pixels : l'ombrage lisse sur deux pixels autour de chacun et regarde ses deux voisins. */
 const GARDE_MER = 4;
 
 /** Circonférence de la projection Web Mercator (EPSG:3857), en mètres. */

@@ -53,20 +53,20 @@ test('la rampe s’interpole entre ses paliers et se borne à ses deux bouts', (
 });
 
 test('la carte marine couvre le large, laisse la terre et les hauts-fonds à l’imagerie, et s’éclaire du nord-ouest', () => {   // EF-305
-  const cote = 9;                                                           // tuile de 5 pixels, bande de garde de 2
+  const cote = 11;                                                          // tuile de 5 pixels, bande de garde de 3 : le lissage et les voisins y tiennent
   const plat = (profondeur: number) => new Float32Array(cote * cote).fill(profondeur);   // fond plat
   const sortie = new Uint8ClampedArray(5 * 5 * 4);                          // pixels peints
-  peindre(plat(-2000), new Uint8Array(cote * cote), cote, 2, 1000, RAMPE, sortie);   // fond plat à 2 000 m
+  peindre(plat(-2000), new Uint8Array(cote * cote), cote, 3, 1000, RAMPE, sortie);   // fond plat à 2 000 m
   assert.deepEqual([...sortie.subarray(0, 4)], [20, 40, 80, 255]);          // couleur de la rampe, opaque
-  peindre(plat(-20), new Uint8Array(cote * cote), cote, 2, 1000, RAMPE, sortie);   // haut-fond
+  peindre(plat(-20), new Uint8Array(cote * cote), cote, 3, 1000, RAMPE, sortie);   // haut-fond
   assert.equal(sortie[3], 0);                                               // l'imagerie montre le haut-fond
-  peindre(plat(-2000), new Uint8Array(cote * cote).fill(1), cote, 2, 1000, RAMPE, sortie);   // sous le niveau de la mer, mais sur la terre d'un pays
+  peindre(plat(-2000), new Uint8Array(cote * cote).fill(1), cote, 3, 1000, RAMPE, sortie);   // sous le niveau de la mer, mais sur la terre d'un pays
   assert.equal(sortie[3], 0);                                               // rien n'est peint
   const pente = new Float32Array(cote * cote);                              // fond qui descend vers l'est
   for (let p = 0; p < pente.length; p++) pente[p] = -2000 - 300 * (p % cote);   // 300 m de plus par pixel
-  peindre(pente, new Uint8Array(cote * cote), cote, 2, 1000, RAMPE, sortie);   // pente tournée vers l'est
+  peindre(pente, new Uint8Array(cote * cote), cote, 3, 1000, RAMPE, sortie);   // pente tournée vers l'est
   const versEst = sortie[2 * 5 * 4 + 2 * 4 + 2];                            // bleu du pixel central
   for (let p = 0; p < pente.length; p++) pente[p] = -2000 - 300 * (cote - 1 - (p % cote));   // fond qui descend vers l'ouest
-  peindre(pente, new Uint8Array(cote * cote), cote, 2, 1000, RAMPE, sortie);   // pente tournée vers l'ouest, face à la lumière
+  peindre(pente, new Uint8Array(cote * cote), cote, 3, 1000, RAMPE, sortie);   // pente tournée vers l'ouest, face à la lumière
   assert.ok(sortie[2 * 5 * 4 + 2 * 4 + 2] > versEst);                       // plus claire que la pente à l'ombre
 });
