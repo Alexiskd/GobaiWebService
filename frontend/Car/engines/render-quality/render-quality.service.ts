@@ -42,6 +42,11 @@ export class RenderQuality {
     return budgetsDuProfil[this.profil].tuiles / PAR_PALIER[this.palier.valeur];   // moins de tuiles à chaque palier
   }
 
+  /** Temps accordé au dessin des tuiles entre deux images, en ms : celui du profil, réduit quand l'appareil chauffe. */
+  get dessin(): number {
+    return budgetsDuProfil[this.profil].dessin * PAR_PALIER[this.palier.valeur];   // moins de dessin à chaque palier
+  }
+
   /** Temps visé entre deux images (ms) : 60 par seconde sur ordinateur ; 30 en mouvement et 20 au repos sur téléphone. */
   intervalle(enMouvement: boolean): number {
     if (!this.telephone) return 1000 / 60;                               // ENF-01

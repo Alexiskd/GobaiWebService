@@ -59,7 +59,7 @@ interface Attribution {
   chemin: string;       // adresse de la page
 }
 
-test('CesiumJS dessine la Terre avec sa couche fusionnée ; le lien d’attribution ouvre la fenêtre Données, qui cite chaque source ; console vide', { skip: sansChrome }, async () => {   // EF-204, EF-301, EF-303, ENF-21
+test('CesiumJS dessine la Terre avec sa couche fusionnée et ses calques ; le lien d’attribution ouvre la fenêtre Données, qui cite chaque source ; console vide', { skip: sansChrome }, async () => {   // EF-204, EF-301, EF-303, EF-305, EF-306, ENF-21
   const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
   const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/' }, { attendre: 4000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // ouverture, tuiles, puis clic sur le lien
   assert.deepEqual(vu.messages, []);                                              // rien en console, CesiumJS compris (ENF-21)
@@ -71,7 +71,8 @@ test('CesiumJS dessine la Terre avec sa couche fusionnée ; le lien d’attribut
   assert.equal(apres.chemin, '/donnees');                                         // la fenêtre Données a son adresse
   assert.match(apres.fenetre, /IGN – Orthophotographies.*Licence Ouverte Etalab 2\.0/);   // la source la plus prioritaire et son attribution
   assert.match(apres.fenetre, /© swisstopo.*CC-BY 4\.0 scne\.es.*CC BY 4\.0.*CC0/);       // les sources des pays voisins, dans l'ordre
-  assert.match(apres.fenetre, /Sentinel-2 cloudless 2016.*EOX IT Services GmbH/); // la source du monde entier, en dernier
+  assert.match(apres.fenetre, /GEBCO_2026 Grid.*ETOPO 2022 15 Arc-Second.*Sentinel-2 cloudless 2016.*EOX IT Services GmbH/);   // la carte marine, de près puis de loin, puis la source du monde entier
+  assert.match(apres.fenetre, /EOX IT Services GmbH.*Made with Natural Earth.*OpenFreeMap © OpenMapTiles Data from OpenStreetMap/);   // puis les calques : frontières et littoraux, une fois, puis les rues
 });
 
 test('à la molette, la caméra descend jusqu’à 100 m du sol, où les tuiles couvrent tout l’écran', { skip: sansChrome }, async () => {   // EF-301 ; zoom continu (P3)

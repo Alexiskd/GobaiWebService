@@ -39,6 +39,21 @@ export const palette = {
     hover: 'rgba(61, 99, 201, 0.10)',    // Survol : le bleu du jour à 10 %
     shadow: 'rgba(16, 22, 42, 0.16)',    // Ombre portée : l'encre du jour à 16 %, relevée sur le même dessin
   },
+  /**
+   * Cartographie (charte p. 6) : rues, frontières et littoraux en gris neutres, du plus important (blanc) au plus discret,
+   * sans aucun bleu pour ne pas concurrencer l'imagerie. Les mêmes dans les deux thèmes : ils sont posés sur le globe.
+   */
+  carto: {
+    g100: '#FFFFFF',                     // le trait le plus important
+    g90: '#ECECEC',                      // gris 90
+    g80: '#DCDCDC',                      // gris 80
+    g70: '#CCCCCC',                      // gris 70
+    g60: '#BDBDBD',                      // gris 60
+    g50: '#A8A8A8',                      // gris 50
+    g40: '#949494',                      // gris 40
+    g30: '#7A7A7A',                      // le trait le plus discret
+    nacre: '#EEEAE0',                    // Nacre : blanc légèrement chaud pour les traits discrets posés sur le globe
+  },
   /** Les deux seules couleurs hors palette (charte p. 4) : elles ne changent pas avec le thème. */
   marque: {
     infinity: '#0000FF',                 // Signe ∞ devant le nom : bleu pur

@@ -121,6 +121,16 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | 5 déc. 2026 | 3, 4 | L'écran de chargement attend les premières tuiles du globe, cinq secondes au plus après la première image : leur chargement ne se voit pas | EF-308, EF-1503 |
 | 5 déc. 2026 | 4 | EF-309 : CesiumJS ne charge que les tuiles du champ de la caméra (sans leurs voisines), et garde leurs parentes, qui comblent l'écran le temps qu'elles arrivent | EF-309, EF-308 |
 | 5 déc. 2026 | 4 | La fenêtre Données cite chaque source de la couche, dans l'ordre de priorité, avec le texte de sa licence | EF-303 |
+| 5 déc. 2026 | 4 | Carte marine : ETOPO 2022 vue de l'espace, par le service d'images de la NOAA (mosaïque mondiale des altitudes, fondée sur ETOPO 2022), jusqu'au niveau 5, soit vers 400 km d'altitude ; GEBCO au zoom (WMS, couche GEBCO_LATEST_2, grille de 2026), du niveau 6 au niveau 8, où une maille de la grille fait un pixel, agrandi au-delà sans marches. Les deux s'insèrent dans la couche unique, entre les orthophotos des pays et Sentinel-2 | EF-305 |
+| 5 déc. 2026 | 4 | La carte marine est peinte dans le navigateur d'après la profondeur de chaque pixel : la NOAA la donne sur trois bandes étirées (océan, talus, plateau), GEBCO dans ses couleurs, lues sur sa palette (onze paliers mesurés à côté des altitudes de la NOAA). Une seule rampe pour les deux, mesurée sur la mer de Sentinel-2, sombre au large ; relief du fond lissé sur cinq pixels puis ombré, lumière du nord-ouest, exagéré dix fois, sans que les pentes raides virent au noir. La relève entre les deux sources ne se voit pas | EF-304, EF-305, EF-308 |
+| 5 déc. 2026 | 4 | La terre et les hauts-fonds restent à l'imagerie : la carte marine commence sous 40 m de fond et couvre tout sous 80 m, si bien que les lagons et les bancs restent en photo. La terre sous le niveau de la mer (mer Morte, Qattara, polders) est retirée par les pays de World Atlas. Une image dont les bandes ne s'accordent pas n'est pas lue comme une mer | EF-305 |
+| 5 déc. 2026 | 4 | Calques, sans interrupteur, montrés selon l'altitude : littoraux visibles de l'espace, retirés de 800 à 400 km ; frontières retirées de 300 à 120 km, avant que leur tracé au kilomètre ne s'écarte des photos ; rues et routes montrées de 150 à 60 km, jusqu'au sol | EF-306 ; 4.1 |
+| 5 déc. 2026 | 4 | Frontières et littoraux : World Atlas (Natural Earth au 1:10 000 000), simplifiés au kilomètre, servis par le serveur sous /api/v1/cartes/traits (un peu plus d'un mégaoctet, 450 ko compressés), gardés un jour par le navigateur. Frontières en gris clair (g80) sur un liseré sombre, littoraux en nacre, plus discrets | EF-306 ; chapitre 8 ; charte p. 6 |
+| 5 déc. 2026 | 4 | Rues et routes d'OpenFreeMap : tuiles vectorielles d'OpenMapTiles, adresse lue dans leur description, dessinées dans le navigateur, du blanc (autoroutes) au plus discret (voies de service), à partir de leur niveau ; tunnels estompés ; sentiers et voies ferrées non dessinés. Au-delà du niveau 14, la tuile de ce niveau est redessinée plus fine jusqu'au niveau 19 | EF-306 |
+| 5 déc. 2026 | 4 | Noms des voies : le nom local (champ « name »), ou le numéro d'une autoroute qui n'en a pas, écrit le long de la voie dans la police de l'interface, en blanc sur un halo sombre, une fois par tuile ; un nom qui ne tient pas entier dans la tuile ou qui en toucherait un autre n'est pas écrit | EF-306 ; charte p. 7 |
+| 5 déc. 2026 | 4 | « En noir et blanc » : les traits clairs portent un liseré, et les noms un halo, du noir de la palette (#05070D) ; les gris de la cartographie et la nacre entrent dans palette.js | EF-306 ; charte p. 6 et 10 |
+| 5 déc. 2026 | 4 | Les tuiles de la carte marine, des traits et des rues se dessinent par tranches entre deux images, dans le temps accordé par render-quality (8, 6 et 4 ms selon le profil, moins quand l'appareil chauffe) | ENF-01, ENF-02 |
+| 5 déc. 2026 | 4 | EF-312 (noms des continents, Souhaité) passe à la dernière PR du lot, avec EF-207 | Règle des exigences Souhaité |
 
 ## Valeurs provisoires
 
@@ -143,6 +153,9 @@ Hors de cette reconstruction : la migration vers la stack GO- et les application
 | Colorimétrie | Saturation 0,8 pour Sentinel-2 ; gamma de chaque source de pays (IGN 0,69, swisstopo 0,64, PNOA 0,76, PDOK 0,55, Luxembourg 0,45) ; saturation 0,81 pour le PNOA, 1 pour les autres | À la vue |
 | Débit des images du bord | 30 par seconde et par service | À l'usage |
 | Attente des tuiles à l'ouverture | 5 s au plus après la première image | Sur réseau mobile |
+| Carte marine | ETOPO jusqu'au niveau 5, GEBCO du niveau 6 au niveau 8 ; hauts-fonds jusqu'à 40 m, carte entière sous 80 m ; relief lissé sur 5 pixels, exagéré 10 fois, ombrage 0,7 sur les pentes douces, de 55 à 145 % de la rampe au plus ; rampe de 5 paliers | À la vue, de l'espace et près des côtes |
+| Calques | Littoraux retirés de 800 à 400 km, frontières de 300 à 120 km, rues montrées de 150 à 60 km ; niveaux, gris et largeurs des voies ; noms dès les niveaux 12 à 16 | À la vue, sur ordinateur et iPhone |
+| Dessin des tuiles | 8, 6 et 4 ms par tranche selon le profil | Sur l'iPhone 15 |
 
 ## Questions ouvertes
 

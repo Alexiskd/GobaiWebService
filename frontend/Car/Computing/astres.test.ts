@@ -27,7 +27,7 @@ test('entre deux positions servies, l’astre suit la courbe et le trajet se ré
 });
 
 test('chaque satellite est placé autour de son parent', () => {   // composition des positions
-  const astre = (id: string, parent: string | null, trajet: Trajet | null): Astre => ({ id, parent, trajet, noms: { fr: id, en: id }, famille: 'satellite', rayons: [1, 1, 1], sens: 'direct', gm: null, perivolume: null, rotation: null, couches: [] }); // astre d'essai
+  const astre = (id: string, parent: string | null, trajet: Trajet | null): Astre => ({ id, parent, trajet, noms: { fr: id, en: id }, famille: 'satellite', rayons: [1, 1, 1], sens: 'direct', gm: null, perivolume: null, rotation: null, couches: [], calques: [] }); // astre d'essai
   const places = positions([astre('soleil', null, null), astre('terre', 'soleil', CERCLE), astre('lune', 'terre', { ...CERCLE, echelle: 0.1 })], 2000); // trois niveaux
   assert.deepEqual(places.get('soleil'), [0, 0, 0]);                      // le Soleil au centre
   assert.ok(ecart(places.get('terre') ?? [], [0, 1000, 0]) < 1e-9);       // la Terre sur son orbite

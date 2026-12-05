@@ -30,6 +30,7 @@ test('la résolution suit l’écran, bornée par le profil puis par le palier t
   assert.equal(alertes, 1);                                               // un palier de plus
   assert.equal(qualite.resolution(3), 1.6);                               // 80 % de la résolution
   assert.equal(qualite.tuiles, 2.5);                                      // tuiles moins fines : 2 px d'erreur deviennent 2,5
+  assert.equal(qualite.dessin, 6.4);                                      // 80 % du temps de dessin des tuiles
 });
 
 test('un téléphone de bas de gamme part sans lissage, à un pixel par pixel', () => {   // ENF-11
