@@ -4,7 +4,7 @@ import { cadrageDeTuile, chargerTraits, tracerPays, type Reseau } from '../calqu
 import { planifier } from '../planification.ts';                         // dessin par tranches, entre deux images
 import { adoucir, adresseDuBord, GARDE, TAILLE } from './bord.ts';      // image du bord et absences de donnée
 import { classer, etendue, pixelsParKm, preparer, tracer, type Emprise } from './emprise.ts';   // place des tuiles et contour
-import { peindre, profondeursEtirees, profondeursPalette } from './mer.ts';   // profondeurs et peinture de la carte marine
+import { aDeLaMer, peindre, profondeursEtirees, profondeursPalette } from './mer.ts';   // profondeurs et peinture de la carte marine
 
 /** Image d'une tuile, telle que CesiumJS la reçoit d'une source : image, toile ou ImageBitmap. */
 type ImageDeTuile = NonNullable<Awaited<ReturnType<UrlTemplateImageryProvider['requestImage']>>>;
@@ -164,6 +164,7 @@ class CarteMarine extends UrlTemplateImageryProvider {
     const pixels = pinceau.getImageData(0, 0, cote, cote).data;           // couleurs de l'image
     if (this.#mer.lecture === 'etirements') profondeursEtirees(pixels, this.#mer.etirements, profondeurs);   // trois bandes étirées
     else profondeursPalette(pixels, this.#mer.palette, profondeurs, this.#memoire);   // palette du service
+    if (!aDeLaMer(profondeurs)) return VIDE;                              // terre et côte seulement : ni pays à tracer, ni rien à peindre
     const terre = new Uint8Array(cote * cote);                            // 1 sur la terre des pays
     if (terres) {   // pays connus
       pinceau.clearRect(0, 0, cote, cote);                                // toile vidée

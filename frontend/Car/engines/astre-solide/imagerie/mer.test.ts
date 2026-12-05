@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';                                    // assertions strictes de Node
 import { test } from 'node:test';                                           // lanceur de tests de Node
 import type { Mer } from '@contrat/cartes';                                 // lecture servie
-import { couleurRampe, lirePalette, peindre, profondeursEtirees, profondeursPalette } from './mer.ts';   // fonctions testées
+import { aDeLaMer, couleurRampe, lirePalette, peindre, profondeursEtirees, profondeursPalette } from './mer.ts';   // fonctions testées
 
 /** Bandes de la NOAA : océan, talus, plateau. */
 const ETIREMENTS = [11_000, 2_000, 255];
@@ -78,4 +78,9 @@ test('au bord du monde, la bande de garde sans donnée n’ombre pas la tuile', 
   const sortie = new Uint8ClampedArray(5 * 5 * 4);                          // pixels peints
   peindre(profondeurs, new Uint8Array(cote * cote), cote, 3, 1000, RAMPE, sortie);   // tuile au bord est du monde
   for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) assert.deepEqual([...sortie.subarray((y * 5 + x) * 4, (y * 5 + x) * 4 + 4)], [20, 40, 80, 255]);   // partout la couleur du fond plat
+});
+
+test('une tuile sans large reste entière à l’imagerie, sans rien tracer ni peindre', () => {   // fluidité sur les terres (ENF-01)
+  assert.equal(aDeLaMer(new Float32Array([0, 0, -10, Number.NaN, -39])), false);   // terre, côte, absence de donnée, hauts-fonds
+  assert.equal(aDeLaMer(new Float32Array([0, -41])), true);                // un pixel du large suffit
 });

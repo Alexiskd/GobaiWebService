@@ -86,6 +86,12 @@ export function couleurRampe(rampe: Mer['rampe'], profondeur: number): [number, 
   return [dernier[1], dernier[2], dernier[3]];                            // sa couleur
 }
 
+/** Vrai si une profondeur au moins est assez basse pour que la carte marine s'y peigne : sinon la tuile reste entière à l'imagerie. */
+export function aDeLaMer(profondeurs: Float32Array): boolean {
+  for (let p = 0; p < profondeurs.length; p++) if (profondeurs[p] < HAUTS_FONDS) return true;   // un pixel du large suffit
+  return false;                                                           // terre, côte ou hauts-fonds seulement
+}
+
 /** Passage en douceur de 0 à 1 entre deux bornes. */
 function douceur(debut: number, fin: number, valeur: number): number {
   const t = Math.min(1, Math.max(0, (valeur - debut) / (fin - debut)));   // part parcourue
