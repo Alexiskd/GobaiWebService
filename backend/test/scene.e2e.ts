@@ -127,7 +127,7 @@ test('l’adresse /lune cadre la Lune, dont les tuiles prennent les couleurs du 
   assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Kaguya TC – Mosaïque globale\s*JAXA\/SELENE – Kaguya Terrain Camera · Moon Trek, NASA Solar System Treks\s*LROC WAC – Mosaïque globale\s*NASA\/GSFC\/Arizona State University – LRO LROC WAC · Moon Trek, NASA Solar System Treks\s*CGI Moon Kit – Couleurs de la Lune\s*NASA's Scientific Visualization Studio – CGI Moon Kit\s*LRO LOLA – Modèle numérique de terrain\s*NASA\/GSFC – LRO LOLA · Moon Trek, NASA Solar System Treks/);   // les deux mosaïques, par ordre de priorité, leur teinte, puis le relief
 });
 
-test('l’adresse /venus cadre Vénus, couverte de ses nuages blanc crème ; la fenêtre Données cite ses deux mosaïques de Magellan ; console vide', { skip: sansChrome }, async () => {   // EF-405, EF-406, EF-204, EF-303, ENF-21
+test('l’adresse /venus cadre Vénus, couverte de ses nuages blanc crème ; la fenêtre Données cite ses trois mosaïques de Magellan ; console vide', { skip: sansChrome }, async () => {   // EF-405, EF-406, EF-204, EF-303, ENF-21
   const lire = "JSON.stringify({ lien: (() => { const lien = document.querySelector('a[href=\"/donnees\"]'); return lien && !lien.hidden ? lien.textContent : null; })(), fenetre: document.querySelector('aside')?.textContent ?? '', chemin: location.pathname })"; // lecture de la page
   const vu = await observerPage(chrome, serveur.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/venus' }, { attendre: 2000 }, { capturer: true }, { lire }, { cliquer: 'a[href="/donnees"]' }, { lire }] });   // Vénus, écrite en dur, à l'ouverture, puis le lien d'attribution
   assert.deepEqual(vu.messages, []);                                            // rien en console, CesiumJS et l'atmosphère compris (ENF-21)
@@ -136,7 +136,7 @@ test('l’adresse /venus cadre Vénus, couverte de ses nuages blanc crème ; la 
   const avant = JSON.parse(String(vu.lus[1])) as Attribution;                   // page avant le clic
   assert.deepEqual([avant.lien, avant.chemin], ['Attribution des données', '/venus']);   // un globe est dessiné, à l'adresse de Vénus
   const apres = JSON.parse(String(vu.lus[2])) as Attribution;                   // page après le clic
-  assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Magellan SAR – Mosaïque à 75 m\s*NASA\/JPL\/USGS – Magellan SAR · Venus Trek, NASA Solar System Treks\s*Magellan SAR – Mosaïque colorisée\s*NASA\/JPL\/USGS – Magellan SAR, mosaïque colorisée · Venus Trek, NASA Solar System Treks/);   // le radar, puis la mosaïque colorisée, qui donne aussi ses couleurs
+  assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Magellan SAR – Mosaïque à 75 m\s*NASA\/JPL\/USGS – Magellan SAR · Venus Trek, NASA Solar System Treks\s*Magellan SAR – Mosaïque à 2 km\s*NASA\/JPL\/USGS – Magellan SAR, mosaïque C3-MIDR · Venus Trek, NASA Solar System Treks\s*Magellan SAR – Mosaïque colorisée\s*NASA\/JPL\/USGS – Magellan SAR, mosaïque colorisée · Venus Trek, NASA Solar System Treks/);   // le radar à 75 m, puis à 2 km, puis la mosaïque colorisée, qui donne aussi les couleurs
 });
 
 test('l’adresse /mars cadre Mars, que CesiumJS dessine avec sa mosaïque de NASA Trek ; la fenêtre Données la cite ; console vide', { skip: sansChrome }, async () => {   // 4.1, EF-401, EF-409, EF-204, EF-303, ENF-21
