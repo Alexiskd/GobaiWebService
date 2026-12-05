@@ -1,0 +1,54 @@
+/**
+ * Contrat des astres : le listing servi par GET /api/v1/astres.
+ * Tout le calcul képlérien reste au serveur (EF-102) : l'interface ne reçoit que des positions.
+ */
+
+import type { Calque, Continents, Couche, Ombre, Relief } from './cartes';   // couches de carte, calques, relief, ombre et continents d'un astre
+
+/** Famille d'un astre : l'étoile, puis les quatre familles du catalogue (EF-201). */
+export type Famille =
+  | 'etoile'            // le Soleil
+  | 'planete-solide'    // Mercure, Vénus, la Terre, Mars
+  | 'planete-geante'    // Jupiter, Saturne, Uranus, Neptune
+  | 'planete-naine'     // celles que décrivent les deux listings du serveur
+  | 'satellite';        // satellites naturels
+
+/** Positions d'un astre autour de son parent sur une révolution entière, à intervalles de temps égaux. */
+export interface Trajet {
+  debut: number;        // instant du premier point, en millisecondes depuis le 1er janvier 1970 (UTC)
+  periode: number;      // durée d'une révolution, en millisecondes : les points se répètent ensuite
+  echelle: number;      // kilomètres par unité des points
+  points: number[];     // x, y, z entiers à la suite, repère écliptique J2000 centré sur le parent
+}
+
+/** Rotation d'un astre sur lui-même (modèle de l'UAI) : l'interface oriente l'astre sans aucun calcul d'éphéméride. */
+export interface Rotation {
+  debut: number;                          // instant de la position du méridien, en millisecondes depuis le 1er janvier 1970 (UTC)
+  pole: [number, number, number];         // pôle nord, vecteur unité du repère écliptique J2000
+  meridien: [number, number, number];     // méridien d'origine à l'équateur à l'instant « debut », vecteur unité du même repère
+  vitesse: number;                        // rotation sidérale autour du pôle, en degrés par jour
+}
+
+/** Un astre du listing. */
+export interface Astre {
+  id: string;                         // identifiant stable, en minuscules sans accent : « terre », « io »
+  noms: { fr: string; en: string };   // nom affiché, selon la langue
+  famille: Famille;                   // famille du catalogue
+  parent: string | null;              // astre autour duquel il tourne ; null pour le Soleil
+  rayons: [number, number, number];   // demi-axes en km : deux équatoriaux, puis le polaire
+  sens: 'direct' | 'retrograde';      // sens de rotation sur lui-même
+  gm: number | null;                  // paramètre gravitationnel en km³/s², quand le listing le donne
+  perivolume: number | null;          // rayon de la sphère d'influence en km ; null pour le Soleil
+  trajet: Trajet | null;              // null pour le Soleil, immobile au centre du repère
+  rotation: Rotation | null;          // orientation sur lui-même ; null tant que le serveur ne la connaît pas
+  couches: Couche[];                  // couches de carte, la première étant le fond par défaut (EF-204) ; aucune pour un astre sans carte
+  calques: Calque[];                  // traits posés sur le fond (EF-306), montrés selon l'altitude ; aucun pour un astre sans carte
+  relief: Relief | null;              // altitudes posées sur le globe au zoom (EF-307) ; null : globe lisse
+  ombre: Ombre | null;                // fondu de l'ombre au zoom, lumières de la nuit et nuages, dessinés par CesiumJS (EF-310, EF-311) ; null : aucun, la nuit du globe reste noire à toute altitude, comme celle de sa sphère (EF-409)
+  continents: Continents | null;      // noms des continents, à leur centre (EF-312) ; null : aucun
+}
+
+/** Réponse de GET /api/v1/astres. */
+export interface ListingDesAstres {
+  astres: Astre[];      // ordre du catalogue : chaque parent avant ses satellites
+}
