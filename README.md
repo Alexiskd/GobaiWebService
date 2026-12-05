@@ -12,10 +12,10 @@ Le journal des décisions et des questions ouvertes est dans [`docs/decisions.md
 | `backend/` | Serveur NestJS : API unique sous `/api/v1`, et service du frontend compilé |
 | `backend/src/contrat/` | Formes échangées entre le serveur et le frontend, écrites une seule fois |
 | `backend/src/astres/` | Domaine Astres : `catalogue/` (annexe B, astres écrits en dur), `sources/` (listings Horizons et USGS, cache disque), `calcul/` (calcul képlérien, rotation des astres, listing servi sous `/api/v1/astres`) |
-| `backend/src/cartes/` | Domaine Cartes : couches de carte de chaque astre, table de priorité de leurs sources et emprises des pays (World Atlas), servies avec le listing |
+| `backend/src/cartes/` | Domaine Cartes : couches de carte et calques de chaque astre, table de priorité de leurs sources, carte marine et emprises des pays, servies avec le listing ; frontières et littoraux de World Atlas, servis sous `/api/v1/cartes/traits` |
 | `frontend/Car/` | Sources du frontend (React, Vite) |
 | `frontend/Car/Fairing/` | Interface : `theme/` (palette Orbite, seule source des couleurs, thèmes jour et nuit, typographie), `kit/` (classes `g-` et icônes), `hud/` (éléments posés devant la scène), `fenetres/` (fenêtres et leurs adresses), `langues/` (textes en français et en anglais), `chargement/` (écran de chargement) |
-| `frontend/Car/engines/` | Moteurs de rendu : `render-quality/` (budgets, cadence, mesures et paliers thermiques), `systeme-solaire/` (scène three.js, WebGPU ou WebGL 2), `astre-solide/` (globe CesiumJS des astres solides, sans Cesium ion, et fusion des sources de chaque couche) |
+| `frontend/Car/engines/` | Moteurs de rendu : `render-quality/` (budgets, cadence, mesures et paliers thermiques), `systeme-solaire/` (scène three.js, WebGPU ou WebGL 2), `astre-solide/` (globe CesiumJS des astres solides, sans Cesium ion : `imagerie/`, fusion des sources de chaque couche et carte marine ; `calques/`, frontières, littoraux, rues et routes) |
 | `frontend/Car/Computing/` | Adaptateurs client de l'API |
 | `frontend/public/` | Logo, icônes, manifeste, fichiers de validation |
 | `docs/` | Décisions prises au fil des lots |
