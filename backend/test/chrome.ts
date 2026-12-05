@@ -165,7 +165,7 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
         await poser(PAUSES.ouvrir);                                                    // la laisse se dessiner, police comprise
       } else if ('cliquer' in geste) {   // cliquer sur un élément
         const centre = (await evaluer(`(() => { const cadre = document.querySelector(${JSON.stringify(geste.cliquer)}).getBoundingClientRect(); return { x: cadre.left + cadre.width / 2, y: cadre.top + cadre.height / 2 }; })()`)) as { x: number; y: number } | undefined; // centre de l'élément à l'écran
-        if (!centre) throw new Error(`élément introuvable : ${geste.cliquer}`);        // le parcours s'arrête sur un message clair
+        if (!centre) throw new Error(`élément introuvable : ${geste.cliquer} ; ${String(await evaluer('JSON.stringify({ bouton: document.querySelector(\'[role="toolbar"] button:nth-of-type(5)\')?.outerHTML?.slice(0, 400), menus: document.querySelectorAll(\'[role="menu"]\').length, chargement: (() => { const b = document.querySelector(\'[role=progressbar]\'); return b ? getComputedStyle(b.parentElement.parentElement).display : \'aucun\'; })(), classe: document.documentElement.className, actif: document.activeElement?.outerHTML?.slice(0, 200), chemin: location.pathname, t: Math.round(performance.now()) })'))}`);   // essai jetable
         await envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', ...centre });  // la souris vient sur l'élément
         await envoyer('Input.dispatchMouseEvent', { type: 'mousePressed', ...centre, button: 'left', clickCount: 1 });    // bouton gauche enfoncé
         await envoyer('Input.dispatchMouseEvent', { type: 'mouseReleased', ...centre, button: 'left', clickCount: 1 });   // puis relâché
@@ -182,7 +182,9 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
         for (let cran = 0; cran < geste.fois; cran += 1) await envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', ...centre, deltaX: 0, deltaY: geste.molette });   // un cran après l'autre
         await poser(PAUSES.geste);                                                     // laisse la caméra répondre
       } else if ('capturer' in geste) {   // photographier l'écran
+        const etat = await evaluer('JSON.stringify({ t: Math.round(performance.now()), r: window.__redim ?? null, rendu: window.__rendu ?? null, toiles: [...document.querySelectorAll("canvas")].map((t) => [t.width, t.height]) })');   // essai jetable
         lus.push((await envoyer('Page.captureScreenshot', { format: 'png' })).result?.data);   // image gardée pour le rapport
+        console.log('DIAG-CAPTURE', visite.parcours.find((g) => 'ouvrir' in g && g.ouvrir) ? JSON.stringify(visite.parcours[0]) : '', etat);   // essai jetable
       } else {   // lire la page
         lus.push(await evaluer(geste.lire));                                           // valeur gardée pour le rapport
       }
