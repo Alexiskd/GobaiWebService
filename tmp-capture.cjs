@@ -18,11 +18,13 @@ async function session(site, chemin, { heure = 0, tel = false, profond = false, 
       if (m.method === 'Runtime.exceptionThrown') messages.push('erreur ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
       if (m.method === 'Log.entryAdded') messages.push('journal ' + m.params.entry.level + ' ' + m.params.entry.text + ' ' + (m.params.entry.url || ''));
       if (m.method === 'Network.responseReceived') { const u = new URL(m.params.response.url); if (u.host.includes('127.0.0.1')) return; const cle = `${u.host} ${u.pathname.split('/').slice(0, 5).join('/')} ${m.params.response.status}`; reseau.set(cle, (reseau.get(cle) ?? 0) + 1); }
-      if (m.method === 'Network.loadingFailed') echecs.push(`${m.params.errorText} ${m.params.canceled ? 'annulée' : ''}`); });
+      if (m.method === 'Network.loadingFailed') echecs.push(`${m.params.errorText} ${m.params.canceled ? 'annulée' : ''}`);
+      if (m.method === 'Browser.downloadWillBegin' || m.method === 'Page.downloadWillBegin') console.log('TELECHARGEMENT-DEBUT', nom, m.method, String(m.params.url).slice(0, 120), m.params.suggestedFilename);
+      if (m.method === 'Browser.downloadProgress' && m.params.state !== 'inProgress') console.log('TELECHARGEMENT-FIN', nom, m.params.state, m.params.receivedBytes); });
     const envoyer = (methode, params = {}) => new Promise((ok) => { n += 1; attentes.set(n, ok); canal.send(JSON.stringify({ id: n, method: methode, params })); });
     const evaluer = async (expression) => (await envoyer('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
     await envoyer('Runtime.enable'); await envoyer('Page.enable'); await envoyer('Log.enable'); await envoyer('Network.enable'); await envoyer('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.gpu;' }); await envoyer('Emulation.setTimezoneOverride', { timezoneId: fuseau(heure) });
-    await envoyer('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: '/tmp/telechargements' });
+    await envoyer('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: '/tmp/telechargements', eventsEnabled: true });
     const agent = (await envoyer('Browser.getVersion')).result?.userAgent ?? ''; await envoyer('Emulation.setUserAgentOverride', { userAgent: agent, acceptLanguage: 'fr-FR,fr' });
     await envoyer('Emulation.setDeviceMetricsOverride', tel ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     if (tel) await envoyer('Emulation.setTouchEmulationEnabled', { enabled: true });
@@ -32,11 +34,10 @@ async function session(site, chemin, { heure = 0, tel = false, profond = false, 
     for (let k = 0; k < 400 && !fini; k += 1) { await pause(100); fini = await evaluer("getComputedStyle(document.querySelector('[role=progressbar]').parentElement.parentElement).display === 'none'") ?? false; finiA = Date.now() - t0; }
     const capturer = async (image) => {
       const photo = await envoyer('Page.captureScreenshot', { format: 'webp', quality: 82 });
-      console.log(`=====DEBUT-IMAGE ${image} chargement-fini=${fini}@${finiA}ms reseau=${JSON.stringify([...reseau])} echecs=${JSON.stringify(echecs.slice(-6))} console=${JSON.stringify(messages)}=====`); console.log(photo.result.data.replace(/(.{120})/g, '$1\n')); console.log('=====FIN-IMAGE=====');
+      console.log(`=====DEBUT-IMAGE ${image} chargement-fini=${fini}@${finiA}ms reseau=${JSON.stringify([...reseau])} echecs=${JSON.stringify(echecs.slice(-6))} console=${JSON.stringify(messages)}=====`);  console.log('=====FIN-IMAGE=====');
     };
     const cliquer = async (selecteur) => { const c = await evaluer(`(() => { const r = document.querySelector(${JSON.stringify(selecteur)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`); await envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', ...c }); await envoyer('Input.dispatchMouseEvent', { type: 'mousePressed', ...c, button: 'left', clickCount: 1 }); await envoyer('Input.dispatchMouseEvent', { type: 'mouseReleased', ...c, button: 'left', clickCount: 1 }); };
     const molette = async (fois, delta) => { for (let k = 0; k < fois; k += 1) { await envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 360, deltaX: 0, deltaY: delta }); await pause(60); } };
-    for (const ms of [0, 500, 1000, 2000, 4000]) { await pause(ms); console.log('ETAT', ms, await evaluer("JSON.stringify({ cesium: !!window.__cesium, erreurs: window.__erreurs ?? [], lien: document.querySelector('a[href=\"/donnees\"]')?.hidden === false })"), await evaluer(DIAG)); }
     await pause(9000); const ouverture = await evaluer(DIAG); console.log('DIAG', nom, 'ouverture', ouverture); console.log('INFOS', nom, await evaluer(INFOS)); await capturer(`${nom}${tel ? '-tel' : ''}-ouverture`);
     if (profond) {
       const { lon, lat, rayon } = JSON.parse(ouverture);
@@ -53,21 +54,23 @@ async function session(site, chemin, { heure = 0, tel = false, profond = false, 
       await pause(3000); console.log('TELECHARGEMENT', nom, `${((Date.now() - debut) / 1000).toFixed(1)} s`, JSON.stringify(fs.existsSync('/tmp/telechargements') ? fs.readdirSync('/tmp/telechargements').map((f) => [f, fs.statSync(path.join('/tmp/telechargements', f)).size]) : []));
     }
     console.log('CONSOLE', nom, JSON.stringify(messages));
+    console.log('DOSSIER', nom, JSON.stringify(fs.readdirSync('/tmp/telechargements').map((f) => [f, fs.statSync(path.join('/tmp/telechargements', f)).size])));
     canal.close();
   } finally { try { process.kill(-nav.pid, 'SIGKILL'); } catch {} await pause(300); }
 }
 (async () => {
   fs.mkdirSync('/tmp/telechargements', { recursive: true });
-  const { lancerSources } = require('./backend/dist-tests/test/sources.js');
-  const sources = await lancerSources();
-  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'cache-'));
-  const serveur = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, PORT: '4322', HORIZONS_URL: `${sources.url}/horizons.api`, USGS_URL: `${sources.url}/usgs.csv`, CACHE_ASTRES: cache }, stdio: 'inherit' });
-  const site = 'http://127.0.0.1:4322';
+  const serveur = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, PORT: '4321' }, stdio: 'inherit' });
+  const site = 'http://127.0.0.1:4321';
   try {
     for (let i = 0; i < 50; i += 1) { try { if ((await fetch(site + '/api/v1/health')).ok) break; } catch {} await pause(200); }
-    await pause(3000);
+    await pause(5000);
     const texte = await (await fetch(site + '/api/v1/astres')).text(); const { astres } = JSON.parse(texte);
-    for (const a of astres) if (a.couches.length || a.rotation) console.log('LISTING', a.id, JSON.stringify(a.rayons), a.couches.length, a.rotation ? 'rotation' : '-', a.perivolume);
-    await session(site, '/mars', {});
-  } finally { serveur.kill(); await sources.arreter(); }
+    for (const a of astres) if (a.couches.length || a.rotation) console.log('LISTING', a.id, JSON.stringify(a.rayons), a.couches.map((c) => c.sources.map((s) => `${s.id}:${s.grille}:${s.niveaux}`).join('+')).join(' '), a.rotation ? 'rotation ' + a.rotation.vitesse : '-', 'ombre', a.ombre ? 'oui' : 'non');
+    await session(site, '/mars', { profond: true, telecharger: true });
+    await session(site, '/mercure', { profond: true, telecharger: true });
+    await session(site, '/ceres', { profond: true });
+    await session(site, '/', {});
+    await session(site, '/mars', { heure: 12, tel: true });
+  } finally { serveur.kill(); }
 })();
