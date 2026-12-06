@@ -25,8 +25,17 @@ export type Geste =
 export interface Visite {
   parcours: Geste[];                              // gestes du test, dans l'ordre
   fuseau?: string;                                // fuseau horaire de la page : il fixe son heure locale
+  horloge?: number;                               // instant où part l'horloge de la page, en ms depuis 1970 ; sans lui, l'heure réelle
   langues?: string;                               // langues du navigateur, par ordre de préférence
   ecran?: { largeur: number; hauteur: number };   // écran de téléphone ; sans lui, un écran d'ordinateur de 1280 × 720
+}
+
+/**
+ * Script posé dans la page avant le site : son horloge part de l'instant donné, puis avance au rythme réel. La scène place le Soleil,
+ * et donc la face de la Terre vue à l'ouverture, d'après l'heure : un test qui en dépend la fixe.
+ */
+function horlogeDeLaPage(instant: number): string {
+  return `(() => { const ecart = ${instant} - Date.now(); const Vraie = Date; globalThis.Date = class extends Vraie { constructor(...valeurs) { if (valeurs.length === 0) super(Vraie.now() + ecart); else super(...valeurs); } static now() { return Vraie.now() + ecart; } }; })();`;   // Date et Date.now décalés ensemble ; les dates écrites restent exactes
 }
 
 /** Ce que Chrome a vu pendant une visite. */
@@ -46,6 +55,12 @@ const PAUSES = { ouvrir: 4000, geste: 1000 };
  * puis deux images encore. Sans carte graphique, les deux moteurs de la scène ralentissent la page : un fondu de 150 ms peut alors durer bien plus.
  */
 const FIN_DES_FONDUS = 'new Promise((fin) => { const deuxImages = (suite) => requestAnimationFrame(() => requestAnimationFrame(suite)); deuxImages(() => Promise.all(document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => undefined))).then(() => deuxImages(fin))); })';
+
+/**
+ * Promesse évaluée dans la page : deux images dessinées. Chrome sans carte graphique laisse parfois les deux toiles WebGL vides dans
+ * une capture, alors que la scène vient de dessiner (mesuré : une image 2 ms avant) ; une seconde capture, deux images plus tard, les montre.
+ */
+const DEUX_IMAGES = 'new Promise((fin) => requestAnimationFrame(() => requestAnimationFrame(fin)))';
 
 /**
  * Promesse évaluée dans la page : la fin du chargement. L'écran de chargement attend les premières tuiles du globe (EF-308) ;
@@ -142,6 +157,7 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
     await envoyer('Fetch.enable', { patterns: [{ urlPattern: '*' }] });                // retient chaque requête : celles qui sortent du site reçoivent la tuile d'essai
     await envoyer('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.gpu;' }); // sans carte graphique, WebGPU n'a aucun adaptateur : la page se comporte comme dans un navigateur sans WebGPU
     if (visite.fuseau) await envoyer('Emulation.setTimezoneOverride', { timezoneId: visite.fuseau }); // heure locale choisie par le test
+    if (visite.horloge !== undefined) await envoyer('Page.addScriptToEvaluateOnNewDocument', { source: horlogeDeLaPage(visite.horloge) });   // instant choisi par le test
     if (visite.langues) {   // langues choisies par le test
       const agent = (await envoyer('Browser.getVersion')).result?.userAgent ?? '';     // identité du navigateur, gardée telle quelle
       await envoyer('Emulation.setUserAgentOverride', { userAgent: agent, acceptLanguage: visite.langues }); // langues annoncées à la page
@@ -182,7 +198,11 @@ export async function observerPage(chrome: string, site: string, visite: Visite)
         for (let cran = 0; cran < geste.fois; cran += 1) await envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', ...centre, deltaX: 0, deltaY: geste.molette });   // un cran après l'autre
         await poser(PAUSES.geste);                                                     // laisse la caméra répondre
       } else if ('capturer' in geste) {   // photographier l'écran
-        lus.push((await envoyer('Page.captureScreenshot', { format: 'png' })).result?.data);   // image gardée pour le rapport
+        const capturer = async (): Promise<string> => String((await envoyer('Page.captureScreenshot', { format: 'png' })).result?.data ?? '');   // image en PNG, en base 64
+        const premiere = await capturer();                                             // première image
+        await envoyer('Runtime.evaluate', { expression: DEUX_IMAGES, awaitPromise: true });   // deux images dessinées plus tard
+        const seconde = await capturer();                                              // seconde image
+        lus.push(seconde.length > premiere.length ? seconde : premiere);               // la plus riche : une toile laissée vide par la capture pèse bien moins
       } else {   // lire la page
         lus.push(await evaluer(geste.lire));                                           // valeur gardée pour le rapport
       }
