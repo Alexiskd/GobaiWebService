@@ -1,5 +1,4 @@
 import type { Couche, Couleurs, Source, Teinte } from '../../contrat/cartes';   // formes servies
-import { paquetDe } from '../paquets/paquets';                        // premiers niveaux embarqués dans le projet (EF-313)
 
 /** Réglage neutre des couleurs : une mosaïque montrée telle qu'elle est publiée. */
 export const NEUTRE: Couleurs = { gamma: 1, luminosite: 1, contraste: 1, saturation: 1 };
@@ -80,7 +79,6 @@ function trek({ id, nom, corps, produit, format, dernier, equipes, portail, coul
     teinte: teinte ?? null,                                     // couleurs posées, ou les siennes
     poles: poles ?? null,                                       // effacée vers les pôles, ou entière
     mer: null,                                                  // une image
-    paquet: paquetDe(id),                                       // premiers niveaux servis par le site pour les astres de EF-313, sinon aucun
     credit: `${equipes} · ${portail ? `${corps} Trek, ` : ''}NASA Solar System Treks`,   // équipes de la mission, puis le service et son portail
     lien: `https://trek.nasa.gov/${portail ? `${portail}/` : ''}`,   // portail de l'astre, ou celui du service
   };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';                                  // assertions strictes de Node
 import { test } from 'node:test';                                         // lanceur de tests de Node
-import { adoucir, adresseDuBord, adresseDuPaquet } from './bord.ts';      // fonctions testées
+import { adoucir, adresseDuBord } from './bord.ts';                       // fonctions testées
 
 /** Image d'essai de 8 × 8 pixels : chaque colonne reçoit la couleur donnée, opaque. */
 function image(colonnes: number[]): Uint8ClampedArray {
@@ -40,8 +40,4 @@ test('une petite tache blanche au milieu des photos reste une photo', () => {   
   for (const p of [27, 28, 35, 36]) data.set([255, 255, 255, 255], 4 * p); // tache blanche de 2 × 2 pixels, loin du bord
   adoucir(data, 8, 4);                                                    // fondu de 4 pixels
   assert.deepEqual([27, 28, 35, 36, 0, 63].map((p) => data[4 * p + 3]), [255, 255, 255, 255, 255, 255]);   // rien ne devient transparent
-});
-
-test('l’adresse d’une tuile d’un paquet porte son niveau, sa colonne et sa rangée', () => {   // EF-313
-  assert.equal(adresseDuPaquet({ tuiles: '/api/v1/cartes/paquets/lroc-wac/{z}/{x}/{y}', dernier: 3 }, 5, 1, 2), '/api/v1/cartes/paquets/lroc-wac/2/5/1');   // niveau 2, colonne 5, rangée 1
 });

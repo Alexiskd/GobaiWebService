@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';                                          // assertions strictes de Node
-import { join } from 'node:path';                                                 // dossier des paquets du dépôt
 import { after, before, test } from 'node:test';                                  // lanceur de tests de Node
-import { fuseauOuIlEst, observerPage, trouverChrome } from './chrome';            // Chrome sans écran, piloté par le test
-import { medianeAutour, pixel, TUILE } from './png';                              // lecture d'une capture d'écran ; couleur de la tuile d'essai
-import { lancerServeur, RACINE, type Serveur } from './serveur';                  // serveur compilé, démarré pour le test ; racine du dépôt
+import { fuseauOuIlEst, observerPage, trouverChrome, TUILE } from './chrome';     // Chrome sans écran, piloté par le test ; couleur de la tuile d'essai
+import { medianeAutour, pixel } from './png';                                     // lecture d'une capture d'écran
+import { lancerServeur, type Serveur } from './serveur';                          // serveur compilé, démarré pour le test
 import { lancerSources } from './sources';                                         // fausses sources Horizons et USGS
 
 const chrome = trouverChrome();                                                   // navigateur présent sur la machine, '' sinon
@@ -192,21 +191,6 @@ test('l’adresse /mars cadre Mars, que CesiumJS dessine avec sa mosaïque de NA
     assert.match(apres.fenetre, /^Données\s*Imagerie\s*Télécharger\s*Viking MDIM 2\.1 – Couleurs\s*NASA\/JPL-Caltech\/USGS – Viking MDIM 2\.1 · Mars Trek, NASA Solar System Treks/);   // le fond de Mars, sa seule source et son attribution
   } finally {   // dans tous les cas
     await avecMars.arreter();                                                     // aucun processus ne reste
-    await sources.arreter();                                                      // ferme les fausses sources
-  }
-});
-
-test('avec les paquets du dépôt, /mars s’ouvre sur les couleurs de Viking, servies par le site ; console vide', { skip: sansChrome }, async () => {   // EF-313
-  const sources = await lancerSources();                                          // Mars et les autres astres, décrits par de fausses sources
-  const avecPaquets = await lancerServeur({ HORIZONS_URL: `${sources.url}/horizons.api`, USGS_URL: `${sources.url}/usgs.csv`, PAQUETS: join(RACINE, 'backend', 'paquets') });   // site qui sert Mars, avec les vrais paquets
-  try {   // le site et les sources sont arrêtés dans tous les cas
-    const vu = await observerPage(chrome, avecPaquets.url, { fuseau: fuseauOuIlEst(0), langues: 'fr-FR,fr', parcours: [{ ouvrir: '/mars' }, { attendre: 2000 }, { capturer: true }] });   // Mars à l'ouverture : ses premiers niveaux
-    assert.deepEqual(vu.messages, []);                                            // rien en console (ENF-21)
-    const centre = medianeAutour(Buffer.from(String(vu.lus[0]), 'base64'), 640, 360);   // couleur du centre de l'écran, côté jour
-    const [rouge, vert, bleu] = centre;                                           // ses trois couleurs
-    assert.ok(rouge > vert && vert > bleu && rouge - bleu > 30 && !teinteDeLaTuile(centre), `au centre, ${centre.join(', ')} : les couleurs de Mars ne viennent pas de son paquet`);   // Viking, et non la tuile d'essai
-  } finally {   // dans tous les cas
-    await avecPaquets.arreter();                                                  // aucun processus ne reste
     await sources.arreter();                                                      // ferme les fausses sources
   }
 });
