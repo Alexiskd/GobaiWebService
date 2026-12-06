@@ -1,10 +1,10 @@
-# Flux temporaire : fabrique les paquets de tuiles des cinq astres (EF-313) et les garde en artefact.
+# Flux temporaire : fabrique les paquets de tuiles des cinq astres (EF-313) et les pousse seuls sur la branche tmp/paquets.
 name: Verrou
 on:
   push:
     branches: ['tmp/verrou-lot-02']
 permissions:
-  contents: read
+  contents: write
 jobs:
   paquets:
     runs-on: ubuntu-latest
@@ -16,9 +16,13 @@ jobs:
           node-version-file: .node-version
       - run: npm ci --include=dev --no-audit --no-fund
       - run: npm run build --workspace backend
-      - run: npm run paquets --workspace backend && ls -la backend/paquets && du -sh backend/paquets
-      - uses: actions/upload-artifact@v4
-        with:
-          name: paquets
-          path: backend/paquets/
-          retention-days: 3
+      - run: npm run paquets --workspace backend && ls -la backend/paquets
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan paquets-seuls
+          git rm -rfq --cached .
+          git add -f backend/paquets/*.paquet
+          git commit -qm "Paquets de tuiles des cinq astres (EF-313)"
+          git push -q origin HEAD:refs/heads/tmp/paquets
+          git rev-parse HEAD

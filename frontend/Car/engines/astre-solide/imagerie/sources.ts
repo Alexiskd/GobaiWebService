@@ -187,7 +187,7 @@ export class Fournisseur extends UrlTemplateImageryProvider {
   requestImage(x: number, y: number, niveau: number, requete?: Request): Promise<ImageDeTuile> | undefined {   // une tuile demandée par CesiumJS
     const paquet = this.#paquet;                                          // paquet de la source
     if (!paquet || niveau > paquet.dernier) return super.requestImage(x, y, niveau, requete);   // au-delà du paquet : chez la source
-    return ImageryProvider.loadImage(this, new Resource({ url: adresseDuPaquet(paquet, x, y, niveau), request: requete }));   // dans le paquet, sur le site
+    return ImageryProvider.loadImage(this, new Resource({ url: adresseDuPaquet(paquet, x, y, niveau), request: requete })) as Promise<ImageDeTuile> | undefined;   // dans le paquet, sur le site : une image JPEG ou PNG, jamais une texture compressée
   }
 }
 
