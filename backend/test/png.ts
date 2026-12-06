@@ -53,6 +53,9 @@ function bloc(type: string, donnees: Buffer): Buffer {
   return Buffer.concat([longueur, corps, somme]);            // bloc complet
 }
 
+/** Couleur de la tuile servie à la place de toute source extérieure : un vert franc, que rien d'autre ne dessine. */
+export const TUILE: [number, number, number] = [40, 200, 90];
+
 /** Image PNG carrée d'une seule couleur (rouge, vert, bleu) : la tuile servie à la place de toute source extérieure pendant les tests. */
 export function pngUni([rouge, vert, bleu]: [number, number, number], cote = 256): Buffer {
   const ligne = Buffer.alloc(1 + cote * 3);                  // filtre nul, puis les pixels d'une ligne

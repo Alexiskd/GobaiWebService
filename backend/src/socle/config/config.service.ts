@@ -27,6 +27,9 @@ export class ConfigService {   // service partagé par tout le serveur
   readonly usgs = process.env.USGS_URL
     ?? 'https://raw.githubusercontent.com/thareUSGS/GDAL_scripts/master/OGC_IAU2000_WKT_v2/naifcodes_radii_m_wAsteroids_IAU2015.csv'; // table CSV, en mètres
 
+  /** Dossier des paquets de tuiles hébergés dans le projet (EF-313) : un fichier par source. */
+  readonly dossierPaquets = process.env.PAQUETS ?? join(process.cwd(), 'backend', 'paquets');
+
   /** Dossier du cache disque des listings d'astres, rempli au démarrage (8.2). */
   readonly dossierCache = process.env.CACHE_ASTRES ?? join(process.cwd(), 'backend', 'cache');
 

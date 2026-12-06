@@ -2,11 +2,9 @@ import { spawn, spawnSync } from 'node:child_process';   // lance Google Chrome
 import { mkdtempSync, rmSync } from 'node:fs';           // profil jetable du navigateur
 import { tmpdir } from 'node:os';                        // dossier temporaire du système
 import { join } from 'node:path';                        // assemblage de chemins
-import { pngUni } from './png';                          // tuile d'essai
+import { pngUni, TUILE } from './png';                   // tuile d'essai et sa couleur
 import { patienter } from './serveur';                   // pause entre deux étapes
 
-/** Couleur de la tuile servie à la place de toute source extérieure : un vert franc, que rien d'autre ne dessine. */
-export const TUILE: [number, number, number] = [40, 200, 90];
 
 /** Cette tuile, en PNG encodé en base64, prête à être servie. */
 const TUILE_PNG = pngUni(TUILE).toString('base64');

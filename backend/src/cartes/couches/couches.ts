@@ -1,6 +1,7 @@
 import type { Calque, Couche, Mer, Source, Zone } from '../../contrat/cartes';          // formes servies
 import { contours, dansLeCadre, lireWorldAtlas, type Topologie } from '../emprises';   // contours des pays, tirés de World Atlas
 import { couchesTrek } from './trek';                                                  // mosaïques de NASA Trek des autres astres solides
+import { paquetDe } from '../paquets/paquets';                                          // premiers niveaux embarqués dans le projet (EF-313)
 import { couchesUsgs } from './usgs';                                                  // mosaïques de l'USGS des satellites de Saturne absents de Trek
 
 /** Bornes de la Guyane [ouest, sud, est, nord], en degrés : les orthophotos de l'IGN n'en couvrent pas l'intérieur (404 au niveau 17). */
@@ -81,6 +82,7 @@ function sources(topologie: Topologie): Source[] {
       teinte: null,                                             // ses propres couleurs
       poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
+      paquet: null,                                             // toutes ses tuiles chez la source
       credit: 'IGN – BD ORTHO®, Licence Ouverte Etalab 2.0',     // attribution de la Licence Ouverte
       lien: 'https://geoservices.ign.fr',                       // page de la source
     },
@@ -99,6 +101,7 @@ function sources(topologie: Topologie): Source[] {
       teinte: null,                                             // ses propres couleurs
       poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
+      paquet: null,                                             // toutes ses tuiles chez la source
       credit: '© swisstopo',                                    // mention exigée par les conditions des données ouvertes de swisstopo
       lien: 'https://www.swisstopo.admin.ch',                   // page de la source
     },
@@ -117,6 +120,7 @@ function sources(topologie: Topologie): Source[] {
       teinte: null,                                             // ses propres couleurs
       poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
+      paquet: null,                                             // toutes ses tuiles chez la source
       credit: 'PNOA máxima actualidad CC-BY 4.0 scne.es',       // formule d'attribution demandée par l'IGN espagnol
       lien: 'https://pnoa.ign.es',                              // page de la source
     },
@@ -135,6 +139,7 @@ function sources(topologie: Topologie): Source[] {
       teinte: null,                                             // ses propres couleurs
       poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
+      paquet: null,                                             // toutes ses tuiles chez la source
       credit: 'Luchtfoto © Beeldmateriaal Nederland (PDOK), CC BY 4.0',   // attribution de la licence
       lien: 'https://www.beeldmateriaal.nl',                    // page de la source
     },
@@ -153,6 +158,7 @@ function sources(topologie: Topologie): Source[] {
       teinte: null,                                             // ses propres couleurs
       poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
+      paquet: null,                                             // toutes ses tuiles chez la source
       credit: 'Orthophoto © Administration du cadastre et de la topographie (geoportail.lu), CC0',   // la licence n'exige rien : la source est citée
       lien: 'https://www.geoportail.lu',                        // page de la source
     },
@@ -171,6 +177,7 @@ function sources(topologie: Topologie): Source[] {
       teinte: null,                                             // ses propres couleurs
       poles: null,                                              // entière jusqu'aux pôles
       mer: { lecture: 'palette', etirements: [], palette: PALETTE_GEBCO, rampe: RAMPE },   // profondeurs lues sur la palette de GEBCO
+      paquet: null,                                             // toutes ses tuiles chez la source
       credit: 'Imagery reproduced from the GEBCO_2026 Grid, GEBCO Compilation Group (2026)',   // texte demandé par GEBCO
       lien: 'https://www.gebco.net',                            // page de la source
     },
@@ -189,6 +196,7 @@ function sources(topologie: Topologie): Source[] {
       teinte: null,                                             // ses propres couleurs
       poles: null,                                              // entière jusqu'aux pôles
       mer: { lecture: 'etirements', etirements: ETIREMENTS, palette: [], rampe: RAMPE },   // profondeurs lues sur trois bandes étirées
+      paquet: paquetDe('etopo-2022'),                           // premiers niveaux servis par le site (EF-313)
       credit: 'NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model. DOI: 10.25921/fd45-gt74',   // citation demandée par la NOAA
       lien: 'https://www.ncei.noaa.gov/products/etopo-global-relief-model',   // page de la source
     },
@@ -207,6 +215,7 @@ function sources(topologie: Topologie): Source[] {
       teinte: null,                                             // ses propres couleurs
       poles: null,                                              // entière jusqu'aux pôles
       mer: null,                                                // une photo
+      paquet: paquetDe('sentinel-2-2016'),                      // premiers niveaux servis par le site (EF-313)
       credit: 'Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)', // texte exigé par EOX
       lien: 'https://s2maps.eu',                                // page de la source
     },

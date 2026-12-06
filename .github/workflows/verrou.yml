@@ -1,4 +1,4 @@
-# Flux temporaire : la suite complète deux fois en parallèle, sur la branche des tests fiabilisés.
+# Flux temporaire : fabrique les paquets de tuiles des cinq astres (EF-313) et les garde en artefact.
 name: Verrou
 on:
   push:
@@ -6,18 +6,19 @@ on:
 permissions:
   contents: read
 jobs:
-  verrou:
-    strategy:
-      fail-fast: false
-      matrix:
-        essai: [1, 2]
+  paquets:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
       - run: npm ci --include=dev --no-audit --no-fund
-      - run: npm run build
-      - run: date -u && npm test
+      - run: npm run build --workspace backend
+      - run: npm run paquets --workspace backend && ls -la backend/paquets && du -sh backend/paquets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquets
+          path: backend/paquets/
+          retention-days: 3

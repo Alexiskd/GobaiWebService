@@ -55,8 +55,18 @@ export interface Source {
   teinte: Teinte | null;          // couleurs posées sur ses tuiles grises, en grille géographique ; null : ses propres couleurs
   poles: [number, number] | null; // latitudes en degrés où la source commence à s'effacer vers les pôles, puis a disparu, laissant voir celles de dessous ; null : entière partout
   mer: Mer | null;                // lecture des profondeurs d'une source de la carte marine ; null : une photo
+  paquet: Paquet | null;          // premiers niveaux hébergés dans le projet (EF-313) ; null : toutes les tuiles chez la source
   credit: string;                 // attribution demandée par la licence, telle que la source l'écrit
   lien: string;                   // page de la source
+}
+
+/**
+ * Paquet d'une source (EF-313) : ses premiers niveaux, hébergés dans le projet et servis par le site, sans dépendre de la source ;
+ * au-delà, ses tuiles viennent d'elle. Une tuile de carte marine y garde sa bande de garde, comme chez la source.
+ */
+export interface Paquet {
+  tuiles: string;                 // adresse d'une tuile sur le site, avec {z}, {x} et {y}
+  dernier: number;                // dernier niveau du paquet
 }
 
 /** Une couche : un fond de carte présenté seul, fusion de ses sources (EF-301). */
@@ -102,6 +112,7 @@ export interface Lumieres {
   nom: string;                    // nom de la source, le même dans toutes les langues
   tuiles: string;                 // adresse d'une tuile, avec {z}, {x} et {y}
   niveaux: [number, number];      // premier et dernier niveaux servis
+  paquet: Paquet | null;          // premiers niveaux hébergés dans le projet (EF-313) ; null : toutes les tuiles chez la source
   credit: string;                 // attribution demandée par la source
   lien: string;                   // page de la source
 }
