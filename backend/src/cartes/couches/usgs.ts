@@ -31,6 +31,7 @@ function usgs({ id, nom, carte, couche, dernier, equipes }: MosaiqueUsgs): Sourc
     teinte: null,                                               // ses propres couleurs
     poles: null,                                                // jusqu'aux pôles
     mer: null,                                                  // une image
+    paquet: null,                                               // toutes ses tuiles chez l'USGS
     credit: `${equipes} · USGS Astrogeology Science Center`,    // équipes de la mission, puis le service
     lien: 'https://planetarymaps.usgs.gov/',                    // cartes planétaires de l'USGS
   };

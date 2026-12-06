@@ -1,9 +1,9 @@
-import type { Mer, Source } from '@contrat/cartes';                       // source servie : adresses, niveaux, emprise, couleurs, teinte, pôles, lecture de la mer
-import { type Ellipsoid, GeographicTilingScheme, ImageryLayer, Rectangle, type Request, Resource, UrlTemplateImageryProvider, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import type { Mer, Paquet, Source } from '@contrat/cartes';               // source servie : adresses, niveaux, emprise, couleurs, teinte, pôles, lecture de la mer, paquet
+import { type Ellipsoid, GeographicTilingScheme, ImageryLayer, ImageryProvider, Rectangle, type Request, Resource, UrlTemplateImageryProvider, WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
 import { cadrageDeTuile, chargerTraits, tracerPays, type Reseau } from '../calques/traits.ts';   // pays, pour retirer la terre de la carte marine
 import { planifier } from '../planification.ts';                         // dessin par tranches, entre deux images
 import { carreau } from '../relief/terrarium.ts';                        // cadre d'une tuile de la grille géographique
-import { adoucir, adresseDuBord, GARDE, TAILLE } from './bord.ts';      // image du bord et absences de donnée
+import { adoucir, adresseDuBord, adresseDuPaquet, GARDE, TAILLE } from './bord.ts';   // image du bord, tuile d'un paquet et absences de donnée
 import { classer, etendue, pixelsParKm, preparer, tracer, type Emprise } from './emprise.ts';   // place des tuiles et contour
 import { aDeLaMer, peindre, profondeursEtirees, profondeursPalette } from './mer.ts';   // profondeurs et peinture de la carte marine
 import { arretsAuxPoles, effaceeAuxPoles, regionDuMonde } from './retouche.ts';   // teinte et effacement vers les pôles
@@ -173,16 +173,35 @@ function retoucher(image: ImageDeTuile, monde: ImageBitmap | null, cadre: readon
 }
 
 /**
+ * Imagerie d'une source du monde entier (EF-313) : ses premiers niveaux viennent de son paquet, servi par le site, sans dépendre de la
+ * source ; au-delà, d'elle. Le paquet garde les tuiles telles que la source les sert : le globe ne voit aucune différence.
+ */
+export class Fournisseur extends UrlTemplateImageryProvider {
+  readonly #paquet: Paquet | null;                                        // paquet de la source, ou aucun
+
+  constructor(options: UrlTemplateImageryProvider.ConstructorOptions, paquet: Paquet | null) {   // réglages de CesiumJS et paquet servi
+    super(options);                                                       // tuiles de la source
+    this.#paquet = paquet;                                                // paquet gardé
+  }
+
+  requestImage(x: number, y: number, niveau: number, requete?: Request): Promise<ImageDeTuile> | undefined {   // une tuile demandée par CesiumJS
+    const paquet = this.#paquet;                                          // paquet de la source
+    if (!paquet || niveau > paquet.dernier) return super.requestImage(x, y, niveau, requete);   // au-delà du paquet : chez la source
+    return ImageryProvider.loadImage(this, new Resource({ url: adresseDuPaquet(paquet, x, y, niveau), request: requete })) as Promise<ImageDeTuile> | undefined;   // dans le paquet, sur le site : une image JPEG ou PNG, jamais une texture compressée
+  }
+}
+
+/**
  * Imagerie retouchée d'une source de la grille géographique (EF-402) : chaque tuile reçue prend les couleurs de sa teinte et
  * s'efface vers les pôles, laissant voir la source de dessous ; retouchée entre deux images. Une tuile tout entière au-delà de
  * l'effacement ne coûte aucune requête.
  */
-class Retouche extends UrlTemplateImageryProvider {
+class Retouche extends Fournisseur {
   readonly #poles: readonly [number, number] | null;                      // effacement vers les pôles, ou aucun
   readonly #teinte: Promise<ImageBitmap | null>;                          // image du monde entier de la teinte, ou rien
 
   constructor(source: Source, decoupage: GeographicTilingScheme) {   // source et grille géographique
-    super({ url: source.tuiles, tilingScheme: decoupage, maximumLevel: source.niveaux[1], hasAlphaChannel: true });   // au-delà du dernier niveau, CesiumJS agrandit ce niveau
+    super({ url: source.tuiles, tilingScheme: decoupage, maximumLevel: source.niveaux[1], hasAlphaChannel: true }, source.paquet);   // au-delà du dernier niveau, CesiumJS agrandit ce niveau ; les premiers viennent du paquet
     this.#poles = source.poles;                                           // effacement gardé
     this.#teinte = source.teinte ? lireTeinte(source.teinte.image) : Promise.resolve(null);   // teinte chargée une fois
   }
@@ -190,7 +209,7 @@ class Retouche extends UrlTemplateImageryProvider {
   requestImage(x: number, y: number, niveau: number, requete?: Request): Promise<ImageDeTuile> | undefined {   // une tuile demandée par CesiumJS
     const cadre = carreau(x, y, niveau);                                  // cadre de la tuile, en degrés
     if (this.#poles && effaceeAuxPoles(cadre[3], cadre[1], this.#poles)) return Promise.resolve(VIDE);   // rien à dessiner, rien à demander
-    const image = super.requestImage(x, y, niveau, requete);              // tuile de la source
+    const image = super.requestImage(x, y, niveau, requete);              // tuile de son paquet ou de la source
     return image && this.#retoucher(image, cadre);                        // retouchée à son arrivée
   }
 
@@ -244,7 +263,9 @@ class CarteMarine extends UrlTemplateImageryProvider {
     if (!this.#partir()) return undefined;                                // débit atteint : CesiumJS redemandera
     const dernier = 2 ** niveau - 1;                                      // dernière colonne, et dernière rangée, de tuiles
     const garde = x === 0 || y === 0 || x === dernier || y === dernier ? 0 : GARDE_MER;   // au bord du monde, l'image n'en déborde pas : passé l'antiméridien, GEBCO rend des pavés
-    const image = new Resource({ url: adresseDuBord(this.#source.tuiles, x, y, niveau, garde), request: requete }).fetchImage({ preferImageBitmap: false });   // image élargie de sa bande de garde, dans son sens
+    const { paquet } = this.#source;                                      // premiers niveaux servis par le site (EF-313)
+    const adresse = paquet && niveau <= paquet.dernier ? adresseDuPaquet(paquet, x, y, niveau) : adresseDuBord(this.#source.tuiles, x, y, niveau, garde);   // le paquet garde la même bande de garde que la source
+    const image = new Resource({ url: adresse, request: requete }).fetchImage({ preferImageBitmap: false });   // image élargie de sa bande de garde, dans son sens
     return image && Promise.all([image, this.#terres]).then(([recue, terres]) => planifier(() => this.#peindre(recue, garde, terres, x, y, niveau)));   // peinte entre deux images
   }
 
@@ -290,7 +311,7 @@ export function creerCouche(source: Source, grilles: Grilles, traits: string | n
       ? new Imagerie(source, preparer(emprise), grilles['web-mercator'])  // source d'un pays, toujours en Web Mercator
       : teinte || poles   // sinon, une mosaïque de l'astre entier
         ? new Retouche(source, grilles.geographique)                      // retouchée, toujours en grille géographique
-        : new UrlTemplateImageryProvider({ url: source.tuiles, tilingScheme: grilles[source.grille], maximumLevel: niveaux[1] });   // telle quelle, dans sa grille : au-delà de son dernier niveau, CesiumJS agrandit ce niveau
+        : new Fournisseur({ url: source.tuiles, tilingScheme: grilles[source.grille], maximumLevel: niveaux[1] }, source.paquet);   // telle quelle, dans sa grille, ses premiers niveaux dans son paquet : au-delà de son dernier niveau, CesiumJS agrandit ce niveau
   fournisseur.errorEvent.addEventListener(ignorer);                       // console vide, même sans réseau
   return new ImageryLayer(fournisseur, {   // couche réglée
     show: !emprise,                                                       // une source de pays attend que la caméra descende

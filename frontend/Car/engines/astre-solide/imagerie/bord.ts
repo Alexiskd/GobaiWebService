@@ -1,5 +1,12 @@
+import type { Paquet } from '@contrat/cartes';                          // premiers niveaux d'une source, servis par le site
+
 /** Côté d'une tuile, en pixels. */
 export const TAILLE = 256;
+
+/** Adresse d'une tuile dans le paquet de sa source, sur le site (EF-313). */
+export function adresseDuPaquet({ tuiles }: Paquet, x: number, y: number, niveau: number): string {
+  return tuiles.replace('{z}', String(niveau)).replace('{x}', String(x)).replace('{y}', String(y));   // niveau, colonne, rangée
+}
 
 /**
  * Bande de garde autour d'une image du bord, en pixels : l'image demandée déborde de la tuile de cette largeur, pour que le fondu

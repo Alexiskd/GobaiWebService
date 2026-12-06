@@ -1,5 +1,6 @@
 import type { Lumieres, Nuages } from '@contrat/cartes';                  // lumières de la nuit et nuages servis
-import { type Ellipsoid, ImageryLayer, SingleTileImageryProvider, UrlTemplateImageryProvider, type WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import { type Ellipsoid, ImageryLayer, SingleTileImageryProvider, type WebMercatorTilingScheme } from 'cesium'; // briques de CesiumJS
+import { Fournisseur } from './sources.ts';                              // imagerie dont les premiers niveaux viennent d'un paquet (EF-313)
 
 /**
  * Clarté gardée par une image de nuit au plus fort du mélange de CesiumJS, près du terminateur : la couche de nuit y pèse 0,65 et
@@ -19,7 +20,7 @@ function ignorer(): void {}
  * les assombrit comme le reste : elles sont éclaircies pour ne jamais dépasser leur clarté propre. Le globe règle leur opacité.
  */
 export function creerLumieres(lumieres: Lumieres, decoupage: WebMercatorTilingScheme): ImageryLayer {
-  const fournisseur = new UrlTemplateImageryProvider({ url: lumieres.tuiles, tilingScheme: decoupage, minimumLevel: lumieres.niveaux[0], maximumLevel: lumieres.niveaux[1] });   // au-delà du dernier niveau, CesiumJS agrandit ce niveau
+  const fournisseur = new Fournisseur({ url: lumieres.tuiles, tilingScheme: decoupage, minimumLevel: lumieres.niveaux[0], maximumLevel: lumieres.niveaux[1] }, lumieres.paquet);   // premiers niveaux dans leur paquet ; au-delà du dernier niveau, CesiumJS agrandit ce niveau
   fournisseur.errorEvent.addEventListener(ignorer);                       // console vide, même sans réseau
   return new ImageryLayer(fournisseur, { dayAlpha: 0, nightAlpha: 1, brightness: 1 / MELANGE, show: false });   // invisibles de jour, à leur clarté de nuit ; cachées jusqu'à la première image
 }

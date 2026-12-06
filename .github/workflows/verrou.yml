@@ -1,0 +1,34 @@
+# Flux temporaire : paquets refaits (un type par tuile) et poussés sur tmp/paquets, captures des cinq astres avec les vraies sources, puis tests.
+name: Verrou
+on:
+  push:
+    branches: ['tmp/verrou-lot-02']
+permissions:
+  contents: write
+jobs:
+  verrou:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: npm run build --workspace frontend && npm run build --workspace backend
+      - run: npm run paquets --workspace backend && ls -la backend/paquets
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q --depth=1 origin tmp/paquets
+          export GIT_INDEX_FILE=$RUNNER_TEMP/index
+          git read-tree --empty
+          git add -f backend/paquets/*.paquet
+          arbre=$(git write-tree)
+          commit=$(git commit-tree $arbre -p FETCH_HEAD -m "Paquets de tuiles des cinq astres, un type par tuile (EF-313)")
+          git push -q origin $commit:refs/heads/tmp/paquets
+          echo "PAQUETS-POUSSES $commit"
+      - run: node tmp-capture.cjs
+        if: always()
+      - run: npm test
+        if: always()

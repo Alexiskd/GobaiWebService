@@ -4,6 +4,7 @@
   "description": "Serveur NestJS de Go白ناन्टех : API unique sous /api/v1 et service du frontend compilé.",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "paquets": "node dist/cartes/paquets/fabriquer.js",
     "test": "tsc -p tsconfig.json && node --test --test-concurrency=1 \"dist-tests/**/*.spec.js\" \"dist-tests/**/*.e2e.js\""
   },
   "dependencies": {
